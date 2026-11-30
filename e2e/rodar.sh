@@ -42,6 +42,13 @@ echo "E2E: a API sobe com o usuário casa_app (V16), para conferir que as permis
 docker exec -i "$PG" psql -q -U postgres -d casa -h 127.0.0.1 -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE casa_app PASSWORD '$SENHA'" >/dev/null
 esperar "MariaDB" docker exec "$MDB" mariadb -ucasa_monitor -p"$SENHA" casa_monitor -e 'select 1'
+echo "E2E: histórico do Home Assistant de teste (esquema do recorder, dados fictícios), lido pelo usuário casa_ha só com SELECT..."
+docker exec -i "$MDB" mariadb -uroot -p"$SENHA" -e "
+  CREATE DATABASE homeassistant_e2e CHARACTER SET utf8mb4;
+  CREATE USER 'casa_ha'@'%' IDENTIFIED BY '$SENHA';
+  GRANT SELECT ON homeassistant_e2e.* TO 'casa_ha'@'%';" >/dev/null
+docker exec -i "$MDB" mariadb -uroot -p"$SENHA" homeassistant_e2e \
+  < "$RAIZ/src/test/resources/e2e/home-assistant.sql" >/dev/null
 
 echo "E2E: rodando os testes (a API sobe inteira, ligada aos bancos de teste)..."
 docker run --rm --network "$REDE" -v casa-m2:/root/.m2 -v "$RAIZ:/app" -w /app \
@@ -50,11 +57,15 @@ docker run --rm --network "$REDE" -v casa-m2:/root/.m2 -v "$RAIZ:/app" -w /app \
   -e SPRING_DATASOURCE_PASSWORD="$SENHA" \
   -e MONITOR_DATASOURCE_URL="jdbc:mariadb://$MDB:3306/casa_monitor" -e MONITOR_DATASOURCE_USERNAME=casa_monitor \
   -e MONITOR_DATASOURCE_PASSWORD="$SENHA" \
+  -e HA_E2E_URL="jdbc:mariadb://$MDB:3306/homeassistant_e2e" -e HA_E2E_USERNAME=casa_ha -e HA_E2E_PASSWORD="$SENHA" \
+  -e HA_DATASOURCE_URL="jdbc:mariadb://$MDB:3306/homeassistant_e2e" -e HA_DATASOURCE_USERNAME=casa_ha \
+  -e HA_DATASOURCE_PASSWORD="$SENHA" \
+  -e HA_SENSOR_ENERGIA=sensor.energia_teste -e HA_SENSOR_POTENCIA=sensor.potencia_teste \
   -e JWT_SECRET="e2e-segredo-do-jwt-com-mais-de-32-caracteres-$SENHA" \
   -e AUTH_ADMIN_EMAIL=admin@e2e.local -e AUTH_ADMIN_SENHA="admin-$SENHA" \
   -e API_KEY="chave-e2e-$SENHA" \
   -e CRESCIMENTO_FOTOS_DIRETORIO=/tmp/fotos-e2e \
   "maven:3.9-eclipse-temurin-$JAVA" sh -c \
   'mkdir -p /tmp/fotos-e2e && touch /tmp/fotos-e2e/.armazenamento-crescimento &&
-   mvn -B -ntp test -Dtest=CasaApiE2ETest -Dsurefire.failIfNoSpecifiedTests=false'
+   mvn -B -ntp test -Dtest=CasaApiE2ETest,HistoricoHomeAssistantE2ETest -Dsurefire.failIfNoSpecifiedTests=false'
 echo "E2E: ok"

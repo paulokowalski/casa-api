@@ -41,11 +41,6 @@ SELECT verificacao, quantidade FROM (
            (SELECT count(*) FROM monitoramento.carro WHERE mes_referencia !~ '^(0[1-9]|1[0-2])/[0-9]{4}$')
     UNION ALL SELECT 31, 'carros com ano que não é número',
            (SELECT count(*) FROM monitoramento.carro WHERE ano !~ '^[0-9]{4}$')
-    UNION ALL SELECT 32, 'dias com leituras de geração e sem total diário',
-           (SELECT count(*) FROM (SELECT DISTINCT g.data::date AS dia FROM geracao g) d
-             WHERE NOT EXISTS (SELECT 1 FROM geracao_diaria x WHERE x.data = d.dia))
-    UNION ALL SELECT 33, 'leituras de geração com mais de 12 meses',
-           (SELECT count(*) FROM geracao WHERE data < date_trunc('month', now()) - interval '12 months')
     UNION ALL SELECT 34, 'fotos cuja família difere da família da criança',
            (SELECT count(*) FROM crescimento.foto f JOIN crescimento.crianca c ON c.id = f.crianca_id
              WHERE f.familia_id <> c.familia_id)

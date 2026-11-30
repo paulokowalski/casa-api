@@ -1,11 +1,9 @@
 package com.kowalski.casaapi.geracao;
 
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
-import com.kowalski.casaapi.config.OpenApiConfig;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -18,7 +16,7 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(path = "/v1/geracao-solar", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Geração solar", description = "Leituras do inversor solar: potência instantânea e energia gerada")
+@Tag(name = "Geração solar", description = "Potência e energia gerada pelo inversor solar, lidas do histórico do Home Assistant")
 public class GeracaoController {
 
     private final GeracaoService geracaoService;
@@ -32,6 +30,7 @@ public class GeracaoController {
     @Operation(summary = "Geração de um dia", description = "Leituras de potência ao longo do dia e a energia total gerada (kWh).")
     @ApiResponse(responseCode = "200", description = "Leituras do dia")
     @ApiResponse(responseCode = "404", description = "Sem dados de geração")
+    @ApiResponse(responseCode = "503", description = "Histórico do Home Assistant indisponível")
     public GeracaoDiariaResponse doDia(@Parameter(description = "Dia (aaaa-mm-dd)", example = "2026-11-15")
                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {
         return encontrado(geracaoService.doDia(data));
@@ -41,6 +40,7 @@ public class GeracaoController {
     @Operation(summary = "Geração por dia no mês", description = "Energia gerada (kWh) em cada dia do mês.")
     @ApiResponse(responseCode = "200", description = "Geração por dia")
     @ApiResponse(responseCode = "404", description = "Sem dados de geração")
+    @ApiResponse(responseCode = "503", description = "Histórico do Home Assistant indisponível")
     public GeracaoMensalResponse doMes(@Parameter(description = "Ano", example = "2026") @PathVariable int ano,
                                        @Parameter(description = "Mês (1 a 12)", example = "11") @PathVariable int mes) {
         return encontrado(geracaoService.doMes(ano, mes));
@@ -50,16 +50,8 @@ public class GeracaoController {
     @Operation(summary = "Geração por mês no ano", description = "Energia gerada (kWh) em cada mês do ano.")
     @ApiResponse(responseCode = "200", description = "Geração por mês")
     @ApiResponse(responseCode = "404", description = "Sem dados de geração")
+    @ApiResponse(responseCode = "503", description = "Histórico do Home Assistant indisponível")
     public List<GeracaoMesAnoResponse> doAno(@Parameter(description = "Ano", example = "2026") @PathVariable int ano) {
         return encontrado(geracaoService.doAno(ano));
-    }
-
-    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-    @Operation(summary = "Registrar leitura do inversor",
-            description = "Chamado pela integração (Node-RED) a cada leitura. Aceita a chave `X-API-KEY` ou token de admin.",
-            security = {@SecurityRequirement(name = OpenApiConfig.API_KEY), @SecurityRequirement(name = OpenApiConfig.JWT)})
-    @ApiResponse(responseCode = "200", description = "Leitura registrada")
-    public void salvar(@RequestBody GeradoDTO dto) {
-        geracaoService.registrar(dto);
     }
 }

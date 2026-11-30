@@ -326,19 +326,6 @@ CREATE TABLE public.fatura_paga (
     data_pagamento date NOT NULL
 );
 
-CREATE TABLE public.geracao (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    data timestamp without time zone DEFAULT now() NOT NULL,
-    geracao numeric NOT NULL,
-    potencia numeric NOT NULL
-);
-
-CREATE TABLE public.geracao_diaria (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    data date DEFAULT now() NOT NULL,
-    geracao numeric NOT NULL
-);
-
 CREATE TABLE public.geracao_mensal (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     mes character varying NOT NULL,
@@ -518,9 +505,6 @@ ALTER TABLE ONLY public.conta
 
 ALTER TABLE ONLY public.fatura_paga
     ADD CONSTRAINT fatura_paga_pkey PRIMARY KEY (pessoa_id, competencia);
-
-ALTER TABLE ONLY public.geracao_diaria
-    ADD CONSTRAINT geracao_diaria_data_key UNIQUE (data);
 
 ALTER TABLE ONLY public.geracao_mensal
     ADD CONSTRAINT geracao_mensal_mes_key UNIQUE (mes);
@@ -853,7 +837,6 @@ COMMIT;
 
 SET lock_timeout = '5s';
 
-CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_geracao_data ON public.geracao (data);
 CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_compra_cartao_id ON public.compra (cartao_id);
 CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_conta_categoria_id ON public.conta (categoria_id);
 
@@ -873,7 +856,6 @@ BEGIN
     END IF;
 END $$;
 
-ANALYZE public.geracao;
 ANALYZE public.compra;
 ANALYZE public.conta;
 

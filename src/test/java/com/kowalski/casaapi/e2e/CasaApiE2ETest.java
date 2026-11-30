@@ -178,31 +178,28 @@ class CasaApiE2ETest {
     }
 
     @Test
-    void leiturasDoInversorViramODiaOMesEOAno() {
-        for (var leitura : List.of(Map.of("gerado", 2.5, "potencia", 900.0), Map.of("gerado", 3.0, "potencia", 1500.0))) {
-            var r = http.post().uri("/v1/geracao-solar").header("X-API-KEY", chave())
-                    .contentType(MediaType.APPLICATION_JSON).body(leitura).retrieve().toBodilessEntity();
-            assertThat(r.getStatusCode().value()).isEqualTo(200);
-        }
+    void geracaoSolarVemDoHistoricoDoHomeAssistant() {
         String token = token();
-        LocalDate hoje = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
 
-        var dia = http.get().uri("/v1/geracao-solar?data=" + hoje).header("Authorization", token).retrieve().toEntity(MAPA);
+        var dia = http.get().uri("/v1/geracao-solar?data=2026-01-10").header("Authorization", token).retrieve().toEntity(MAPA);
         assertThat(dia.getStatusCode().value()).isEqualTo(200);
-        assertThat(dia.getBody()).containsEntry("geracao", 3.0);
-        assertThat((List<?>) dia.getBody().get("valores")).hasSizeGreaterThanOrEqualTo(2);
+        assertThat(dia.getBody()).containsEntry("geracao", 21.4);
+        assertThat((List<Map<String, Object>>) dia.getBody().get("valores")).extracting(v -> v.get("valor"))
+                .containsExactly(1500.0, 3200.0);
 
-        var mes = http.get().uri("/v1/geracao-solar/" + hoje.getYear() + "/" + hoje.getMonthValue())
-                .header("Authorization", token).retrieve().toEntity(MAPA);
+        var mes = http.get().uri("/v1/geracao-solar/2026/1").header("Authorization", token).retrieve().toEntity(MAPA);
         assertThat(mes.getStatusCode().value()).isEqualTo(200);
-        assertThat((List<Map<String, Object>>) mes.getBody().get("valores")).extracting(v -> v.get("valor")).containsExactly(3.0);
+        assertThat((List<Map<String, Object>>) mes.getBody().get("valores")).extracting(v -> v.get("valor"))
+                .containsExactly(12.3, 21.4);
 
-        var ano = http.get().uri("/v1/geracao-solar/" + hoje.getYear()).header("Authorization", token).retrieve().toEntity(LISTA);
+        var ano = http.get().uri("/v1/geracao-solar/2026").header("Authorization", token).retrieve().toEntity(LISTA);
         assertThat(ano.getStatusCode().value()).isEqualTo(200);
-        assertThat(ano.getBody()).singleElement().satisfies(m -> {
-            assertThat(m).containsEntry("month", hoje.getMonth().name()).containsEntry("year", String.valueOf(hoje.getYear()));
-            assertThat(m).containsEntry("value", 3.0);
-        });
+        assertThat(ano.getBody()).extracting(m -> m.get("month")).containsExactly("JANUARY", "FEBRUARY");
+        assertThat((Double) ano.getBody().getFirst().get("value")).isCloseTo(33.7, org.assertj.core.data.Offset.offset(1e-9));
+
+        var gravar = http.post().uri("/v1/geracao-solar").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("gerado", 1.0)).exchange((req, res) -> res.getStatusCode().value());
+        assertThat(gravar).isEqualTo(405);
     }
 
     @Test

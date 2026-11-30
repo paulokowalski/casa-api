@@ -4,6 +4,7 @@ import com.kowalski.casaapi.auth.*;
 import com.kowalski.casaapi.auth.AuthService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
+import com.kowalski.casaapi.comum.HomeAssistantIndisponivelException;
 import com.kowalski.casaapi.comum.MonitorIndisponivelException;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import com.kowalski.casaapi.carro.CarroResponse;
@@ -401,10 +402,19 @@ class ContratoEndpointsTest {
         }
 
         @Test
-        void integracaoEnviaLeituraERecebe200() throws Exception {
+        void naoAceitaMaisGravarLeituras() throws Exception {
             mvc.perform(post("/v1/geracao-solar").contentType(JSON).content("{\"gerado\":1.5,\"potencia\":300}"))
-                    .andExpect(status().isOk());
-            verify(geracaoService).registrar(new GeradoDTO(1.5, 300.0));
+                    .andExpect(status().isMethodNotAllowed());
+        }
+
+        @Test
+        void historicoForaDoArResponde503() throws Exception {
+            when(geracaoService.doDia(LocalDate.of(2025, 1, 2)))
+                    .thenThrow(new HomeAssistantIndisponivelException("Histórico do Home Assistant indisponível", null));
+
+            mvc.perform(get("/v1/geracao-solar").param("data", "2025-01-02"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.mensagem").value("Histórico do Home Assistant indisponível"));
         }
     }
 

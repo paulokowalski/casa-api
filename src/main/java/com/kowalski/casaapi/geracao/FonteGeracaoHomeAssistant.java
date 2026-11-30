@@ -1,0 +1,62 @@
+package com.kowalski.casaapi.geracao;
+
+import com.kowalski.casaapi.geracao.HistoricoHomeAssistant.Leitura;
+import lombok.RequiredArgsConstructor;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
+
+import static java.util.stream.Collectors.toMap;
+
+@RequiredArgsConstructor
+class FonteGeracaoHomeAssistant {
+
+    private final HistoricoHomeAssistant historico;
+    private final GeracaoProperties sensores;
+    private final Clock relogio;
+
+    GeracaoDiariaResponse doDia(LocalDate dia) {
+        Instant inicio = inicioDe(dia);
+        Instant fim = inicioDe(dia.plusDays(1));
+        var potencias = historico.estados(sensores.sensorPotencia(), inicio, fim);
+        if (potencias.isEmpty()) potencias = historico.mediasPorHora(sensores.sensorPotencia(), inicio, fim);
+        var valores = potencias.stream()
+                .map(l -> new GeracaoResponse(l.valor(), LocalDateTime.ofInstant(l.momento(), relogio.getZone())))
+                .toList();
+        return new GeracaoDiariaResponse(valores, totalDoDia(dia).orElse(null));
+    }
+
+    SortedMap<LocalDate, Double> totaisPorDia(LocalDate inicio, LocalDate fim) {
+        TreeMap<LocalDate, Double> totais = historico
+                .estadosPorHora(sensores.sensorEnergia(), inicioDe(inicio), inicioDe(fim.plusDays(1))).stream()
+                .collect(toMap(this::diaDe, Leitura::valor, (_, depois) -> depois, TreeMap::new));
+        LocalDate hoje = LocalDate.now(relogio);
+        if (!hoje.isBefore(inicio) && !hoje.isAfter(fim)) totalDoDia(hoje).ifPresent(total -> totais.put(hoje, total));
+        return totais;
+    }
+
+    private Optional<Double> totalDoDia(LocalDate dia) {
+        Instant inicio = inicioDe(dia);
+        Instant fim = inicioDe(dia.plusDays(1));
+        return ultimo(historico.estados(sensores.sensorEnergia(), inicio, fim))
+                .or(() -> ultimo(historico.estadosPorHora(sensores.sensorEnergia(), inicio, fim)));
+    }
+
+    private static Optional<Double> ultimo(List<Leitura> leituras) {
+        return leituras.isEmpty() ? Optional.empty() : Optional.of(leituras.getLast().valor());
+    }
+
+    private Instant inicioDe(LocalDate dia) {
+        return dia.atStartOfDay(relogio.getZone()).toInstant();
+    }
+
+    private LocalDate diaDe(Leitura leitura) {
+        return LocalDate.ofInstant(leitura.momento(), relogio.getZone());
+    }
+}

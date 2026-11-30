@@ -2,9 +2,9 @@
 
 Backend da casa: compras no cartão e parcelas, contas fixas e lançamentos mensais, renda, faturas,
 pessoas/acessos e monitoramento (geração solar, histórico FIPE e saúde do servidor). Consumido pelo front
-[`casa`](../casa) e por integrações (Node-RED).
+[`casa`](../casa) e por integrações (Home Assistant).
 
-- **Stack:** Java 25 · Spring Boot 4.1 (Web MVC, Data JPA, Security + OAuth2 Resource Server) · PostgreSQL · MariaDB (só o histórico do monitoramento) · springdoc-openapi (Swagger) · Lombok · Maven
+- **Stack:** Java 25 · Spring Boot 4.1 (Web MVC, Data JPA, Security + OAuth2 Resource Server) · PostgreSQL · MariaDB (histórico do monitoramento e, só leitura, histórico do Home Assistant para a geração solar) · springdoc-openapi (Swagger) · Lombok · Maven
 - **Base da API:** `http://<host>:8080/casa-api` (o nginx do front também repassa `/casa-api/` para cá)
 - **Documentação interativa:** [`/casa-api/swagger-ui.html`](http://localhost:8080/casa-api/swagger-ui.html) · OpenAPI JSON em `/casa-api/v3/api-docs`
 
@@ -65,6 +65,9 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `SWAGGER_ENABLED` | não | `true` | `false` desliga o Swagger UI e o `/v3/api-docs` |
 | `MONITOR_DATASOURCE_URL` | não | `jdbc:mariadb://mariadb:3306/casa_monitor` | JDBC do MariaDB com o histórico do monitoramento |
 | `MONITOR_DATASOURCE_USERNAME` / `MONITOR_DATASOURCE_PASSWORD` | sim, para o histórico | `casa_monitor` / — | Usuário e senha desse banco |
+| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar é lida só de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); vazia, as telas de geração respondem 503 |
+| `HA_DATASOURCE_USERNAME` / `HA_DATASOURCE_PASSWORD` | sim, com a URL | — | Usuário só com `SELECT` nas tabelas do recorder (`casa_ha` no compose) e a senha dele |
+| `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
 | `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) |
 | `MONITOR_COLETA_CRON` | não | `0 * * * * *` | Quando coletar (cron do Spring, com segundos): a cada minuto |
 | `MONITOR_RETENCAO_DIAS` | não | `365` | Amostras mais antigas são apagadas todo dia às 03:15 |
@@ -101,6 +104,7 @@ PostgreSQL, com `ddl-auto: none` — o Hibernate não cria nem altera tabelas. O
 | `V15__carro_mes_e_valor.sql` | `monitoramento.carro` ganha `mes` (date), calculada pelo banco a partir de `mes_referencia` (`MM/AAAA`), e `valor` passa a `numeric(12,2)`. O n8n continua gravando igual. **Antes** do deploy que ordena o histórico por `mes` |
 | `V16__usuario_da_api.sql` | Cria o usuário `casa_app` da API (só leitura e gravação nas tabelas que ela usa, com limites de tempo) e as permissões das tabelas futuras. **Antes** do deploy que passa a API para `casa_app`; a senha é definida à parte (seção "Usuário da API e operação do banco") |
 | `V17__nomes_das_colunas.sql` | Padroniza os nomes das colunas (sem prefixo de tipo, instantes em `criado_em`/`atualizado_em`, em português): `compra` (`produto`, `valor`, `data_compra`, `numero_parcelas`, `criado_em`), `compra_parcela` (`numero`, `valor`, `data`), `categorias` (`criado_em`, `atualizado_em`), `conta` (`criado_em`), `crescimento.foto` (`criado_em`) e `passagens.alerta` (`criado_em`). Só a versão nova da API e do robo-passagens entendem os nomes novos: **com a API e o robô parados**, logo antes do deploy dos dois |
+| `V18__remove_geracao_solar.sql` | Apaga, sem volta, `geracao` e `geracao_diaria` (as leituras que o Node-RED gravava): a geração solar passa a ser lida do histórico do Home Assistant. `arquivo.geracao_mensal` fica. **Depois** do deploy que lê do Home Assistant, com backup antes |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -326,8 +330,7 @@ pasta das fotos.
     que acessa o monitoramento do servidor (`/v1/servidor/**`).
   - `USUARIO` só acessa os próprios dados; pedir os de outra pessoa (por `pessoa` ou `pessoaId`) responde 403.
 - **Integrações:** o cabeçalho `X-API-KEY` (variável `API_KEY`) dá o papel `INTEGRACAO`, aceito apenas
-  em `POST /v1/geracao-solar` (usado pelo Node-RED para gravar as leituras do inversor) e em
-  `POST /v1/servidor/ventilacao` (usado pelo Home Assistant para gravar a ventilação do servidor).
+  em `POST /v1/servidor/ventilacao` (usado pelo Home Assistant para gravar a ventilação do servidor).
 - **Rotas públicas:** login, `/actuator/health` e a documentação Swagger.
 
 ## Swagger / OpenAPI
@@ -368,9 +371,8 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Filtros | `GET /v1/filtros/{anos,meses,pessoas,cartoes,categorias,tipos-lancamento}` | Opções das telas |
 | Pessoas | `GET /v1/pessoas` | Lista (sem senha) |
 | | `POST /v1/pessoas` · `PUT` · `DELETE /v1/pessoas/{id}` | Só `ADMIN` |
-| Geração solar | `GET /v1/geracao-solar?data` | Leituras de um dia |
+| Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant) |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês |
-| | `POST /v1/geracao-solar` | Grava leitura (integração, `X-API-KEY`) |
 | Carros | `GET /v1/carros/{codigoFipe}` | Histórico FIPE |
 | Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos, rede e containers |
 | | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos e resumo/série de cada container (padrão: hoje) |
@@ -462,6 +464,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.0.0 — 30/11/2026
+
+A geração solar passa a ser lida direto do histórico do Home Assistant, e a API não grava mais leituras do inversor nem guarda tabelas próprias de geração.
+
+- Removido o endpoint POST /v1/geracao-solar (Node-RED), que agora responde 405. A chave X-API-KEY só é aceita em POST /v1/servidor/ventilacao
+- GET /v1/geracao-solar, /v1/geracao-solar/{ano}/{mes} e /v1/geracao-solar/{ano} agora consultam o banco do recorder do Home Assistant (tabelas states e statistics), em modo somente leitura e com pool próprio
+- Total do dia passa a ser a última leitura do sensor de energia e não mais a maior. Quando o dia não tem estados, são usadas as estatísticas por hora (média de potência e total de energia)
+- Nova resposta 503 "Histórico do Home Assistant indisponível" nos endpoints de geração solar quando o banco do HA está fora do ar ou não foi configurado
+- Novas variáveis de ambiente HA_DATASOURCE_URL, HA_DATASOURCE_USERNAME e HA_DATASOURCE_PASSWORD (obrigatórias para a geração solar funcionar), além de HA_SENSOR_ENERGIA e HA_SENSOR_POTENCIA, que já têm valor padrão. Sugere-se usar um usuário do MariaDB só com SELECT
+- Migração V18__remove_geracao_solar apaga as tabelas geracao e geracao_diaria. É destrutiva: vale fazer backup antes de aplicar no servidor
+- Retiradas do banco/diagnostico.sql as verificações 32 e 33, que eram das tabelas de geração
+- Testes atualizados e novo teste e2e HistoricoHomeAssistantE2ETest, com um banco do recorder de teste (dados fictícios) criado pelo e2e/rodar.sh
 
 ### 4.1.2 — 24/11/2026
 

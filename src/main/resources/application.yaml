@@ -94,6 +94,16 @@ monitor:
         username: ${MONITOR_DATASOURCE_USERNAME:casa_monitor}
         password: ${MONITOR_DATASOURCE_PASSWORD:}
 
+home-assistant:
+    datasource:
+        url: ${HA_DATASOURCE_URL:}
+        username: ${HA_DATASOURCE_USERNAME:}
+        password: ${HA_DATASOURCE_PASSWORD:}
+
+geracao:
+    sensor-energia: ${HA_SENSOR_ENERGIA:sensor.yedud82017_energia_hoje}
+    sensor-potencia: ${HA_SENSOR_POTENCIA:sensor.yedud82017_potencia_de_saida}
+
 crescimento:
     fotos-diretorio: ${CRESCIMENTO_FOTOS_DIRETORIO:/dados/crescimento}
     link-segredo: ${CRESCIMENTO_LINK_SEGREDO:${JWT_SECRET:}}

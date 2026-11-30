@@ -183,9 +183,11 @@ class SecurityConfigTest {
     }
 
     @Test
-    void chaveDeIntegracaoSoEnviaGeracaoSolar() throws Exception {
+    void chaveDeIntegracaoNaoLeDados() throws Exception {
+        mvc.perform(get("/v1/geracao-solar").param("data", "2025-01-02").header("X-API-KEY", "chave-integracao"))
+                .andExpect(status().isForbidden());
         mvc.perform(post("/v1/geracao-solar").header("X-API-KEY", "chave-integracao")
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isOk());
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
         mvc.perform(get(COMPRAS_DA_ANA).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
         mvc.perform(get("/v1/pessoas").header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
     }
@@ -206,8 +208,8 @@ class SecurityConfigTest {
 
     @Test
     void chaveErradaNaoAutentica() throws Exception {
-        mvc.perform(post("/v1/geracao-solar").header("X-API-KEY", "errada")
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/servidor/ventilacao").header("X-API-KEY", "errada")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tomada\":\"on\"}")).andExpect(status().isUnauthorized());
     }
 
     private String bearer(long pessoaId) {
