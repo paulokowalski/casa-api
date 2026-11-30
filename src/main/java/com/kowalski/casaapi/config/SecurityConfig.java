@@ -47,6 +47,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, VentilacaoController.CAMINHO).hasAnyRole("INTEGRACAO", ADMIN)
                 .requestMatchers("/v1/servidor/**").hasRole(ADMIN)
                 .requestMatchers("/v1/passagens", "/v1/passagens/**").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.GET, "/v1/veiculos").hasAnyRole(ADMIN, USUARIO)
+                .requestMatchers("/v1/veiculos", "/v1/veiculos/**").hasRole(ADMIN)
                 .anyRequest().hasAnyRole(ADMIN, USUARIO)
             )
             .exceptionHandling(e -> e.authenticationEntryPoint(erroSegurancaJson).accessDeniedHandler(erroSegurancaJson))

@@ -109,3 +109,8 @@ crescimento:
     link-segredo: ${CRESCIMENTO_LINK_SEGREDO:${JWT_SECRET:}}
     link-validade: ${CRESCIMENTO_LINK_VALIDADE:6h}
     foto-max-megapixels: ${CRESCIMENTO_FOTO_MAX_MEGAPIXELS:16}
+
+fipe:
+    url: ${FIPE_URL:https://parallelum.com.br/fipe/api/v2}
+    token: ${FIPE_TOKEN:}
+    coleta-cron: ${FIPE_COLETA_CRON:0 10 7 * * *}

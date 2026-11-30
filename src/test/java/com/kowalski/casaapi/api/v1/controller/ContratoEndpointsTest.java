@@ -77,6 +77,7 @@ class ContratoEndpointsTest {
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
+    @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.crescimento.familia.FamiliaService familiaService;
     @MockitoBean com.kowalski.casaapi.crescimento.crianca.CriancaService criancaService;
     @MockitoBean com.kowalski.casaapi.crescimento.medida.MedicaoService medicaoService;
@@ -655,6 +656,67 @@ class ContratoEndpointsTest {
             verify(rotasPassagemService).remover(7L, false);
             mvc.perform(delete("/v1/passagens/rotas/7").param("historico", "true")).andExpect(status().isNoContent());
             verify(rotasPassagemService).remover(7L, true);
+        }
+    }
+
+    @Nested
+    class Veiculos {
+
+        private static final String CARRO = """
+                {"apelido":"Amarok","codigoFipe":"005329-5","anoModelo":"2011-3",
+                 "ficha":{"placa":"abc-1d23","potenciaCv":180,"consumoCidade":9.5}}
+                """;
+
+        @Test
+        void listaComFichaEHistorico() throws Exception {
+            var id = UUID.randomUUID();
+            var ficha = new com.kowalski.casaapi.veiculo.VeiculoDtos.FichaTecnica("ABC1D23", "Prata", null, 180, null,
+                    new BigDecimal("9.5"), null, 45000, null);
+            when(veiculoService.listar()).thenReturn(List.of(new com.kowalski.casaapi.veiculo.VeiculoDtos.VeiculoResponse(
+                    id, "Amarok", "005329-5", "2011-3", "VW - VolksWagen", "AMAROK", 2011, "Diesel", ficha,
+                    new BigDecimal("59777.00"), "11/2026",
+                    List.of(new com.kowalski.casaapi.veiculo.VeiculoDtos.PontoFipe("11/2026", new BigDecimal("59777.00"))),
+                    java.time.Instant.parse("2026-11-30T12:00:00Z"))));
+
+            mvc.perform(get("/v1/veiculos")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(id.toString()))
+                    .andExpect(jsonPath("$[0].codigoFipe").value("005329-5"))
+                    .andExpect(jsonPath("$[0].ficha.placa").value("ABC1D23"))
+                    .andExpect(jsonPath("$[0].ficha.potenciaCv").value(180))
+                    .andExpect(jsonPath("$[0].valorAtual").value(59777.0))
+                    .andExpect(jsonPath("$[0].historico[0].mesReferencia").value("11/2026"));
+        }
+
+        @Test
+        void cadastrarDevolve201() throws Exception {
+            mvc.perform(post("/v1/veiculos").contentType(JSON).content(CARRO)).andExpect(status().isCreated());
+            verify(veiculoService).criar(argThat(v -> "005329-5".equals(v.codigoFipe())
+                    && "abc-1d23".equals(v.ficha().placa()) && v.ficha().potenciaCv() == 180));
+        }
+
+        @Test
+        void codigoFipeInvalidoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/veiculos").contentType(JSON)
+                            .content("{\"apelido\":\"Carro\",\"codigoFipe\":\"12345\",\"anoModelo\":\"2011-3\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Código FIPE inválido (ex.: 005329-5)"));
+            verify(veiculoService, never()).criar(any());
+        }
+
+        @Test
+        void fipeForaDoArDa503() throws Exception {
+            when(veiculoService.marcas()).thenThrow(new com.kowalski.casaapi.comum.FipeIndisponivelException(
+                    "Tabela FIPE indisponível no momento", null));
+            mvc.perform(get("/v1/veiculos/fipe/marcas")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.mensagem").value("Tabela FIPE indisponível no momento"));
+        }
+
+        @Test
+        void consultaPorCodigoEAno() throws Exception {
+            mvc.perform(get("/v1/veiculos/fipe/codigos/005329-5/anos/2011-3")).andExpect(status().isOk());
+            verify(veiculoService).consultar("005329-5", "2011-3");
+            mvc.perform(get("/v1/veiculos/fipe/marcas/59/modelos/5585/anos")).andExpect(status().isOk());
+            verify(veiculoService).anos("59", "5585");
         }
     }
 

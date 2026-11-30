@@ -53,6 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {CompraController.class, PessoaController.class, GeracaoController.class, AuthController.class,
         ServidorController.class, VentilacaoController.class,
         com.kowalski.casaapi.passagens.PassagensController.class,
+        com.kowalski.casaapi.veiculo.VeiculoController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
         UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class, AdminInicial.class})
@@ -75,6 +76,7 @@ class SecurityConfigTest {
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
+    @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.crescimento.exame.ExameService exameService;
 
     @BeforeEach
@@ -246,6 +248,29 @@ class SecurityConfigTest {
         mvc.perform(get(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
         mvc.perform(get(rota + "?v=ORIGINAL&exp=9999999999&sig=x")).andExpect(status().isUnauthorized());
         mvc.perform(get("/v1/crescimento/criancas/" + java.util.UUID.randomUUID() + "/exames")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void veiculosTodosVeemSoAdminAltera() throws Exception {
+        String carro = "{\"apelido\":\"Carro\",\"codigoFipe\":\"005329-5\",\"anoModelo\":\"2011-3\"}";
+        String id = "/v1/veiculos/" + java.util.UUID.randomUUID();
+        mvc.perform(get("/v1/veiculos").header("Authorization", bearer(1L))).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/v1/veiculos").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
+        mvc.perform(post("/v1/veiculos").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(carro)).andExpect(status().is2xxSuccessful());
+        mvc.perform(put(id).header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(carro)).andExpect(status().is2xxSuccessful());
+        mvc.perform(delete(id).header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/v1/veiculos/fipe/marcas").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
+
+        mvc.perform(post("/v1/veiculos").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(carro)).andExpect(status().isForbidden());
+        mvc.perform(put(id).header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(carro)).andExpect(status().isForbidden());
+        mvc.perform(delete(id).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(get("/v1/veiculos/fipe/marcas").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(get("/v1/veiculos")).andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verify(veiculoService, org.mockito.Mockito.times(1)).remover(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

@@ -97,6 +97,12 @@ public class ApiExceptionHandler {
         return erro(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 
+    @ExceptionHandler(FipeIndisponivelException.class)
+    public ResponseEntity<ErroResponse> fipeIndisponivel(FipeIndisponivelException e) {
+        log.warn("{}: {}", e.getMessage(), e.getCause() != null ? e.getCause().getMessage() : "-");
+        return erro(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
     @ExceptionHandler(HomeAssistantIndisponivelException.class)
     public ResponseEntity<ErroResponse> homeAssistantIndisponivel(HomeAssistantIndisponivelException e) {
         log.warn("{}: {}", e.getMessage(), e.getCause() != null ? e.getCause().getMessage() : "-");

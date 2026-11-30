@@ -19,6 +19,8 @@ public class Carro {
 
     private String codigoVeiculo;
 
+    private String anoModelo;
+
     private String mesReferencia;
 
     @Column(insertable = false, updatable = false)

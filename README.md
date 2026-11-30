@@ -105,6 +105,7 @@ PostgreSQL, com `ddl-auto: none` — o Hibernate não cria nem altera tabelas. O
 | `V16__usuario_da_api.sql` | Cria o usuário `casa_app` da API (só leitura e gravação nas tabelas que ela usa, com limites de tempo) e as permissões das tabelas futuras. **Antes** do deploy que passa a API para `casa_app`; a senha é definida à parte (seção "Usuário da API e operação do banco") |
 | `V17__nomes_das_colunas.sql` | Padroniza os nomes das colunas (sem prefixo de tipo, instantes em `criado_em`/`atualizado_em`, em português): `compra` (`produto`, `valor`, `data_compra`, `numero_parcelas`, `criado_em`), `compra_parcela` (`numero`, `valor`, `data`), `categorias` (`criado_em`, `atualizado_em`), `conta` (`criado_em`), `crescimento.foto` (`criado_em`) e `passagens.alerta` (`criado_em`). Só a versão nova da API e do robo-passagens entendem os nomes novos: **com a API e o robô parados**, logo antes do deploy dos dois |
 | `V18__remove_geracao_solar.sql` | Apaga, sem volta, `geracao` e `geracao_diaria` (as leituras que o Node-RED gravava): a geração solar passa a ser lida do histórico do Home Assistant. `arquivo.geracao_mensal` fica. **Depois** do deploy que lê do Home Assistant, com backup antes |
+| `V19__veiculo_monitorado.sql` | Cria `monitoramento.veiculo` (carros cadastrados na tela Carros: código FIPE, ano-modelo, dados da FIPE e ficha técnica preenchida à mão) e dá ao `casa_app` leitura e gravação nela e `INSERT` em `monitoramento.carro`, onde a API passa a gravar o valor FIPE do mês (no lugar do n8n). Em `monitoramento.carro` acrescenta `ano_modelo` (as linhas antigas do n8n ficam sem e valem pelo `ano`) e troca a unicidade de código + mês para código + ano-modelo + mês (a chave primária passa a ser o `id`). **Antes** do deploy da tela Carros; antes de aplicar, desligue a coleta FIPE do n8n (se ainda existir): ela grava sem `ano_modelo` e com `ON CONFLICT (codigo_veiculo, mes_referencia)`, que deixa de existir |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -139,7 +140,7 @@ docker exec -i postgresql18-postgresql18-1 psql -U postgres -d casa < banco/diag
 ### Usuário da API e operação do banco
 
 A API conecta como `casa_app` (V16), não como `postgres`: só lê e grava as tabelas de `public`, `crescimento` e
-`passagens`, só lê `monitoramento`, não altera a estrutura e não vê o schema `arquivo`. As migrations continuam
+`passagens`, só lê `monitoramento` (fora a `veiculo`, que grava, e a `carro`, onde só insere: V19), não altera a estrutura e não vê o schema `arquivo`. As migrations continuam
 rodando como `postgres`; as tabelas criadas por elas já recebem as permissões do `casa_app` (`ALTER DEFAULT
 PRIVILEGES`). O usuário tem limites próprios: 30 s por consulta, 10 s esperando lock e 60 s parado dentro de uma
 transação. A senha não fica no repositório: é definida no banco e vai em `SPRING_DATASOURCE_PASSWORD` no `.env`.
@@ -374,6 +375,9 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant) |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês |
 | Carros | `GET /v1/carros/{codigoFipe}` | Histórico FIPE |
+| | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) |
+| | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
+| | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
 | Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos, rede e containers |
 | | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos e resumo/série de cada container (padrão: hoje) |
 | | `GET /v1/servidor/dias?de&ate` | Estatísticas por dia (padrão: últimos 30 dias; até 366 por consulta) |
@@ -464,6 +468,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.1.0 — 30/11/2026
+
+Agora dá para cadastrar carros e acompanhar o valor deles na tabela FIPE mês a mês, com ficha técnica e histórico de preços registrado automaticamente todo dia.
+
+- Novos endpoints de carros monitorados em /v1/veiculos: GET para listar (qualquer usuário), POST, PUT /{id} e DELETE /{id} para cadastrar, alterar e excluir (só ADMIN). O código FIPE e o ano-modelo são conferidos na tabela FIPE e o valor do mês já fica registrado.
+- Novos endpoints de consulta à tabela FIPE (só ADMIN): /v1/veiculos/fipe/marcas, …/marcas/{marca}/modelos, …/modelos/{modelo}/anos e …/anos/{ano}, além de /v1/veiculos/fipe/codigos/{codigo}/anos e …/anos/{ano}.
+- Ficha técnica opcional preenchida à mão: placa, cor, motor, potência, câmbio, consumo na cidade e na estrada, quilometragem e observações.
+- Coleta automática do valor FIPE de cada carro todo dia às 7h10 (America/Sao_Paulo), sem repetir o mesmo mês. O histórico continua guardado quando o carro é excluído.
+- Novas configurações com valor padrão: FIPE_URL (padrão parallelum.com.br/fipe/api/v2), FIPE_TOKEN (opcional, enviado no cabeçalho X-Subscription-Token) e FIPE_COLETA_CRON.
+- Tabela FIPE fora do ar ou com limite de consultas atingido agora responde 503 com mensagem clara. Código FIPE ou ano-modelo inexistente responde 404.
+- Migração V19__veiculo_monitorado precisa ser aplicada no servidor. Ela cria a tabela monitoramento.veiculo, adiciona a coluna ano_modelo e um índice único (código, ano-modelo, mês) em monitoramento.carro, troca a chave primária de carro para uq_carro_id e concede permissões ao casa_app.
+- Novos testes de unidade, de contrato, de segurança e e2e para veículos e para a integração com a FIPE.
 
 ### 5.0.0 — 30/11/2026
 

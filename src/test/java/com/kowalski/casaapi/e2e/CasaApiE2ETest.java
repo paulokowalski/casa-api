@@ -5,11 +5,19 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +33,31 @@ class CasaApiE2ETest {
     };
     private static final ParameterizedTypeReference<List<Map<String, Object>>> LISTA = new ParameterizedTypeReference<>() {
     };
+
+    private static final String FIPE_DETALHE = """
+            {"price":"R$ %s","brand":"MARCA FIPE E2E","model":"MODELO FIPE E2E","modelYear":%s,
+             "fuel":"Flex","codeFipe":"999001-1","referenceMonth":"novembro de 2026"}
+            """;
+
+    @DynamicPropertySource
+    static void fipeFalsa(DynamicPropertyRegistry registro) {
+        try {
+            var servidor = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            servidor.createContext("/fipe/cars/999001-1/years/", troca -> {
+                boolean de2020 = troca.getRequestURI().getPath().endsWith("/2020-1");
+                byte[] corpo = FIPE_DETALHE.formatted(de2020 ? "52.300,00" : "48.900,00", de2020 ? 2020 : 2019)
+                        .getBytes(StandardCharsets.UTF_8);
+                troca.getResponseHeaders().add("Content-Type", "application/json");
+                troca.sendResponseHeaders(200, corpo.length);
+                troca.getResponseBody().write(corpo);
+                troca.close();
+            });
+            servidor.start();
+            registro.add("fipe.url", () -> "http://127.0.0.1:" + servidor.getAddress().getPort() + "/fipe");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     @LocalServerPort
     int porta;
@@ -164,6 +197,53 @@ class CasaApiE2ETest {
             assertThat(http.delete().uri("/v1/pessoas/" + id).header("Authorization", token).retrieve()
                     .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
         }
+    }
+
+    @Test
+    void carroCadastradoComAFipeAlteradoEExcluidoMantendoOHistorico() {
+        String token = token();
+        var criado = http.post().uri("/v1/veiculos").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("apelido", "Carro E2E", "codigoFipe", "999001-1", "anoModelo", "2019-1",
+                        "ficha", Map.of("placa", "abc-1d23", "potenciaCv", 116, "consumoCidade", 10.4)))
+                .retrieve().toEntity(MAPA);
+        assertThat(criado.getStatusCode().value()).isEqualTo(201);
+        String id = (String) criado.getBody().get("id");
+        assertThat(criado.getBody()).containsEntry("marca", "MARCA FIPE E2E").containsEntry("ano", 2019)
+                .containsEntry("valorAtual", 48900.0).containsEntry("mesReferencia", "11/2026");
+        assertThat(mapa(criado.getBody(), "ficha")).containsEntry("placa", "ABC1D23").containsEntry("consumoCidade", 10.4);
+
+        var repetido = http.post().uri("/v1/veiculos").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("apelido", "Outro", "codigoFipe", "999001-1", "anoModelo", "2019-1"))
+                .retrieve().toBodilessEntity();
+        assertThat(repetido.getStatusCode().value()).isEqualTo(400);
+
+        var lista = http.get().uri("/v1/veiculos").header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(lista.getBody()).filteredOn(v -> id.equals(v.get("id"))).singleElement()
+                .satisfies(v -> assertThat((List<?>) v.get("historico")).hasSize(1));
+
+        var alterado = http.put().uri("/v1/veiculos/{id}", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("apelido", "Carro E2E azul", "codigoFipe", "999001-1", "anoModelo", "2019-1",
+                        "ficha", Map.of("cor", "Azul")))
+                .retrieve().toEntity(MAPA);
+        assertThat(alterado.getStatusCode().value()).isEqualTo(200);
+        assertThat(alterado.getBody()).containsEntry("apelido", "Carro E2E azul");
+        assertThat(mapa(alterado.getBody(), "ficha")).containsEntry("cor", "Azul").containsEntry("placa", null);
+
+        var outroAno = http.put().uri("/v1/veiculos/{id}", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("apelido", "Carro E2E azul", "codigoFipe", "999001-1", "anoModelo", "2020-1"))
+                .retrieve().toEntity(MAPA);
+        assertThat(outroAno.getStatusCode().value()).isEqualTo(200);
+        assertThat(outroAno.getBody()).containsEntry("ano", 2020).containsEntry("valorAtual", 52300.0);
+        assertThat((List<?>) outroAno.getBody().get("historico")).hasSize(1);
+
+        assertThat(http.delete().uri("/v1/veiculos/{id}", id).header("Authorization", token).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat(http.get().uri("/v1/veiculos").header("Authorization", token).retrieve().toEntity(LISTA).getBody())
+                .noneMatch(v -> id.equals(v.get("id")));
+        assertThat(http.get().uri("/v1/carros/999001-1").header("Authorization", token).retrieve().toEntity(LISTA)
+                .getBody()).extracting(c -> c.get("valor")).containsExactlyInAnyOrder(48900.0, 52300.0);
     }
 
     @Test
