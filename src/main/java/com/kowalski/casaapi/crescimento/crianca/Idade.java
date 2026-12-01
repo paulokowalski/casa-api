@@ -50,7 +50,7 @@ public final class Idade {
         if (p.getYears() > 0) partes.add(p.getYears() + (p.getYears() == 1 ? " ano" : " anos"));
         if (p.getMonths() > 0) partes.add(p.getMonths() + (p.getMonths() == 1 ? " mês" : " meses"));
         if (p.getDays() > 0 || partes.isEmpty()) partes.add(p.getDays() + (p.getDays() == 1 ? " dia" : " dias"));
-        if (partes.size() == 1) return partes.get(0);
-        return String.join(", ", partes.subList(0, partes.size() - 1)) + " e " + partes.get(partes.size() - 1);
+        if (partes.size() == 1) return partes.getFirst();
+        return String.join(", ", partes.subList(0, partes.size() - 1)) + " e " + partes.getLast();
     }
 }

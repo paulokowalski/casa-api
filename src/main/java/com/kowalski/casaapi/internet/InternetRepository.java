@@ -127,7 +127,7 @@ public class InternetRepository {
     public String ultimoIp() {
         List<String> r = jdbc.queryForList("SELECT ip_publico FROM amostra_internet WHERE ip_publico IS NOT NULL"
                 + " ORDER BY coletado_em DESC LIMIT 1", String.class);
-        return r.isEmpty() ? null : r.get(0);
+        return r.isEmpty() ? null : r.getFirst();
     }
 
     public List<Double> downloadsAntes(LocalDateTime antes, int quantos) {
@@ -137,7 +137,7 @@ public class InternetRepository {
 
     public List<InternetResponse.TesteVelocidade> testes(LocalDateTime de, LocalDateTime ate) {
         return jdbc.query("SELECT * FROM teste_velocidade WHERE testado_em >= ? AND testado_em < ? ORDER BY testado_em",
-                (rs, i) -> new InternetResponse.TesteVelocidade(rs.getObject("testado_em", LocalDateTime.class),
+                (rs, _) -> new InternetResponse.TesteVelocidade(rs.getObject("testado_em", LocalDateTime.class),
                         rs.getBoolean("ok"), numero(rs, "download_mbps"), numero(rs, "upload_mbps"),
                         numero(rs, "latencia_ms"), numero(rs, "jitter_ms"), numero(rs, "latencia_carga_ms"),
                         inteiro(rs, "bytes"), rs.getString("erro")), de, ate);
@@ -146,9 +146,9 @@ public class InternetRepository {
     public InternetResponse.Resumo resumo(LocalDateTime de, LocalDateTime ate) {
         Velocidade v = jdbc.queryForObject("SELECT " + AGREGADOS_VELOCIDADE
                         + " FROM teste_velocidade WHERE ok AND testado_em >= ? AND testado_em < ?",
-                (rs, i) -> velocidade(rs), de, ate);
+                (rs, _) -> velocidade(rs), de, ate);
         return jdbc.queryForObject("SELECT " + AGREGADOS + " FROM amostra_internet WHERE coletado_em >= ? AND coletado_em < ?",
-                (rs, i) -> resumo(rs, v), de, ate);
+                (rs, _) -> resumo(rs, v), de, ate);
     }
 
     public Map<LocalDate, InternetResponse.Resumo> porDia(LocalDateTime de, LocalDateTime ate) {
@@ -170,7 +170,7 @@ public class InternetRepository {
     }
 
     public List<InternetResponse.Ponto> serie(LocalDateTime de, LocalDateTime ate) {
-        return jdbc.query(SERIE, (rs, i) -> {
+        return jdbc.query(SERIE, (rs, _) -> {
             int minuto = rs.getInt("minuto");
             return new InternetResponse.Ponto("%02d:%02d".formatted(minuto / 60, minuto % 60),
                     numero(rs, "roteador"), numero(rs, "modem"), numero(rs, "cf"), numero(rs, "cf_max"),

@@ -81,7 +81,7 @@ public class VentilacaoRepository {
 
     public Optional<Ultima> ultima() {
         return jdbc.query("SELECT * FROM amostra_ventilacao ORDER BY coletado_em DESC LIMIT 1",
-                (rs, i) -> new Ultima(rs.getObject("coletado_em", LocalDateTime.class),
+                (rs, _) -> new Ultima(rs.getObject("coletado_em", LocalDateTime.class),
                         rs.getObject("recebido_em", LocalDateTime.class), leitura(rs))).stream().findFirst();
     }
 
@@ -100,11 +100,11 @@ public class VentilacaoRepository {
 
     public List<Minuto> minutos(LocalDateTime de, LocalDateTime ate) {
         return jdbc.query("SELECT * FROM amostra_ventilacao WHERE coletado_em >= ? AND coletado_em < ? ORDER BY coletado_em",
-                (rs, i) -> new Minuto(rs.getObject("coletado_em", LocalDateTime.class), leitura(rs)), de, ate);
+                (rs, _) -> new Minuto(rs.getObject("coletado_em", LocalDateTime.class), leitura(rs)), de, ate);
     }
 
     public List<VentilacaoResponse.ResumoDia> porDia(LocalDateTime de, LocalDateTime ate) {
-        return jdbc.query(POR_DIA, (rs, i) -> new VentilacaoResponse.ResumoDia(rs.getObject("dia", LocalDate.class),
+        return jdbc.query(POR_DIA, (rs, _) -> new VentilacaoResponse.ResumoDia(rs.getObject("dia", LocalDate.class),
                 rs.getLong("ligada"), rs.getLong("minutos"), rs.getLong("ligou"),
                 numero(rs, "max_soc"), numero(rs, "max_hds"), numero(rs, "max_nvme")), de, ate, de, ate);
     }

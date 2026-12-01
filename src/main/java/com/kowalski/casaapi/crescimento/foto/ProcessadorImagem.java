@@ -73,7 +73,7 @@ public class ProcessadorImagem {
         }
         try {
             return trabalho.executar();
-        } catch (IOException e) {
+        } catch (IOException _) {
             throw new FotoInvalidaException("Não consegui ler a imagem. Envie uma foto em JPG ou PNG.");
         } finally {
             umaPorVez.release();
@@ -186,7 +186,7 @@ public class ProcessadorImagem {
             String txt = sub != null ? sub.getString(ExifSubIFDDirectory.TAG_DATETIME_ORIGINAL) : null;
             if (txt == null && ifd0 != null) txt = ifd0.getString(ExifIFD0Directory.TAG_DATETIME);
             if (txt != null) data = LocalDateTime.parse(txt.trim(), EXIF_DATA);
-        } catch (Exception e) {
+        } catch (Exception _) {
         }
         return new Exif(orientacao >= 1 && orientacao <= 8 ? orientacao : 1, data);
     }

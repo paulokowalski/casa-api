@@ -60,7 +60,7 @@ public class RotaPassagemRepository {
 
     public Map<String, Object> buscar(Long id) {
         return jdbc.query("SELECT (config || jsonb_build_object('id', id))::text FROM passagens.rota WHERE id = :id",
-                new MapSqlParameterSource("id", id), (rs, i) -> PassagensRepository.json(rs.getString(1))).get(0);
+                new MapSqlParameterSource("id", id), (rs, _) -> PassagensRepository.json(rs.getString(1))).getFirst();
     }
 
     private static MapSqlParameterSource parametros(Map<String, Object> cfg) {

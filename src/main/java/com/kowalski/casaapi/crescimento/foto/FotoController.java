@@ -68,9 +68,9 @@ public class FotoController {
         Resource r;
         try {
             r = service.arquivo(id, v, exp, sig);
-        } catch (SemPermissaoException e) {
+        } catch (SemPermissaoException _) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        } catch (NaoEncontradoException e) {
+        } catch (NaoEncontradoException _) {
             return ResponseEntity.notFound().build();
         } catch (ArmazenamentoIndisponivelException e) {
             log.error("{}", e.getMessage());

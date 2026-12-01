@@ -35,14 +35,14 @@ public class PassagensRepository {
     public Optional<Robo> robo() {
         return jdbc.query(
                 "SELECT sincronizado_em, intervalo_horas, moeda FROM passagens.robo WHERE id = 1", Map.of(),
-                (rs, i) -> new Robo(rs.getObject(1, OffsetDateTime.class), rs.getDouble(2), rs.getString(3)))
+                (rs, _) -> new Robo(rs.getObject(1, OffsetDateTime.class), rs.getDouble(2), rs.getString(3)))
                 .stream().findFirst();
     }
 
     public List<Map<String, Object>> rotas() {
         return jdbc.query(
                 "SELECT (config || jsonb_build_object('id', id))::text FROM passagens.rota ORDER BY ordem, id", Map.of(),
-                (rs, i) -> json(rs.getString(1)));
+                (rs, _) -> json(rs.getString(1)));
     }
 
     public List<Serie> series(Map<String, List<Ponto>> pontos) {
@@ -59,7 +59,7 @@ public class PassagensRepository {
                 CROSS JOIN LATERAL (SELECT * FROM passagens.preco a WHERE %2$s
                                     ORDER BY preco, consultado_em LIMIT 1) m
                 ORDER BY s.rota, s.origem, s.destino, s.ida, s.volta
-                """.formatted(TRECHO, MESMO_TRECHO), Map.of(), (rs, i) -> new Serie(
+                """.formatted(TRECHO, MESMO_TRECHO), Map.of(), (rs, _) -> new Serie(
                 rs.getString("rota"), rs.getString("origem"), rs.getString("destino"),
                 rs.getObject("ida", LocalDate.class), rs.getObject("volta", LocalDate.class), rs.getString("url"),
                 pontos.getOrDefault(chave(rs), List.of()),
@@ -73,7 +73,7 @@ public class PassagensRepository {
     public List<Alerta> alertas() {
         return jdbc.query("""
                 SELECT rota, origem, destino, ida, volta, preco, criado_em FROM passagens.alerta
-                ORDER BY criado_em DESC LIMIT 100""", Map.of(), (rs, i) -> new Alerta(
+                ORDER BY criado_em DESC LIMIT 100""", Map.of(), (rs, _) -> new Alerta(
                 rs.getString("rota"), rs.getString("origem"), rs.getString("destino"),
                 rs.getObject("ida", LocalDate.class), rs.getObject("volta", LocalDate.class), rs.getInt("preco"),
                 rs.getObject("criado_em", OffsetDateTime.class)));

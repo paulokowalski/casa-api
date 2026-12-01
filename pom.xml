@@ -12,7 +12,7 @@
 
 	<groupId>com.kowalski</groupId>
 	<artifactId>casa-api</artifactId>
-	<version>5.3.0</version>
+	<version>5.3.1</version>
 	<name>casa-api</name>
 
 	<properties>
@@ -51,7 +51,6 @@
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
 
-		<!-- Documentação OpenAPI + Swagger UI (/swagger-ui.html) -->
 		<dependency>
 			<groupId>org.springdoc</groupId>
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
@@ -71,14 +70,12 @@
 			<scope>runtime</scope>
 		</dependency>
 
-		<!-- Histórico do monitoramento do servidor (banco casa_monitor) -->
 		<dependency>
 			<groupId>org.mariadb.jdbc</groupId>
 			<artifactId>mariadb-java-client</artifactId>
 			<scope>runtime</scope>
 		</dependency>
 
-		<!-- Módulo crescimento: lê orientação e data das fotos (EXIF) -->
 		<dependency>
 			<groupId>com.drewnoakes</groupId>
 			<artifactId>metadata-extractor</artifactId>

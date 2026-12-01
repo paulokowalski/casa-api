@@ -66,7 +66,7 @@ public class VentilacaoService {
             List<VentilacaoResponse.ResumoDia> dia = repository.porDia(hoje.atStartOfDay(), hoje.plusDays(1).atStartOfDay());
             boolean desatualizado = Duration.between(recebido, LocalDateTime.now(relogio)).compareTo(DESATUALIZADO) > 0;
             return new VentilacaoResponse.Agora(recebido, desatualizado, l, repository.desde(l.tomada(), minuto),
-                    dia.isEmpty() ? 0 : dia.get(0).minutosLigada(), dia.isEmpty() ? 0 : dia.get(0).minutosComDados());
+                    dia.isEmpty() ? 0 : dia.getFirst().minutosLigada(), dia.isEmpty() ? 0 : dia.getFirst().minutosComDados());
         });
     }
 
@@ -77,7 +77,7 @@ public class VentilacaoService {
             List<VentilacaoResponse.ResumoDia> r = repository.porDia(de, ate);
             List<VentilacaoRepository.Minuto> minutos = repository.minutos(de, ate);
             return new VentilacaoResponse.Dia(
-                    r.isEmpty() ? new VentilacaoResponse.ResumoDia(data, 0, 0, 0, null, null, null) : r.get(0),
+                    r.isEmpty() ? new VentilacaoResponse.ResumoDia(data, 0, 0, 0, null, null, null) : r.getFirst(),
                     periodos(minutos), pontos(minutos));
         });
     }

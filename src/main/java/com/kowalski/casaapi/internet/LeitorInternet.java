@@ -70,7 +70,7 @@ public class LeitorInternet {
             @SuppressWarnings("unchecked")
             Map<String, Object> json = JsonMapper.shared().readValue(arquivo, Map.class);
             return json;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return null;
         }
     }
