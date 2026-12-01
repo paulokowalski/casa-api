@@ -59,7 +59,7 @@ public class AgendaService {
             boolean atrasado = ds.stream().anyMatch(d -> d.dataPrevista().isBefore(hoje));
             LocalDate mais = ds.stream().map(DoseResponse::dataPrevista).min(Comparator.naturalOrder()).orElse(data);
             r.add(new Compromisso(TipoCompromisso.VACINA, atrasado ? mais : data, Idade.dias(hoje, atrasado ? mais : data), atrasado,
-                    ds.size() == 1 ? "Vacina: " + ds.get(0).vacina() : ds.size() + " vacinas",
+                    ds.size() == 1 ? "Vacina: " + ds.getFirst().vacina() : ds.size() + " vacinas",
                     String.join(", ", ds.stream().map(d -> d.vacina() + " (" + d.dose() + ")").toList()),
                     ds.stream().map(DoseResponse::id).toList()));
         });

@@ -214,7 +214,7 @@ public class LeitorSistema {
         List<CpuTempos> cpus = parseStat(linhas(proc.resolve("stat")));
         List<String> diskstats = linhas(proc.resolve("diskstats"));
         long[] disco = parseDiskstats(diskstats);
-        return new Contadores(System.nanoTime(), cpus.get(0), cpus.subList(1, cpus.size()), lerRede(),
+        return new Contadores(System.nanoTime(), cpus.getFirst(), cpus.subList(1, cpus.size()), lerRede(),
                 disco[0], disco[1], parseDiskstatsPorDisco(diskstats), lerErrosRede());
     }
 
@@ -236,7 +236,7 @@ public class LeitorSistema {
         if (host == null) {
             try {
                 host = InetAddress.getLocalHost().getHostName();
-            } catch (IOException e) {
+            } catch (IOException _) {
                 host = "servidor";
             }
         }
@@ -310,7 +310,7 @@ public class LeitorSistema {
         int i = texto.indexOf('@');
         try {
             return limitar(Double.parseDouble((i < 0 ? texto : texto.substring(0, i)).trim()));
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }
@@ -382,7 +382,7 @@ public class LeitorSistema {
                 for (String n : rel.split("\\s+")) {
                     try {
                         nucleos.add(Integer.parseInt(n));
-                    } catch (NumberFormatException e) {
+                    } catch (NumberFormatException _) {
                     }
                 }
             }
@@ -401,7 +401,7 @@ public class LeitorSistema {
             if (linha.startsWith("btime ")) {
                 try {
                     return Long.parseLong(linha.substring(6).trim());
-                } catch (NumberFormatException e) {
+                } catch (NumberFormatException _) {
                     return null;
                 }
             }
@@ -412,7 +412,7 @@ public class LeitorSistema {
     private static List<String> linhasOuVazio(Path p) {
         try {
             return Files.readAllLines(p, StandardCharsets.UTF_8);
-        } catch (IOException e) {
+        } catch (IOException _) {
             return List.of();
         }
     }
@@ -475,7 +475,7 @@ public class LeitorSistema {
         try {
             Object dev = Files.getAttribute(caminho, "unix:dev");
             return dev instanceof Number n ? majorMinor(n.longValue()) : null;
-        } catch (IOException | UnsupportedOperationException | IllegalArgumentException e) {
+        } catch (IOException | UnsupportedOperationException | IllegalArgumentException _) {
             return null;
         }
     }
@@ -517,7 +517,7 @@ public class LeitorSistema {
                 }
             }
             return new ArquivoSmart(List.copyOf(lista), List.copyOf(montagens));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return ArquivoSmart.VAZIO;
         }
     }
@@ -526,7 +526,7 @@ public class LeitorSistema {
         OffsetDateTime lidoEm;
         try {
             lidoEm = s.get("lidoEm") == null ? null : OffsetDateTime.parse(String.valueOf(s.get("lidoEm")));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             lidoEm = null;
         }
         Map<Integer, Long> atributos = new LinkedHashMap<>();
@@ -535,7 +535,7 @@ public class LeitorSistema {
                 try {
                     Long v = inteiro(valor);
                     if (v != null) atributos.put(Integer.parseInt(String.valueOf(id)), v);
-                } catch (NumberFormatException e) {
+                } catch (NumberFormatException _) {
                 }
             });
         }
@@ -591,7 +591,7 @@ public class LeitorSistema {
         List<Path> itens = new ArrayList<>();
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir)) {
             ds.forEach(itens::add);
-        } catch (IOException e) {
+        } catch (IOException _) {
             return itens;
         }
         itens.sort(Comparator.comparing(p -> p.getFileName().toString()));
@@ -614,7 +614,7 @@ public class LeitorSistema {
         try {
             String s = new String(Files.readAllBytes(p), StandardCharsets.UTF_8).replace("\0", "").trim();
             return s.isEmpty() ? null : s;
-        } catch (IOException e) {
+        } catch (IOException _) {
             return null;
         }
     }
@@ -624,7 +624,7 @@ public class LeitorSistema {
         if (s == null) return null;
         try {
             return Long.parseLong(s);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return null;
         }
     }

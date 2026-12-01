@@ -38,7 +38,7 @@ public class LeitorHost {
             @SuppressWarnings("unchecked")
             Map<String, Object> json = JsonMapper.shared().readValue(arquivo, Map.class);
             return json;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return null;
         }
     }
@@ -89,7 +89,7 @@ public class LeitorHost {
         if (o == null) return null;
         try {
             return OffsetDateTime.parse(o.toString());
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return null;
         }
     }

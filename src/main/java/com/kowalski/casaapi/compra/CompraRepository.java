@@ -10,9 +10,12 @@ import java.util.UUID;
 @Repository
 public interface CompraRepository extends JpaRepository<Compra, UUID> {
 
-    String REGISTRO = " SELECT new com.kowalski.casaapi.compra.CompraRegistroResponse(" +
-            " c.id, c.nomeProduto, c.valorProduto, c.dataCompra, c.numeroParcelas, " +
-            " upper(p.nome), t.nome, c.dataCadastro) FROM Compra c JOIN c.pessoa p JOIN c.tipoLancamento t ";
+    String REGISTRO = """
+            SELECT new com.kowalski.casaapi.compra.CompraRegistroResponse(
+                c.id, c.nomeProduto, c.valorProduto, c.dataCompra, c.numeroParcelas,
+                upper(p.nome), t.nome, c.dataCadastro)
+            FROM Compra c JOIN c.pessoa p JOIN c.tipoLancamento t
+            """;
 
     @Query(REGISTRO)
     List<CompraRegistroResponse> listarRegistros();

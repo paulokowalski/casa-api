@@ -122,7 +122,7 @@ public class AlbumService {
         if (r != null && l.tipo() == TipoLugar.MESVERSARIO) peso = pesoEm(r, meds);
         return new LugarResponse(l.chave(), l.tipo(), l.titulo(), l.numero(), l.unidade(), prevista, s, dias,
                 r == null ? null : r.getId(), r == null ? null : r.getData(), r == null ? null : r.getTexto(),
-                f.isEmpty() ? null : f.get(f.size() - 1), f.size(), peso);
+                f.isEmpty() ? null : f.getLast(), f.size(), peso);
     }
 
     static Double pesoEm(Registro r, List<Medicao> meds) {

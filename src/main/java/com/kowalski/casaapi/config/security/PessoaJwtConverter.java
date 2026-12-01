@@ -20,7 +20,7 @@ public class PessoaJwtConverter implements Converter<Jwt, AbstractAuthentication
         Long id;
         try {
             id = Long.valueOf(jwt.getSubject());
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             throw new BadCredentialsException("Token inválido");
         }
         return pessoaService.porId(id)

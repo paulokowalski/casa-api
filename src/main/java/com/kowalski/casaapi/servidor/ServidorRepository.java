@@ -303,12 +303,12 @@ public class ServidorRepository {
     public List<ServidorEventoResponse> eventos(LocalDateTime de, LocalDateTime ate, int limite) {
         return jdbc.query("SELECT quando, tipo, nivel, mensagem FROM evento_host WHERE quando >= ? AND quando < ?"
                         + " ORDER BY quando DESC, id DESC LIMIT ?",
-                (rs, i) -> new ServidorEventoResponse(rs.getObject("quando", LocalDateTime.class), rs.getString("tipo"),
+                (rs, _) -> new ServidorEventoResponse(rs.getObject("quando", LocalDateTime.class), rs.getString("tipo"),
                         rs.getString("nivel"), rs.getString("mensagem")), de, ate, limite);
     }
 
     public List<ServidorHostDiaResponse.Ponto> serieHost(LocalDateTime de, LocalDateTime ate) {
-        return jdbc.query(SERIE_HOST, (rs, i) -> {
+        return jdbc.query(SERIE_HOST, (rs, _) -> {
             int minuto = rs.getInt("minuto");
             return new ServidorHostDiaResponse.Ponto("%02d:%02d".formatted(minuto / 60, minuto % 60),
                     numero(rs, "net"), numero(rs, "net_max"), numero(rs, "gw"), numero(rs, "dns"),
@@ -319,7 +319,7 @@ public class ServidorRepository {
     public ServidorHostDiaResponse.Resumo resumoHost(LocalDateTime de, LocalDateTime ate) {
         ServidorHostDiaResponse.Resumo r = jdbc.queryForObject(
                 "SELECT " + AGREGADOS_HOST + " FROM amostra_host WHERE coletado_em >= ? AND coletado_em < ?",
-                (rs, i) -> resumoHost(rs), de, ate);
+                (rs, _) -> resumoHost(rs), de, ate);
         if (r == null || r.amostras() == 0) return null;
         return completarHost(r, de, ate);
     }
@@ -346,12 +346,12 @@ public class ServidorRepository {
 
     private ServidorHostDiaResponse.Resumo completarHost(ServidorHostDiaResponse.Resumo r, LocalDateTime de, LocalDateTime ate) {
         long[] ev = jdbc.queryForObject("SELECT COUNT(*) AS n, COALESCE(SUM(nivel = 'erro'), 0) AS erros FROM evento_host"
-                + " WHERE quando >= ? AND quando < ?", (rs, i) -> new long[]{rs.getLong("n"), rs.getLong("erros")}, de, ate);
+                + " WHERE quando >= ? AND quando < ?", (rs, _) -> new long[]{rs.getLong("n"), rs.getLong("erros")}, de, ate);
         record UltimaDoHost(Long aptPendentes, Boolean reinicioNecessario) {
         }
         UltimaDoHost u = jdbc.query("SELECT apt_pendentes, reinicio_necessario FROM amostra_host"
                         + " WHERE coletado_em >= ? AND coletado_em < ? ORDER BY coletado_em DESC LIMIT 1",
-                (rs, i) -> new UltimaDoHost(inteiro(rs, "apt_pendentes"), logicoOuNulo(rs, "reinicio_necessario")), de, ate)
+                (rs, _) -> new UltimaDoHost(inteiro(rs, "apt_pendentes"), logicoOuNulo(rs, "reinicio_necessario")), de, ate)
                 .stream().findFirst().orElse(new UltimaDoHost(null, null));
         return comEventos(r, ev == null ? 0 : ev[0], ev == null ? 0 : ev[1], u.aptPendentes(), u.reinicioNecessario());
     }
@@ -411,7 +411,7 @@ public class ServidorRepository {
     }
 
     public List<ServidorDiaResponse.ContainerDia> containers(LocalDateTime de, LocalDateTime ate) {
-        return jdbc.query(CONTAINERS_DO_DIA, (rs, i) -> new ServidorDiaResponse.ContainerDia(
+        return jdbc.query(CONTAINERS_DO_DIA, (rs, _) -> new ServidorDiaResponse.ContainerDia(
                 rs.getString("nome"), rs.getString("imagem"), rs.getString("estado"), rs.getString("status"),
                 rs.getString("saude"), rs.getLong("minutos"), rs.getLong("rodando"),
                 numero(rs, "cpu_med"), numero(rs, "cpu_max"), inteiro(rs, "mem_med"), inteiro(rs, "mem_max"),
@@ -442,13 +442,13 @@ public class ServidorRepository {
     public ServidorEstatisticasResponse resumo(LocalDateTime de, LocalDateTime ate) {
         ServidorEstatisticasResponse r = jdbc.queryForObject(
                 "SELECT " + AGREGADOS + " FROM amostra_servidor WHERE coletado_em >= ? AND coletado_em < ?",
-                (rs, i) -> estatisticas(rs), de, ate);
+                (rs, _) -> estatisticas(rs), de, ate);
         return r.comDiscoTemperaturaMax(temperaturaMaxDiscosPorDia(de, ate).values().stream()
                 .max(Double::compare).orElse(null));
     }
 
     public List<ServidorDiaResponse.Ponto> serie(LocalDateTime de, LocalDateTime ate) {
-        return jdbc.query(SERIE, (rs, i) -> {
+        return jdbc.query(SERIE, (rs, _) -> {
             int minuto = rs.getInt("minuto");
             return new ServidorDiaResponse.Ponto(
                     "%02d:%02d".formatted(minuto / 60, minuto % 60),
@@ -462,7 +462,7 @@ public class ServidorRepository {
     }
 
     public List<ServidorDiscoResponse> discos(LocalDateTime de, LocalDateTime ate) {
-        return jdbc.query(DISCOS_DO_DIA, (rs, i) -> new ServidorDiscoResponse(rs.getString("nome"), rs.getString("caminho"),
+        return jdbc.query(DISCOS_DO_DIA, (rs, _) -> new ServidorDiscoResponse(rs.getString("nome"), rs.getString("caminho"),
                 rs.getLong("total"), rs.getLong("usado"), rs.getDouble("pct"), rs.getString("modelo"), rs.getString("tipo"),
                 numero(rs, "temperatura"), rs.getString("estado"), numero(rs, "temp_med"), numero(rs, "temp_max"), null), de, ate);
     }
@@ -497,7 +497,7 @@ public class ServidorRepository {
         return jdbc.query("SELECT DATE(coletado_em) AS dia, " + AGREGADOS
                         + " FROM amostra_servidor WHERE coletado_em >= ? AND coletado_em < ?"
                         + " GROUP BY DATE(coletado_em) ORDER BY dia DESC",
-                (rs, i) -> {
+                (rs, _) -> {
                     LocalDate dia = rs.getObject("dia", LocalDate.class);
                     return new ServidorResumoDiaResponse(dia, estatisticas(rs).comDiscoTemperaturaMax(discos.get(dia)),
                             hosts.get(dia));

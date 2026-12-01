@@ -70,6 +70,6 @@ public final class CatalogoMarcos {
     }
 
     public static Faixa faixaDaIdade(double meses) {
-        return FAIXAS.stream().filter(f -> meses < f.fimMeses()).findFirst().orElse(FAIXAS.get(FAIXAS.size() - 1));
+        return FAIXAS.stream().filter(f -> meses < f.fimMeses()).findFirst().orElse(FAIXAS.getLast());
     }
 }

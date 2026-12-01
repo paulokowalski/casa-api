@@ -38,6 +38,12 @@ do container do front) e `mariadb_default` (do container `mariadb`). Também mon
 API acesso só-leitura à lista e às estatísticas dos containers. A aplicação leva cerca de 25 s para subir; requisições nesse intervalo
 recebem 502 do nginx.
 
+As senhas ficam só no `.env`: `MONITOR_DATASOURCE_PASSWORD` e, da geração solar, `HA_DATASOURCE_URL` e
+`HA_DATASOURCE_PASSWORD` (gravadas pelo `/root/configurar-casa-ha.sh`). A pasta das fotos do Crescimento
+(`/mnt/media/crescimento`, montada em `/dados/crescimento`) usa `create_host_path: false`: se o disco não estiver
+montado, o container não sobe, em vez de gravar as fotos no lugar errado. Depois de remontar o disco, o
+`remontar-discos` reinicia o container.
+
 ### Desenvolvimento local
 
 1. Copie `config/dev-secrets.example.yaml` para `config/dev-secrets.yaml` (fora do git) e preencha
@@ -499,6 +505,15 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.3.1 — 01/12/2026
+
+Refatoração interna do código para usar recursos do Java 25, sem mudar o comportamento da API.
+
+- Variáveis sem nome (`_`) adotadas nos `catch` cujas exceções são ignoradas e nos parâmetros de índice não usados dos RowMappers (Servidor, Internet, Ventilação, Passagens, Crescimento, segurança JWT)
+- Métodos `getFirst()`/`getLast()` das coleções sequenciadas no lugar de `get(0)` e `get(size() - 1)` (Crescimento, Ventilação, Internet, Passagens, Servidor)
+- Consultas JPQL/SQL de Compras (`CompraRepository`, `CompraParcelaRepository`) e dos filtros (`FiltroRepository`) reescritas como text blocks, sem mudar a lógica
+- Removidos comentários obsoletos do pom.xml
 
 ### 5.3.0 — 01/12/2026
 

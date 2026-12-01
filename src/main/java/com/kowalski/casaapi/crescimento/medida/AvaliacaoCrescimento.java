@@ -80,7 +80,7 @@ public class AvaliacaoCrescimento {
         int passo = Math.max(1, fim / 120);
         List<PontoReferencia> ref = new ArrayList<>();
         for (int d = 0; d <= fim; d += passo) ref.add(referencia(c, ind, d));
-        if (ref.get(ref.size() - 1).dias() != fim) ref.add(referencia(c, ind, fim));
+        if (ref.getLast().dias() != fim) ref.add(referencia(c, ind, fim));
         return new CurvaResponse(ind, ind.nome(), ind.unidade(), Idade.diasCorrigidos(c, hoje) != null, ref, pts);
     }
 
@@ -101,7 +101,7 @@ public class AvaliacaoCrescimento {
         for (Indicador ind : Indicador.values()) {
             List<PontoCrianca> pts = pontos(c, ind, medicoes);
             if (pts.isEmpty()) continue;
-            PontoCrianca u = pts.get(pts.size() - 1);
+            PontoCrianca u = pts.getLast();
             ultimas.put(ind, new UltimaMedida(u.data(), u.valor(), u.z(), u.percentil(), u.percentil() == null ? null : faixa(u.percentil())));
             if (u.nascimento()) continue;
             if (u.percentil() != null && (u.percentil() < 3 || u.percentil() > 97))
@@ -120,7 +120,7 @@ public class AvaliacaoCrescimento {
                 .sorted(Comparator.comparing(Medicao::getData)).toList();
         GanhoPeso ganho = ganho(c, pesos);
         if (pesos.size() >= 2) {
-            Medicao a = pesos.get(pesos.size() - 2), b = pesos.get(pesos.size() - 1);
+            Medicao a = pesos.get(pesos.size() - 2), b = pesos.getLast();
             if (b.getPesoKg() < a.getPesoKg() && Idade.dias(c.getNascimento(), b.getData()) > 14)
                 alertas.add(new Alerta("PESO_CAIU", Nivel.ATENCAO, Indicador.PESO, "O peso caiu desde a última pesagem",
                         fmt(a.getPesoKg()) + " kg → " + fmt(b.getPesoKg()) + " kg. Confirme na próxima pesagem e comente com o pediatra."));
@@ -130,7 +130,7 @@ public class AvaliacaoCrescimento {
                                 + ganho.esperadoMinimo() + " a " + ganho.esperadoMaximo() + " g por dia."));
         }
 
-        Integer desde = pesos.isEmpty() ? null : Idade.dias(pesos.get(pesos.size() - 1).getData(), hoje);
+        Integer desde = pesos.isEmpty() ? null : Idade.dias(pesos.getLast().getData(), hoje);
         int intervalo = idade < 183 ? 31 : idade < 365 ? 62 : 120;
         if (desde == null || desde > intervalo)
             alertas.add(new Alerta("PESAGEM_ATRASADA", Nivel.INFO, Indicador.PESO,
@@ -146,7 +146,7 @@ public class AvaliacaoCrescimento {
 
     GanhoPeso ganho(Crianca c, List<Medicao> pesos) {
         if (pesos.size() < 2) return null;
-        Medicao b = pesos.get(pesos.size() - 1);
+        Medicao b = pesos.getLast();
         Medicao a = null;
         for (int i = pesos.size() - 2; i >= 0; i--) {
             if (Idade.dias(pesos.get(i).getData(), b.getData()) >= 21) { a = pesos.get(i); break; }

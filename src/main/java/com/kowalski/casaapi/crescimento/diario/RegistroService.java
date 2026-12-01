@@ -174,7 +174,7 @@ public class RegistroService {
         r.setAlbumTitulo(tituloEspecial);
         try {
             r = registros.saveAndFlush(r);
-        } catch (DataIntegrityViolationException e) {
+        } catch (DataIntegrityViolationException _) {
             throw new IllegalArgumentException("Este lugar do álbum já tem um registro; altere o existente");
         }
         fotos.definirFotosDoRegistro(c, r.getId(), fotoIds);

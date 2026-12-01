@@ -22,17 +22,21 @@ public class FiltroRepository {
     }
 
     public List<FiltroResponse> anos() {
-        return pares(" select distinct cast(tb01.ano as text), cast(tb01.ano as text) from ( " +
-                " select distinct DATE_PART('YEAR', data) ano from compra_parcela cp " +
-                " ) tb01 order by cast(tb01.ano as text) desc ", Map.of());
+        return pares("""
+                select distinct cast(tb01.ano as text), cast(tb01.ano as text) from (
+                    select distinct DATE_PART('YEAR', data) ano from compra_parcela cp
+                ) tb01 order by cast(tb01.ano as text) desc
+                """, Map.of());
     }
 
     public List<FiltroResponse> meses(String ano) {
         LocalDate inicio = Competencias.inicioDoAno(ano);
-        return pares(" select distinct cast(tb01.mes as text), cast(tb01.mes as text) from (" +
-                        " select distinct DATE_PART('MONTH', data) mes from compra_parcela cp " +
-                        " where data >= :inicio and data < :fim " +
-                        " ) tb01 order by cast(tb01.mes as text) asc ",
+        return pares("""
+                        select distinct cast(tb01.mes as text), cast(tb01.mes as text) from (
+                            select distinct DATE_PART('MONTH', data) mes from compra_parcela cp
+                            where data >= :inicio and data < :fim
+                        ) tb01 order by cast(tb01.mes as text) asc
+                        """,
                 Map.of("inicio", inicio, "fim", inicio.plusYears(1))).stream()
                 .map(par -> Integer.parseInt(par.codigo()))
                 .sorted(Comparator.naturalOrder())
@@ -42,21 +46,25 @@ public class FiltroRepository {
 
     public List<FiltroResponse> pessoas(String ano, String mes) {
         LocalDate inicio = Competencias.de(ano, mes);
-        return pares(" select distinct upper(p.nome), upper(p.nome) from compra c " +
-                        " join pessoa p on p.id = c.pessoa_id " +
-                        " join compra_parcela cp on cp.compra_id = c.id " +
-                        " where cp.data >= :inicio and cp.data < :fim ",
+        return pares("""
+                        select distinct upper(p.nome), upper(p.nome) from compra c
+                        join pessoa p on p.id = c.pessoa_id
+                        join compra_parcela cp on cp.compra_id = c.id
+                        where cp.data >= :inicio and cp.data < :fim
+                        """,
                 Map.of("inicio", inicio, "fim", inicio.plusMonths(1)));
     }
 
     public List<FiltroResponse> cartoes(String ano, String mes, String pessoa) {
         LocalDate inicio = Competencias.de(ano, mes);
-        return pares(" select distinct t.nome, t.nome from compra c " +
-                        " join tipo_lancamento t on t.id = c.cartao_id " +
-                        " join pessoa p on p.id = c.pessoa_id " +
-                        " join compra_parcela cp on cp.compra_id = c.id " +
-                        " where cp.data >= :inicio and cp.data < :fim " +
-                        "   AND upper(p.nome) = upper(:pessoa) ",
+        return pares("""
+                        select distinct t.nome, t.nome from compra c
+                        join tipo_lancamento t on t.id = c.cartao_id
+                        join pessoa p on p.id = c.pessoa_id
+                        join compra_parcela cp on cp.compra_id = c.id
+                        where cp.data >= :inicio and cp.data < :fim
+                        AND upper(p.nome) = upper(:pessoa)
+                        """,
                 Map.of("inicio", inicio, "fim", inicio.plusMonths(1), "pessoa", pessoa));
     }
 

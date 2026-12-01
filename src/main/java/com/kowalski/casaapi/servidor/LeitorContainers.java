@@ -69,7 +69,7 @@ public class LeitorContainers {
                 try {
                     contadores = parseStats(http.get().uri("/containers/{id}/stats?stream=false&one-shot=true", id)
                             .retrieve().body(OBJETO));
-                } catch (RestClientException e) {
+                } catch (RestClientException _) {
                 }
             }
             String status = texto(c.get("Status"));
@@ -164,7 +164,7 @@ public class LeitorContainers {
     }
 
     private static String nome(Object nomes) {
-        if (nomes instanceof List<?> l && !l.isEmpty()) return texto(l.get(0)).replaceFirst("^/", "");
+        if (nomes instanceof List<?> l && !l.isEmpty()) return texto(l.getFirst()).replaceFirst("^/", "");
         return "?";
     }
 
