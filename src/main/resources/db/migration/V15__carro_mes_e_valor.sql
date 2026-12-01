@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE monitoramento.carro ADD COLUMN IF NOT EXISTS mes date
@@ -18,7 +17,5 @@ BEGIN
         ALTER TABLE monitoramento.carro ALTER COLUMN valor TYPE numeric(12,2);
     END IF;
 END $$;
-
-COMMIT;
 
 ANALYZE monitoramento.carro;

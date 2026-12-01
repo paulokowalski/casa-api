@@ -83,7 +83,8 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 ## Banco de dados e migrations
 
 PostgreSQL, com `ddl-auto: none` — o Hibernate não cria nem altera tabelas. Os scripts ficam em
-`src/main/resources/db/migration` e **são aplicados à mão** (não há Flyway/Liquibase), em ordem:
+`src/main/resources/db/<pasta>` (`migration`, `crescimento`, `passagens`, `precos`) e são aplicados pelo **Flyway**,
+num comando que o usuário roda (a API não roda migrations ao subir; veja "Aplicar as migrations" abaixo):
 
 | Script | O que faz |
 |---|---|
@@ -106,6 +107,7 @@ PostgreSQL, com `ddl-auto: none` — o Hibernate não cria nem altera tabelas. O
 | `V17__nomes_das_colunas.sql` | Padroniza os nomes das colunas (sem prefixo de tipo, instantes em `criado_em`/`atualizado_em`, em português): `compra` (`produto`, `valor`, `data_compra`, `numero_parcelas`, `criado_em`), `compra_parcela` (`numero`, `valor`, `data`), `categorias` (`criado_em`, `atualizado_em`), `conta` (`criado_em`), `crescimento.foto` (`criado_em`) e `passagens.alerta` (`criado_em`). Só a versão nova da API e do robo-passagens entendem os nomes novos: **com a API e o robô parados**, logo antes do deploy dos dois |
 | `V18__remove_geracao_solar.sql` | Apaga, sem volta, `geracao` e `geracao_diaria` (as leituras que o Node-RED gravava): a geração solar passa a ser lida do histórico do Home Assistant. `arquivo.geracao_mensal` fica. **Depois** do deploy que lê do Home Assistant, com backup antes |
 | `V19__veiculo_monitorado.sql` | Cria `monitoramento.veiculo` (carros cadastrados na tela Carros: código FIPE, ano-modelo, dados da FIPE e ficha técnica preenchida à mão) e dá ao `casa_app` leitura e gravação nela e `INSERT` em `monitoramento.carro`, onde a API passa a gravar o valor FIPE do mês (no lugar do n8n). Em `monitoramento.carro` acrescenta `ano_modelo` (as linhas antigas do n8n ficam sem e valem pelo `ano`) e troca a unicidade de código + mês para código + ano-modelo + mês (a chave primária passa a ser o `id`). **Antes** do deploy da tela Carros; antes de aplicar, desligue a coleta FIPE do n8n (se ainda existir): ela grava sem `ano_modelo` e com `ON CONFLICT (codigo_veiculo, mes_referencia)`, que deixa de existir |
+| `V20__parcelas_antecipadas.sql` | `conta.parcelas_antecipadas`: quantas das últimas parcelas de um financiamento foram pagas antes do vencimento (a conta passa a terminar antes). Só acrescenta a coluna, com 0 nas contas que já existem: **antes** do deploy da API que permite antecipar parcelas |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -114,16 +116,40 @@ PostgreSQL, com `ddl-auto: none` — o Hibernate não cria nem altera tabelas. O
 | `db/crescimento/V8__indices.sql` | Índices das chaves do crescimento sem travar a escrita: `crianca.foto_id`, `foto.familia_id` e `registro.medicao_id`. Roda a qualquer momento, sem deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
+| `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
 
-Para aplicar um script no servidor:
+### Aplicar as migrations (Flyway)
+
+O serviço `migrar` do `docker-compose.yml` (imagem oficial do Flyway, perfil `migrar`, não sobe com o
+`docker compose up`) roda `config/flyway/migrar.sh`: cada pasta de `db/` tem o próprio histórico
+(`public.flyway_migration`, `flyway_crescimento`, `flyway_passagens`, `flyway_precos`) e é aplicada nessa ordem. Ele
+entra na rede do container do PostgreSQL e conecta como `postgres` em `localhost`, como o comando manual de antes; se o
+banco pedir senha, passe `FLYWAY_PASSWORD=...` na frente do comando. A API continua com o `casa_app`, que não muda a
+estrutura.
 
 ```bash
-docker exec -i postgresql18-postgresql18-1 psql -U postgres -d casa -v ON_ERROR_STOP=1 \
-  < src/main/resources/db/migration/V5__remove_funcao_remove_zeros_esquerda.sql
+cd /opt/projetos/casa-api
+docker compose run --rm migrar info       # o que já foi aplicado e o que falta
+docker compose run --rm migrar            # aplica o que falta (antes ou depois do deploy, conforme a tabela acima)
 ```
 
-Os scripts usam `IF EXISTS` / `IF NOT EXISTS` e podem ser reaplicados. Aplique cada um **depois** do
-deploy da versão que deixou de depender do que ele remove.
+**Uma vez só, na troca para o Flyway** (o banco já tinha tudo aplicado à mão): `docker compose run --rm migrar baseline`
+marca cada pasta como aplicada até a versão em que estava (`migration` 19, `crescimento` 8, `passagens` 2, `precos` 1,
+lista em `migrar.sh`); depois, `docker compose run --rm migrar` aplica o que veio depois (a V20).
+
+O `docker-compose.yml` fica fora do Git (`.gitignore`): o serviço `migrar` precisa estar na cópia do servidor.
+Pasta nova de `db/` (entra em `PASTAS` do `migrar.sh`): como o schema `public` já tem tabelas, antes do primeiro
+`migrate` ela precisa de `baseline` com a versão 0 (`PASTAS="<pasta>:0" docker compose run --rm migrar baseline`), senão
+o Flyway recusa o schema sem histórico.
+
+Regras dos scripts (o `MigrationsTest` confere):
+- Sem `BEGIN`/`COMMIT`: o Flyway roda cada script numa transação e, se der erro, desfaz o script inteiro e para.
+  `SET LOCAL lock_timeout = '5s'` no começo continua valendo para a transação do script.
+- Script com `CONCURRENTLY` não roda em transação: tem ao lado um `<script>.sql.conf` com `executeInTransaction=false`.
+- Continuam podendo ser reaplicados (`IF [NOT] EXISTS`).
+- **Script já aplicado não muda**: o Flyway guarda o checksum e recusa rodar se o arquivo mudou. Correção vai num
+  script novo.
+- Uma pasta nova de `db/` entra na lista `PASTAS` de `migrar.sh`.
 
 ### Diagnóstico do banco
 
@@ -139,8 +165,8 @@ docker exec -i postgresql18-postgresql18-1 psql -U postgres -d casa < banco/diag
 
 ### Usuário da API e operação do banco
 
-A API conecta como `casa_app` (V16), não como `postgres`: só lê e grava as tabelas de `public`, `crescimento` e
-`passagens`, só lê `monitoramento` (fora a `veiculo`, que grava, e a `carro`, onde só insere: V19), não altera a estrutura e não vê o schema `arquivo`. As migrations continuam
+A API conecta como `casa_app` (V16), não como `postgres`: só lê e grava as tabelas de `public`, `crescimento`,
+`passagens` e `precos` (este pelo `db/precos/V1`), só lê `monitoramento` (fora a `veiculo`, que grava, e a `carro`, onde só insere: V19), não altera a estrutura e não vê o schema `arquivo`. As migrations continuam
 rodando como `postgres`; as tabelas criadas por elas já recebem as permissões do `casa_app` (`ALTER DEFAULT
 PRIVILEGES`). O usuário tem limites próprios: 30 s por consulta, 10 s esperando lock e 60 s parado dentro de uma
 transação. A senha não fica no repositório: é definida no banco e vai em `SPRING_DATASOURCE_PASSWORD` no `.env`.
@@ -390,6 +416,9 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Passagens (só `ADMIN`) | `GET /v1/passagens?dias` | Rotas, séries de preço e alertas (padrão: 30 dias; 0 = tudo) |
 | | `POST /v1/passagens/rotas` · `PUT /v1/passagens/rotas/{id}` | Cadastra · edita uma rota (o robô confere a cada 30 s) |
 | | `DELETE /v1/passagens/rotas/{id}?historico` | Remove a rota; `historico=true` apaga também preços e alertas |
+| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias, pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo) |
+| | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto) |
+| | `DELETE /v1/precos/produtos/{id}` | Exclui o produto com o histórico de preços e alertas |
 
 ## Erros
 
@@ -430,7 +459,7 @@ src/main/java/com/kowalski/casaapi/
 └── util/             # Competencias (datas aaaa-mm), Util
 src/main/resources/
 ├── application.yaml
-└── db/migration/     # Scripts SQL (aplicados à mão)
+└── db/migration/     # Scripts SQL (aplicados pelo Flyway: docker compose run --rm migrar)
 ```
 
 ## Testes
@@ -468,6 +497,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.2.0 — 01/12/2026
+
+Esta versão traz o monitor de preços de produtos, a antecipação de parcelas e o extrato de financiamentos nas contas, e muda as migrações de banco para o Flyway.
+
+- Novos endpoints de preços, só para ADMIN: GET /v1/precos traz os produtos, o histórico do gráfico (por busca ou por dia) e os alertas enviados; POST /v1/precos/produtos cadastra, PUT /v1/precos/produtos/{id} edita ou pausa e DELETE /v1/precos/produtos/{id} exclui os produtos que o robô monitora.
+- Nova migração db/precos/V1__estrutura.sql: cria o schema precos (tabelas produto, preco, alerta, estado e robo) e o papel robo_precos, que só recebe as permissões de que precisa. Precisa ser aplicada no servidor.
+- Novo endpoint POST /v1/contas/{id}/antecipacao para antecipar as últimas parcelas de uma conta parcelada. Se vier o valorPago, o pagamento fica registrado como gasto pago. DELETE /v1/contas/{id}/antecipacao desfaz a antecipação.
+- Novo endpoint GET /v1/contas/{id}/extrato com o extrato do financiamento: todas as parcelas com a situação de cada uma (paga, atrasada, a vencer, antecipada, encerrada) e os totais.
+- Novos campos parcelasAntecipadas e parcelasAntecipaveis na resposta das contas e novo campo ultimaParcela nos lançamentos.
+- Nova migração V20__parcelas_antecipadas.sql: cria a coluna parcelas_antecipadas na tabela conta. Precisa ser aplicada no servidor.
+- Migrações agora rodam pelo Flyway com o script config/flyway/migrar.sh, com uma tabela de controle por pasta (migration, crescimento, passagens, precos). As migrações V6 a V19 deixaram de ter BEGIN/COMMIT. No servidor, rode 'migrar baseline' uma única vez antes do primeiro 'migrar migrate'.
+- Corrigida a geração solar do dia lida do Home Assistant, que contava a sobra do total da véspera.
 
 ### 5.1.0 — 30/11/2026
 

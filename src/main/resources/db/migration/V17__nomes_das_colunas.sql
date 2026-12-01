@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 DO $$
@@ -31,4 +30,3 @@ END $$;
 
 ALTER INDEX IF EXISTS public.idx_compra_parcela_dt_parcela RENAME TO ix_compra_parcela_data;
 
-COMMIT;

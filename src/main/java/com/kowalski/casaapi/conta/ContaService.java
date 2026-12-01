@@ -75,6 +75,34 @@ public class ContaService {
     }
 
     @Transactional
+    public ContaResponse antecipar(UUID id, AntecipacaoInput input) {
+        Assert.notNull(input, "Informe as parcelas antecipadas");
+        Assert.notNull(input.parcelas(), "Informe quantas parcelas foram antecipadas");
+        Conta conta = buscarConta(id);
+        LocalDate mesAtual = atual(relogio);
+        conta.anteciparUltimas(input.parcelas(), mesAtual);
+        contaRepository.save(conta);
+        lancamentoRepository.removerNaoPagosForaDoPeriodo(id, conta.getCompetenciaInicio(), conta.fimOuSemFim());
+        if (input.valorPago() != null) {
+            registrarPagamentoAntecipado(conta, input);
+        }
+        return ContaResponse.de(conta, mesAtual);
+    }
+
+    @Transactional
+    public ContaResponse desfazerAntecipacao(UUID id) {
+        Conta conta = buscarConta(id);
+        conta.desfazerAntecipacao();
+        return ContaResponse.de(contaRepository.save(conta), atual(relogio));
+    }
+
+    @Transactional(readOnly = true)
+    public ExtratoDoFinanciamento extrato(UUID id) {
+        Conta conta = buscarConta(id);
+        return ExtratoDoFinanciamento.de(conta, lancamentoRepository.findByContaIdOrderByCompetencia(id), LocalDate.now(relogio));
+    }
+
+    @Transactional
     public List<LancamentoResponse> lancamentos(Long pessoaId, LocalDate de, LocalDate ate) {
         Assert.notNull(pessoaId, "A pessoa é obrigatória");
         Assert.isTrue(!ate.isBefore(de), "O fim do período deve ser depois do início");
@@ -138,6 +166,23 @@ public class ContaService {
             }
         }
         return novos;
+    }
+
+    private void registrarPagamentoAntecipado(Conta parcelada, AntecipacaoInput input) {
+        LocalDate hoje = LocalDate.now(relogio);
+        LocalDate dia = input.dataPagamento() != null ? input.dataPagamento() : hoje;
+        LocalDate mes = dia.withDayOfMonth(1);
+        String descricao = "Antecipação de %d parcela%s: %s".formatted(
+                input.parcelas(), input.parcelas() == 1 ? "" : "s", parcelada.getDescricao());
+        Conta pagamento = Conta.nova(new DadosDaConta(
+                descricao.length() > Conta.TAMANHO_MAXIMO_DESCRICAO ? descricao.substring(0, Conta.TAMANHO_MAXIMO_DESCRICAO) : descricao,
+                TipoConta.UNICA, input.valorPago(), dia.getDayOfMonth(), mes, null, null, null, null, false, false),
+                LocalDateTime.now(relogio));
+        pagamento.vincular(parcelada.getPessoa(), parcelada.getCategoria());
+        contaRepository.save(pagamento);
+        ContaLancamento lancamento = pagamento.lancamentoDe(mes, null);
+        lancamento.marcarPaga(true, dia, hoje);
+        lancamentoRepository.save(lancamento);
     }
 
     private BigDecimal ultimoValorReal(Conta conta, LocalDate competencia) {

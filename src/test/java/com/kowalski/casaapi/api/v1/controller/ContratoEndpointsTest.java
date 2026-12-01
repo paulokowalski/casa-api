@@ -15,6 +15,7 @@ import com.kowalski.casaapi.fatura.*;
 import com.kowalski.casaapi.geracao.*;
 import com.kowalski.casaapi.internet.*;
 import com.kowalski.casaapi.passagens.*;
+import com.kowalski.casaapi.precos.PrecosService;
 import com.kowalski.casaapi.renda.*;
 import com.kowalski.casaapi.ventilacao.*;
 import com.kowalski.casaapi.pessoa.Pessoa;
@@ -77,6 +78,7 @@ class ContratoEndpointsTest {
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
+    @MockitoBean PrecosService precosService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.crescimento.familia.FamiliaService familiaService;
     @MockitoBean com.kowalski.casaapi.crescimento.crianca.CriancaService criancaService;
@@ -360,6 +362,27 @@ class ContratoEndpointsTest {
             mvc.perform(get("/v1/contas/lancamentos").param("pessoaId", "1").param("de", "jan").param("ate", "2026-03"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.mensagem").value("O campo de deve estar no formato aaaa-mm"));
+        }
+
+        @Test
+        void anteciparEDesfazerAsUltimasParcelas() throws Exception {
+            UUID id = UUID.randomUUID();
+            mvc.perform(post("/v1/contas/" + id + "/antecipacao").contentType(JSON)
+                            .content("{\"parcelas\":5,\"valorPago\":2350.00,\"dataPagamento\":\"2026-12-01\"}"))
+                    .andExpect(status().isOk());
+            verify(contaService).antecipar(eq(id), argThat(a -> a.parcelas() == 5
+                    && a.valorPago().compareTo(new BigDecimal("2350.00")) == 0
+                    && a.dataPagamento().equals(LocalDate.of(2026, 12, 1))));
+
+            mvc.perform(delete("/v1/contas/" + id + "/antecipacao")).andExpect(status().isOk());
+            verify(contaService).desfazerAntecipacao(id);
+        }
+
+        @Test
+        void extratoDoFinanciamento() throws Exception {
+            UUID id = UUID.randomUUID();
+            mvc.perform(get("/v1/contas/" + id + "/extrato")).andExpect(status().isOk());
+            verify(contaService).extrato(id);
         }
 
         @Test
@@ -656,6 +679,54 @@ class ContratoEndpointsTest {
             verify(rotasPassagemService).remover(7L, false);
             mvc.perform(delete("/v1/passagens/rotas/7").param("historico", "true")).andExpect(status().isNoContent());
             verify(rotasPassagemService).remover(7L, true);
+        }
+    }
+
+    @Nested
+    class Precos {
+
+        private static final String PRODUTO = """
+                {"nome":"iPhone 17 Pro Max","termoBusca":"iphone 17 pro max","deveConter":["256gb"],"precoAlvo":8999.90}
+                """;
+
+        @Test
+        void painelUsa30DiasComoPadrao() throws Exception {
+            mvc.perform(get("/v1/precos")).andExpect(status().isOk());
+            verify(precosService).painel(30);
+            mvc.perform(get("/v1/precos").param("dias", "0")).andExpect(status().isOk());
+            verify(precosService).painel(0);
+        }
+
+        @Test
+        void criarEditarEExcluirProduto() throws Exception {
+            mvc.perform(post("/v1/precos/produtos").contentType(JSON).content(PRODUTO)).andExpect(status().isCreated());
+            verify(precosService).criar(argThat(p -> "iPhone 17 Pro Max".equals(p.nome())
+                    && p.precoAlvo().compareTo(new BigDecimal("8999.90")) == 0 && p.deveConter().equals(List.of("256gb"))));
+
+            mvc.perform(put("/v1/precos/produtos/7").contentType(JSON).content(PRODUTO)).andExpect(status().isOk());
+            verify(precosService).atualizar(eq(7L), any());
+
+            mvc.perform(delete("/v1/precos/produtos/7")).andExpect(status().isNoContent());
+            verify(precosService).remover(7L);
+        }
+
+        @Test
+        void produtoSemNomeOuComPrecoNegativoEhRecusado() throws Exception {
+            mvc.perform(post("/v1/precos/produtos").contentType(JSON).content("{\"termoBusca\":\"x\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o nome do produto"));
+            mvc.perform(post("/v1/precos/produtos").contentType(JSON)
+                            .content("{\"nome\":\"x\",\"termoBusca\":\"x\",\"precoAlvo\":-1}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O preço-alvo precisa ser maior que zero"));
+            verify(precosService, never()).criar(any());
+        }
+
+        @Test
+        void produtoInexistenteDevolve404() throws Exception {
+            doThrow(new RecursoNaoEncontradoException("Produto 9 não encontrado")).when(precosService).remover(9L);
+            mvc.perform(delete("/v1/precos/produtos/9")).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.mensagem").value("Produto 9 não encontrado"));
         }
     }
 

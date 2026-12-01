@@ -53,6 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {CompraController.class, PessoaController.class, GeracaoController.class, AuthController.class,
         ServidorController.class, VentilacaoController.class,
         com.kowalski.casaapi.passagens.PassagensController.class,
+        com.kowalski.casaapi.precos.PrecosController.class,
         com.kowalski.casaapi.veiculo.VeiculoController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
@@ -76,6 +77,7 @@ class SecurityConfigTest {
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
+    @MockitoBean com.kowalski.casaapi.precos.PrecosService precosService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.crescimento.exame.ExameService exameService;
 
@@ -271,6 +273,27 @@ class SecurityConfigTest {
         mvc.perform(get("/v1/veiculos/fipe/marcas").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
         mvc.perform(get("/v1/veiculos")).andExpect(status().isUnauthorized());
         org.mockito.Mockito.verify(veiculoService, org.mockito.Mockito.times(1)).remover(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void precosSoParaAdmin() throws Exception {
+        String produto = "{\"nome\":\"Teste\",\"termoBusca\":\"teste\"}";
+        mvc.perform(get("/v1/precos").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
+        mvc.perform(post("/v1/precos/produtos").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(produto)).andExpect(status().is2xxSuccessful());
+        mvc.perform(put("/v1/precos/produtos/1").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(produto)).andExpect(status().is2xxSuccessful());
+        mvc.perform(delete("/v1/precos/produtos/1").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
+
+        for (var cabecalho : java.util.List.of(new String[]{"Authorization", bearer(1L)},
+                new String[]{"X-API-KEY", "chave-integracao"})) {
+            mvc.perform(get("/v1/precos").header(cabecalho[0], cabecalho[1])).andExpect(status().isForbidden());
+            mvc.perform(post("/v1/precos/produtos").header(cabecalho[0], cabecalho[1])
+                    .contentType(MediaType.APPLICATION_JSON).content(produto)).andExpect(status().isForbidden());
+            mvc.perform(delete("/v1/precos/produtos/1").header(cabecalho[0], cabecalho[1])).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/v1/precos")).andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verify(precosService, org.mockito.Mockito.times(1)).remover(org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test

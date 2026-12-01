@@ -290,4 +290,69 @@ class ContaServiceTest {
                 .isInstanceOf(RecursoNaoEncontradoException.class);
         verify(lancamentoRepository, never()).save(any());
     }
+
+    private Conta financiamento() {
+        Conta c = conta(ana, TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), LocalDate.of(2027, 12, 1));
+        c.setParcelaInicial(1);
+        c.setTotalParcelas(24);
+        return c;
+    }
+
+    @Test
+    void anteciparRegistraOPagamentoComoGastoPagoNoDia() {
+        Conta parcelada = financiamento();
+
+        ContaResponse r = service.antecipar(parcelada.getId(),
+                new AntecipacaoInput(5, new BigDecimal("450.00"), LocalDate.of(2026, 11, 20)));
+
+        assertThat(r.parcelasAntecipadas()).isEqualTo(5);
+        assertThat(r.competenciaFim()).isEqualTo("2027-07");
+        assertThat(r.parcelasRestantes()).isEqualTo(8);
+        verify(lancamentoRepository).removerNaoPagosForaDoPeriodo(parcelada.getId(), LocalDate.of(2026, 1, 1), LocalDate.of(2027, 7, 1));
+        var pago = org.mockito.ArgumentCaptor.forClass(ContaLancamento.class);
+        verify(lancamentoRepository).save(pago.capture());
+        assertThat(pago.getValue().isPaga()).isTrue();
+        assertThat(pago.getValue().getValor()).isEqualByComparingTo("450.00");
+        assertThat(pago.getValue().getDataPagamento()).isEqualTo(LocalDate.of(2026, 11, 20));
+        assertThat(pago.getValue().getCompetencia()).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(pago.getValue().getConta().getDescricao()).isEqualTo("Antecipação de 5 parcelas: CONTA");
+        assertThat(pago.getValue().getConta().getPessoa()).isEqualTo(ana);
+    }
+
+    @Test
+    void anteciparSemValorPagoNaoCriaGasto() {
+        Conta parcelada = financiamento();
+
+        service.antecipar(parcelada.getId(), new AntecipacaoInput(1, null, null));
+
+        verify(lancamentoRepository, never()).save(any());
+        assertThat(parcelada.getCompetenciaFim()).isEqualTo(LocalDate.of(2027, 11, 1));
+    }
+
+    @Test
+    void naoAntecipaContaDeOutraPessoa() {
+        Conta deBruno = conta(bruno, TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), LocalDate.of(2027, 12, 1));
+
+        assertThatThrownBy(() -> service.antecipar(deBruno.getId(), new AntecipacaoInput(1, null, null)))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+    }
+
+    @Test
+    void extratoLeOsLancamentosDaContaSemGerarNenhum() {
+        Conta parcelada = financiamento();
+        when(lancamentoRepository.findByContaIdOrderByCompetencia(parcelada.getId())).thenReturn(List.of());
+
+        ExtratoDoFinanciamento extrato = service.extrato(parcelada.getId());
+
+        assertThat(extrato.parcelas()).hasSize(24);
+        assertThat(extrato.resumo().atrasadas()).isEqualTo(10);
+        verify(lancamentoRepository, never()).saveAll(anyCollection());
+    }
+
+    @Test
+    void naoMostraOExtratoDeContaDeOutraPessoa() {
+        Conta deBruno = conta(bruno, TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), LocalDate.of(2027, 12, 1));
+
+        assertThatThrownBy(() -> service.extrato(deBruno.getId())).isInstanceOf(RecursoNaoEncontradoException.class);
+    }
 }

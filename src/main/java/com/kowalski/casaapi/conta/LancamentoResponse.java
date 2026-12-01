@@ -23,7 +23,8 @@ public record LancamentoResponse(
         @Schema(description = "Pago", example = "false") boolean paga,
         @Schema(description = "Data do pagamento") LocalDate dataPagamento,
         @Schema(description = "A conta é em débito automático", example = "false") boolean debitoAutomatico,
-        @Schema(description = "A conta tem valor variável", example = "false") boolean valorVariavel) {
+        @Schema(description = "A conta tem valor variável", example = "false") boolean valorVariavel,
+        @Schema(description = "PARCELADA: é a última parcela (contando as antecipadas)", example = "false") boolean ultimaParcela) {
 
     public static LancamentoResponse de(ContaLancamento l) {
         Conta c = l.getConta();
@@ -42,6 +43,7 @@ public record LancamentoResponse(
                 l.isPaga(),
                 l.getDataPagamento(),
                 c.isDebitoAutomatico(),
-                c.isValorVariavel());
+                c.isValorVariavel(),
+                c.ultimaParcelaEm(l.getCompetencia()));
     }
 }

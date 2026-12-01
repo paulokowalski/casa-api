@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 DO $$
 BEGIN
@@ -7,4 +6,3 @@ BEGIN
         EXECUTE 'ALTER TABLE public.compra ALTER COLUMN nm_cartao DROP NOT NULL';
     END IF;
 END $$;
-COMMIT;

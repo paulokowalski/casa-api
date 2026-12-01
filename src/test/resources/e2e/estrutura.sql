@@ -298,10 +298,12 @@ CREATE TABLE public.conta (
     parcela_inicial integer,
     total_parcelas integer,
     juros_mes numeric(7,4),
+    parcelas_antecipadas integer DEFAULT 0 NOT NULL,
     valor_variavel boolean DEFAULT false NOT NULL,
     debito_automatico boolean DEFAULT false NOT NULL,
     dt_cadastro timestamp without time zone DEFAULT now() NOT NULL,
     CONSTRAINT ck_conta_parcelas CHECK (((((tipo)::text = 'PARCELADA'::text) = (total_parcelas IS NOT NULL)) AND ((parcela_inicial IS NULL) OR ((parcela_inicial >= 1) AND (parcela_inicial <= total_parcelas))))),
+    CONSTRAINT ck_conta_parcelas_antecipadas CHECK (((parcelas_antecipadas >= 0) AND ((parcelas_antecipadas = 0) OR ((tipo)::text = 'PARCELADA'::text)))),
     CONSTRAINT ck_conta_periodo CHECK (((competencia_fim IS NULL) OR (competencia_fim >= competencia_inicio))),
     CONSTRAINT conta_dia_vencimento_check CHECK (((dia_vencimento >= 1) AND (dia_vencimento <= 31))),
     CONSTRAINT conta_tipo_check CHECK (((tipo)::text = ANY ((ARRAY['RECORRENTE'::character varying, 'PARCELADA'::character varying, 'UNICA'::character varying])::text[]))),
@@ -1045,6 +1047,100 @@ BEGIN
 END $$;
 
 ALTER INDEX IF EXISTS public.idx_compra_parcela_dt_parcela RENAME TO ix_compra_parcela_data;
+
+COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+CREATE SCHEMA IF NOT EXISTS precos;
+
+CREATE TABLE IF NOT EXISTS precos.produto (
+    id            bigint GENERATED ALWAYS AS IDENTITY,
+    nome          varchar(80)   NOT NULL,
+    ativo         boolean       NOT NULL DEFAULT true,
+    termo_busca   varchar(120)  NOT NULL,
+    deve_conter   text[]        NOT NULL DEFAULT '{}',
+    nao_conter    text[]        NOT NULL DEFAULT '{}',
+    preco_alvo    numeric(12,2),
+    preco_minimo  numeric(12,2),
+    queda_pct     smallint      NOT NULL DEFAULT 10,
+    criado_em     timestamptz   NOT NULL DEFAULT now(),
+    atualizado_em timestamptz   NOT NULL DEFAULT now(),
+    CONSTRAINT produto_pkey PRIMARY KEY (id),
+    CONSTRAINT produto_preco_alvo_positivo CHECK (preco_alvo > 0),
+    CONSTRAINT produto_preco_minimo_positivo CHECK (preco_minimo > 0),
+    CONSTRAINT produto_queda_pct_faixa CHECK (queda_pct BETWEEN 1 AND 90)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_produto_nome ON precos.produto (lower(nome));
+
+CREATE TABLE IF NOT EXISTS precos.preco (
+    id            bigint GENERATED ALWAYS AS IDENTITY,
+    produto_id    bigint        NOT NULL,
+    preco         numeric(12,2) NOT NULL,
+    loja          varchar(120),
+    fonte         varchar(30)   NOT NULL,
+    titulo        varchar(300),
+    url           text,
+    consultado_em timestamptz   NOT NULL DEFAULT now(),
+    CONSTRAINT preco_pkey PRIMARY KEY (id),
+    CONSTRAINT preco_produto_id_fkey FOREIGN KEY (produto_id) REFERENCES precos.produto (id) ON DELETE CASCADE,
+    CONSTRAINT preco_preco_positivo CHECK (preco > 0)
+);
+CREATE INDEX IF NOT EXISTS ix_preco_produto_em ON precos.preco (produto_id, consultado_em);
+
+CREATE TABLE IF NOT EXISTS precos.alerta (
+    id         bigint GENERATED ALWAYS AS IDENTITY,
+    produto_id bigint        NOT NULL,
+    preco      numeric(12,2) NOT NULL,
+    loja       varchar(120),
+    url        text,
+    motivos    varchar(500)  NOT NULL,
+    criado_em  timestamptz   NOT NULL DEFAULT now(),
+    CONSTRAINT alerta_pkey PRIMARY KEY (id),
+    CONSTRAINT alerta_produto_id_fkey FOREIGN KEY (produto_id) REFERENCES precos.produto (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS ix_alerta_produto_em ON precos.alerta (produto_id, criado_em);
+
+CREATE TABLE IF NOT EXISTS precos.estado (
+    produto_id          bigint        NOT NULL,
+    ultimo_alerta_preco numeric(12,2),
+    falhas_seguidas     integer       NOT NULL DEFAULT 0,
+    falha_avisada       boolean       NOT NULL DEFAULT false,
+    CONSTRAINT estado_pkey PRIMARY KEY (produto_id),
+    CONSTRAINT estado_produto_id_fkey FOREIGN KEY (produto_id) REFERENCES precos.produto (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS precos.robo (
+    id              smallint     NOT NULL,
+    sincronizado_em timestamptz  NOT NULL,
+    intervalo_horas numeric(5,2) NOT NULL,
+    CONSTRAINT robo_pkey PRIMARY KEY (id),
+    CONSTRAINT robo_id_unico CHECK (id = 1)
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'robo_precos') THEN
+        CREATE ROLE robo_precos LOGIN;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'casa_app') THEN
+        CREATE ROLE casa_app LOGIN;
+    END IF;
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO robo_precos', current_database());
+END $$;
+
+ALTER ROLE robo_precos SET statement_timeout = '30s';
+ALTER ROLE robo_precos SET idle_in_transaction_session_timeout = '60s';
+
+GRANT USAGE ON SCHEMA precos TO robo_precos, casa_app;
+GRANT SELECT ON precos.produto TO robo_precos;
+GRANT SELECT, INSERT ON precos.preco, precos.alerta TO robo_precos;
+GRANT SELECT, INSERT, UPDATE, DELETE ON precos.estado, precos.robo TO robo_precos;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA precos TO casa_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA precos
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO casa_app;
 
 COMMIT;
 

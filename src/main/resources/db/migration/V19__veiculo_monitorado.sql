@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE IF NOT EXISTS monitoramento.veiculo (
@@ -54,4 +53,3 @@ END $$;
 GRANT SELECT, INSERT, UPDATE, DELETE ON monitoramento.veiculo TO casa_app;
 GRANT INSERT ON monitoramento.carro TO casa_app;
 
-COMMIT;

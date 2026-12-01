@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 DO $$
@@ -36,4 +35,3 @@ ALTER TABLE public.categorias VALIDATE CONSTRAINT categorias_ativo_not_null;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_carro_id ON monitoramento.carro (id);
 
-COMMIT;

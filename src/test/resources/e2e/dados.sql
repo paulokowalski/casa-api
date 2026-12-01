@@ -23,3 +23,12 @@ INSERT INTO public.compra_parcela (compra_id, numero, valor, data) VALUES
 
 INSERT INTO passagens.alerta (chave, rota, origem, destino, ida, volta, preco, criado_em) VALUES
     ('E2E ROTA|FOR|GRU|2099-01-10|', 'E2E ROTA', 'FOR', 'GRU', '2099-01-10', NULL, 900, now());
+
+INSERT INTO precos.robo (id, sincronizado_em, intervalo_horas) VALUES (1, now(), 3);
+INSERT INTO precos.produto (nome, termo_busca, deve_conter, preco_alvo) VALUES ('E2E PRODUTO', 'e2e', '{e2e,256gb}', 800);
+INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultado_em) VALUES
+    ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 900.00, 'LOJA E2E', 'KaBuM!', 'E2E 256GB', 'https://e2e.local/1', now() - interval '1 day'),
+    ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 950.50, 'LOJA E2E', 'Buscapé', 'E2E 256GB', 'https://e2e.local/2', now()),
+    ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 990.00, 'Eneba (Global)', 'Eneba', 'E2E 256GB', 'https://e2e.local/3', now());
+INSERT INTO precos.alerta (produto_id, preco, loja, url, motivos) VALUES
+    ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 900.00, 'LOJA E2E', 'https://e2e.local/1', 'teste e2e');

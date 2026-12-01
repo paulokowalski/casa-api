@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 DO $$
@@ -113,8 +112,6 @@ BEGIN
         ALTER TABLE public.compra ADD CONSTRAINT compra_cartao_id_not_null NOT NULL cartao_id NOT VALID;
     END IF;
 END $$;
-
-COMMIT;
 
 ANALYZE public.compra;
 ANALYZE public.compra_parcela;

@@ -65,6 +65,9 @@ public class Conta {
     @Column(name = "juros_mes", precision = 7, scale = 4)
     private BigDecimal jurosMes;
 
+    @Column(name = "parcelas_antecipadas", nullable = false)
+    private int parcelasAntecipadas;
+
     @Column(name = "valor_variavel", nullable = false)
     private boolean valorVariavel;
 
@@ -93,7 +96,7 @@ public class Conta {
         Assert.notNull(dados.inicio(), "O primeiro mês é obrigatório");
 
         Periodo periodo = switch (dados.tipo()) {
-            case PARCELADA -> periodoParcelado(dados);
+            case PARCELADA -> periodoParcelado(dados, parcelasAntecipadas);
             case UNICA -> new Periodo(dados.inicio(), null, null);
             case RECORRENTE -> periodoRecorrente(dados);
         };
@@ -107,6 +110,7 @@ public class Conta {
         this.parcelaInicial = periodo.parcelaInicial();
         this.totalParcelas = periodo.totalParcelas();
         this.jurosMes = dados.jurosMes();
+        if (dados.tipo() != TipoConta.PARCELADA) this.parcelasAntecipadas = 0;
         this.valorVariavel = dados.valorVariavel();
         this.debitoAutomatico = dados.debitoAutomatico();
     }
@@ -142,13 +146,48 @@ public class Conta {
     public SituacaoDasParcelas situacaoEm(LocalDate mesAtual) {
         if (tipo != TipoConta.PARCELADA) return SituacaoDasParcelas.NAO_PARCELADA;
         if (mesAtual.isBefore(competenciaInicio)) {
-            return SituacaoDasParcelas.de(null, totalParcelas - parcelaInicial + 1, valor);
+            return SituacaoDasParcelas.de(null, totalParcelas - parcelaInicial + 1 - parcelasAntecipadas, valor);
         }
         if (ativaEm(mesAtual)) {
             int atual = parcelaNoMes(mesAtual);
-            return SituacaoDasParcelas.de(atual, totalParcelas - atual, valor);
+            return SituacaoDasParcelas.de(atual, totalParcelas - atual - parcelasAntecipadas, valor);
         }
         return SituacaoDasParcelas.de(null, 0, valor);
+    }
+
+    public int parcelasAntecipaveisEm(LocalDate mesAtual) {
+        if (tipo != TipoConta.PARCELADA || foiEncerradaAntesDoFim()) return 0;
+        LocalDate depoisDoAtual = mesAtual.plusMonths(1);
+        LocalDate depoisDoInicio = competenciaInicio.plusMonths(1);
+        LocalDate primeira = depoisDoAtual.isAfter(depoisDoInicio) ? depoisDoAtual : depoisDoInicio;
+        return competenciaFim.isBefore(primeira) ? 0 : (int) mesesEntre(primeira, competenciaFim) + 1;
+    }
+
+    public void anteciparUltimas(int quantidade, LocalDate mesAtual) {
+        Assert.isTrue(tipo == TipoConta.PARCELADA, "Só dá para antecipar parcelas de uma conta parcelada");
+        int maximo = parcelasAntecipaveisEm(mesAtual);
+        Assert.isTrue(maximo > 0, "Não há parcelas futuras para antecipar");
+        Assert.isTrue(quantidade >= 1 && quantidade <= maximo, "Dá para antecipar de 1 a " + maximo + " parcelas");
+        parcelasAntecipadas += quantidade;
+        competenciaFim = competenciaFim.minusMonths(quantidade);
+    }
+
+    public void desfazerAntecipacao() {
+        Assert.isTrue(parcelasAntecipadas > 0, "Esta conta não tem parcelas antecipadas");
+        if (!foiEncerradaAntesDoFim()) competenciaFim = competenciaFim.plusMonths(parcelasAntecipadas);
+        parcelasAntecipadas = 0;
+    }
+
+    public int ultimaParcelaCobrada() {
+        return parcelaNoMes(competenciaFim);
+    }
+
+    private boolean foiEncerradaAntesDoFim() {
+        return ultimaParcelaCobrada() < totalParcelas - parcelasAntecipadas;
+    }
+
+    public boolean ultimaParcelaEm(LocalDate competencia) {
+        return tipo == TipoConta.PARCELADA && competencia.equals(competenciaFim);
     }
 
     public ContaLancamento lancamentoDe(LocalDate competencia, BigDecimal ultimoValorReal) {
@@ -168,12 +207,14 @@ public class Conta {
         return lancamento;
     }
 
-    private static Periodo periodoParcelado(DadosDaConta dados) {
+    private static Periodo periodoParcelado(DadosDaConta dados, int antecipadas) {
         Assert.isTrue(dados.totalParcelas() != null && dados.totalParcelas() >= 1, "Informe o total de parcelas");
         int inicial = Objects.requireNonNullElse(dados.parcelaInicial(), 1);
         int total = dados.totalParcelas();
         Assert.isTrue(inicial >= 1 && inicial <= total, "A parcela atual deve estar entre 1 e o total de parcelas");
-        return new Periodo(dados.inicio().plusMonths((long) total - inicial), inicial, total);
+        Assert.isTrue(total - inicial >= antecipadas,
+                "Esta conta tem " + antecipadas + " parcelas antecipadas: desfaça a antecipação antes de diminuir as parcelas");
+        return new Periodo(dados.inicio().plusMonths((long) total - inicial - antecipadas), inicial, total);
     }
 
     private static Periodo periodoRecorrente(DadosDaConta dados) {

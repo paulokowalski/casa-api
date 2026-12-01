@@ -54,6 +54,40 @@ public class ContaController {
         return contaService.editar(id, input, parseOuNulo(aPartirDe, "aPartirDe"));
     }
 
+    @PostMapping("/{id}/antecipacao")
+    @Operation(summary = "Antecipar as últimas parcelas",
+            description = "Conta parcelada: marca as últimas `parcelas` como pagas antes do vencimento. A conta passa a terminar "
+                    + "antes e os lançamentos não pagos desses meses somem. Com `valorPago`, registra o pagamento como um gasto pago "
+                    + "no mês de `dataPagamento`.")
+    @ApiResponse(responseCode = "200", description = "Parcelas antecipadas")
+    @ApiResponse(responseCode = "400", description = "Conta não parcelada ou quantidade fora do possível")
+    @ApiResponse(responseCode = "404", description = "Conta não encontrada (ou de outra pessoa)")
+    public ContaResponse antecipar(@Parameter(description = "Id da conta") @PathVariable UUID id,
+                                   @RequestBody AntecipacaoInput input) {
+        return contaService.antecipar(id, input);
+    }
+
+    @GetMapping("/{id}/extrato")
+    @Operation(summary = "Extrato do financiamento",
+            description = "Conta parcelada: todas as parcelas, da primeira à última do contrato, com a situação de cada uma "
+                    + "(antes do cadastro, paga, atrasada, a vencer ou antecipada) e os totais. Só lê: não gera lançamentos.")
+    @ApiResponse(responseCode = "200", description = "Extrato do financiamento")
+    @ApiResponse(responseCode = "400", description = "A conta não é parcelada")
+    @ApiResponse(responseCode = "404", description = "Conta não encontrada (ou de outra pessoa)")
+    public ExtratoDoFinanciamento extrato(@Parameter(description = "Id da conta") @PathVariable UUID id) {
+        return contaService.extrato(id);
+    }
+
+    @DeleteMapping("/{id}/antecipacao")
+    @Operation(summary = "Desfazer a antecipação",
+            description = "As parcelas antecipadas voltam a ser cobradas nos meses delas. O gasto do pagamento, se foi registrado, "
+                    + "continua: exclua-o à parte.")
+    @ApiResponse(responseCode = "200", description = "Antecipação desfeita")
+    @ApiResponse(responseCode = "404", description = "Conta não encontrada (ou de outra pessoa)")
+    public ContaResponse desfazerAntecipacao(@Parameter(description = "Id da conta") @PathVariable UUID id) {
+        return contaService.desfazerAntecipacao(id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Excluir conta",

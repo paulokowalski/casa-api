@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 CREATE SCHEMA IF NOT EXISTS arquivo;
@@ -27,4 +26,3 @@ BEGIN
     END LOOP;
 END $$;
 
-COMMIT;

@@ -57,6 +57,28 @@ class FonteGeracaoHomeAssistantTest {
     }
 
     @Test
+    void madrugadaAntesDeOInversorLigarMarcaZeroENaoOTotalDeOntem() {
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.estadosPorHora(ENERGIA, as(ontem, 23), as(HOJE, 0))).thenReturn(List.of(leitura(ontem, 23, 14.7)));
+        when(historico.estadosPorHora(ENERGIA, as(HOJE, 0), as(HOJE.plusDays(1), 0)))
+                .thenReturn(List.of(leitura(HOJE, 0, 14.7), leitura(HOJE, 1, 14.7), leitura(HOJE, 2, 14.7)));
+
+        assertThat(fonte.doDia(HOJE).geracao()).isEqualTo(0.0);
+    }
+
+    @Test
+    void estadoRepetidoDeOntemNaMadrugadaNaoContaEOQueVemDepoisDoZeroConta() {
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.estadosPorHora(ENERGIA, as(ontem, 23), as(HOJE, 0))).thenReturn(List.of(leitura(ontem, 23, 14.7)));
+        when(historico.estados(ENERGIA, as(HOJE, 0), as(HOJE.plusDays(1), 0)))
+                .thenReturn(List.of(leitura(HOJE, 0, 14.7)))
+                .thenReturn(List.of(leitura(HOJE, 0, 14.7), leitura(HOJE, 6, 0.0), leitura(HOJE, 9, 1.2)));
+
+        assertThat(fonte.doDia(HOJE).geracao()).isEqualTo(0.0);
+        assertThat(fonte.doDia(HOJE).geracao()).isEqualTo(1.2);
+    }
+
+    @Test
     void semEstadosUsaAMediaEOTotalDasEstatisticasPorHora() {
         LocalDate dia = LocalDate.of(2026, 1, 5);
         when(historico.mediasPorHora(eq(POTENCIA), any(), any())).thenReturn(List.of(leitura(dia, 11, 2500)));

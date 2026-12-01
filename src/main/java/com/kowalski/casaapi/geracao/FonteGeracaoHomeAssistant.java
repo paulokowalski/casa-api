@@ -4,6 +4,7 @@ import com.kowalski.casaapi.geracao.HistoricoHomeAssistant.Leitura;
 import lombok.RequiredArgsConstructor;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -16,6 +17,8 @@ import static java.util.stream.Collectors.toMap;
 
 @RequiredArgsConstructor
 class FonteGeracaoHomeAssistant {
+
+    private static final Duration UMA_HORA = Duration.ofHours(1);
 
     private final HistoricoHomeAssistant historico;
     private final GeracaoProperties sensores;
@@ -44,8 +47,21 @@ class FonteGeracaoHomeAssistant {
     private Optional<Double> totalDoDia(LocalDate dia) {
         Instant inicio = inicioDe(dia);
         Instant fim = inicioDe(dia.plusDays(1));
-        return ultimo(historico.estados(sensores.sensorEnergia(), inicio, fim))
-                .or(() -> ultimo(historico.estadosPorHora(sensores.sensorEnergia(), inicio, fim)));
+        var leituras = historico.estados(sensores.sensorEnergia(), inicio, fim);
+        if (leituras.isEmpty()) leituras = historico.estadosPorHora(sensores.sensorEnergia(), inicio, fim);
+        if (leituras.isEmpty()) return Optional.empty();
+        var geradas = semSobraDaVespera(leituras, sobraDaVespera(inicio));
+        return Optional.of(geradas.isEmpty() ? 0.0 : geradas.getLast().valor());
+    }
+
+    private Optional<Double> sobraDaVespera(Instant inicioDoDia) {
+        return ultimo(historico.estadosPorHora(sensores.sensorEnergia(), inicioDoDia.minus(UMA_HORA), inicioDoDia));
+    }
+
+    private static List<Leitura> semSobraDaVespera(List<Leitura> leituras, Optional<Double> vespera) {
+        if (vespera.isEmpty()) return leituras;
+        double valorDaVespera = vespera.get();
+        return leituras.stream().dropWhile(l -> Double.compare(l.valor(), valorDaVespera) == 0).toList();
     }
 
     private static Optional<Double> ultimo(List<Leitura> leituras) {

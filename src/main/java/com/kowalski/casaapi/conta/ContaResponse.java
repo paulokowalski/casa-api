@@ -28,7 +28,9 @@ public record ContaResponse(
         @Schema(description = "Ainda tem lançamentos a partir do mês atual", example = "true") boolean ativa,
         @Schema(description = "PARCELADA: número da parcela no mês atual", example = "4") Integer parcelaAtual,
         @Schema(description = "PARCELADA: parcelas que faltam depois da atual", example = "8") Integer parcelasRestantes,
-        @Schema(description = "PARCELADA: valor × parcelas restantes", example = "1039.20") BigDecimal saldoRestante) {
+        @Schema(description = "PARCELADA: valor × parcelas restantes", example = "1039.20") BigDecimal saldoRestante,
+        @Schema(description = "PARCELADA: últimas parcelas pagas antes do vencimento", example = "5") int parcelasAntecipadas,
+        @Schema(description = "PARCELADA: quantas das últimas parcelas ainda dá para antecipar", example = "3") int parcelasAntecipaveis) {
 
     public static ContaResponse de(Conta c, LocalDate mesAtual) {
         SituacaoDasParcelas parcelas = c.situacaoEm(mesAtual);
@@ -51,6 +53,8 @@ public record ContaResponse(
                 c.ativaEm(mesAtual),
                 parcelas.parcelaAtual(),
                 parcelas.restantes(),
-                parcelas.saldo());
+                parcelas.saldo(),
+                c.getParcelasAntecipadas(),
+                c.parcelasAntecipaveisEm(mesAtual));
     }
 }

@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 DO $$
@@ -30,4 +29,3 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public, crescimento, passag
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA monitoramento
     GRANT SELECT ON TABLES TO casa_app;
 
-COMMIT;

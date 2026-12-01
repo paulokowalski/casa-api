@@ -23,6 +23,8 @@ public interface ContaLancamentoRepository extends JpaRepository<ContaLancamento
             """)
     List<ContaLancamento> doPeriodo(@Param("contas") Collection<UUID> contas, @Param("de") LocalDate de, @Param("ate") LocalDate ate);
 
+    List<ContaLancamento> findByContaIdOrderByCompetencia(UUID conta);
+
     Optional<ContaLancamento> findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(
             UUID conta, LocalDate antes);
 

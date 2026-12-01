@@ -347,6 +347,63 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void painelDePrecosTrazResumoDoHistoricoEAlertas() {
+        var painel = http.get().uri("/v1/precos?dias=0").header("Authorization", token()).retrieve().toEntity(MAPA);
+
+        assertThat(painel.getStatusCode().value()).isEqualTo(200);
+        assertThat(painel.getBody()).containsEntry("agrupamento", "dia").containsEntry("desatualizado", false);
+        var produto = ((List<Map<String, Object>>) painel.getBody().get("produtos")).stream()
+                .filter(p -> "E2E PRODUTO".equals(p.get("nome"))).findFirst().orElseThrow();
+        assertThat(produto).containsEntry("deveConter", List.of("e2e", "256gb"));
+        var resumo = (Map<String, Object>) produto.get("resumo");
+        assertThat(((Number) resumo.get("buscas")).intValue()).isEqualTo(2);
+        assertThat(((Number) ((Map<String, Object>) resumo.get("minimo")).get("preco")).doubleValue()).isEqualTo(900.0);
+        assertThat(((Number) ((Map<String, Object>) resumo.get("ultimo")).get("preco")).doubleValue()).isEqualTo(950.5);
+        assertThat((List<Map<String, Object>>) resumo.get("fontes")).extracting(f -> f.get("fonte"))
+                .containsExactly("Buscapé", "Eneba");
+        assertThat((List<Map<String, Object>>) painel.getBody().get("alertas")).extracting(a -> a.get("produto"))
+                .contains("E2E PRODUTO");
+    }
+
+    @Test
+    void produtoMonitoradoCriadoPausadoEExcluido() {
+        String token = token();
+        var novo = http.post().uri("/v1/precos/produtos").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(produto("E2E CONSOLE", true)).retrieve().toEntity(MAPA);
+        assertThat(novo.getStatusCode().value()).isEqualTo(201);
+        assertThat(novo.getBody()).containsEntry("ativo", true).containsEntry("quedaPct", 10)
+                .containsEntry("deveConter", List.of("console", "1tb"));
+        Number id = (Number) novo.getBody().get("id");
+
+        var repetido = http.post().uri("/v1/precos/produtos").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(produto("e2e console", true)).retrieve().toEntity(MAPA);
+        assertThat(repetido.getStatusCode().value()).isEqualTo(400);
+
+        var pausado = http.put().uri("/v1/precos/produtos/" + id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(produto("E2E CONSOLE", false)).retrieve().toEntity(MAPA);
+        assertThat(pausado.getBody()).containsEntry("ativo", false);
+        var painel = http.get().uri("/v1/precos").header("Authorization", token).retrieve().toEntity(MAPA);
+        assertThat((List<Map<String, Object>>) painel.getBody().get("produtos"))
+                .anySatisfy(p -> assertThat(p).containsEntry("nome", "E2E CONSOLE").containsEntry("ativo", false));
+
+        assertThat(http.delete().uri("/v1/precos/produtos/" + id).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat(http.delete().uri("/v1/precos/produtos/" + id).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(404);
+    }
+
+    private static Map<String, Object> produto(String nome, boolean ativo) {
+        var corpo = new java.util.HashMap<String, Object>();
+        corpo.put("nome", nome);
+        corpo.put("ativo", ativo);
+        corpo.put("termoBusca", "console");
+        corpo.put("deveConter", List.of("Console", "1 TB"));
+        corpo.put("naoConter", List.of());
+        corpo.put("precoAlvo", 3999.90);
+        return corpo;
+    }
+
+    @Test
     void compraParaNomeSemPessoaCadastradaDa400ENaoGrava() {
         String token = token();
 

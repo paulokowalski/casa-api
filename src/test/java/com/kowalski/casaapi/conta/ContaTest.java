@@ -106,4 +106,89 @@ class ContaTest {
         assertThat(fevereiro.isValorEstimado()).isTrue();
         assertThat(semHistorico.getValor()).isEqualByComparingTo("100.00");
     }
+
+    private static Conta financiamentoDe12(LocalDate inicio) {
+        return Conta.nova(dados(TipoConta.PARCELADA, inicio, null, 1, 12), AGORA);
+    }
+
+    @Test
+    void anteciparAsUltimasParcelasFazAContaTerminarAntes() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        LocalDate junho = LocalDate.of(2026, 6, 1);
+        assertThat(conta.parcelasAntecipaveisEm(junho)).isEqualTo(6);
+
+        conta.anteciparUltimas(5, junho);
+
+        assertThat(conta.getParcelasAntecipadas()).isEqualTo(5);
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+        assertThat(conta.situacaoEm(junho)).isEqualTo(new SituacaoDasParcelas(6, 1, CEM));
+        assertThat(conta.ultimaParcelaEm(LocalDate.of(2026, 7, 1))).isTrue();
+        assertThat(conta.parcelasAntecipaveisEm(junho)).isEqualTo(1);
+    }
+
+    @Test
+    void desfazerAAntecipacaoVoltaAsParcelasParaOsMesesDelas() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.anteciparUltimas(5, LocalDate.of(2026, 6, 1));
+
+        conta.desfazerAntecipacao();
+
+        assertThat(conta.getParcelasAntecipadas()).isZero();
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThatThrownBy(conta::desfazerAntecipacao).hasMessage("Esta conta não tem parcelas antecipadas");
+    }
+
+    @Test
+    void desfazerAAntecipacaoDeContaEncerradaDepoisNaoPassaDoEncerramento() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.anteciparUltimas(3, LocalDate.of(2026, 6, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        conta.desfazerAntecipacao();
+
+        assertThat(conta.getParcelasAntecipadas()).isZero();
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+    }
+
+    @Test
+    void naoAntecipaContaEncerradaAntesDoFim() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 9, 1));
+
+        assertThat(conta.parcelasAntecipaveisEm(LocalDate.of(2026, 6, 1))).isZero();
+        assertThatThrownBy(() -> conta.anteciparUltimas(1, LocalDate.of(2026, 6, 1)))
+                .hasMessage("Não há parcelas futuras para antecipar");
+    }
+
+    @Test
+    void naoAntecipaAParcelaDoMesNemMaisDoQueFalta() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+
+        assertThatThrownBy(() -> conta.anteciparUltimas(7, LocalDate.of(2026, 6, 1)))
+                .hasMessage("Dá para antecipar de 1 a 6 parcelas");
+        assertThatThrownBy(() -> conta.anteciparUltimas(1, LocalDate.of(2026, 12, 1)))
+                .hasMessage("Não há parcelas futuras para antecipar");
+        assertThatThrownBy(() -> Conta.nova(dados(TipoConta.RECORRENTE, LocalDate.of(2026, 1, 1), null, null, null), AGORA)
+                .anteciparUltimas(1, LocalDate.of(2026, 6, 1)))
+                .hasMessage("Só dá para antecipar parcelas de uma conta parcelada");
+    }
+
+    @Test
+    void contaQueAindaNaoComecouGuardaAoMenosUmaParcela() {
+        Conta conta = financiamentoDe12(LocalDate.of(2027, 1, 1));
+
+        assertThat(conta.parcelasAntecipaveisEm(LocalDate.of(2026, 6, 1))).isEqualTo(11);
+    }
+
+    @Test
+    void editarAContaMantemAAntecipacao() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.anteciparUltimas(5, LocalDate.of(2026, 6, 1));
+
+        conta.alterar(dados(TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), null, 1, 12));
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+
+        assertThatThrownBy(() -> conta.alterar(dados(TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), null, 1, 5)))
+                .hasMessage("Esta conta tem 5 parcelas antecipadas: desfaça a antecipação antes de diminuir as parcelas");
+    }
 }

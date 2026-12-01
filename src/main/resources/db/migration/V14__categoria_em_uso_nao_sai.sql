@@ -1,4 +1,3 @@
-BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE public.compra DROP CONSTRAINT IF EXISTS fk_compras_categoria;
@@ -25,4 +24,3 @@ END $$;
 ALTER TABLE public.compra VALIDATE CONSTRAINT compra_categoria_id_fkey;
 ALTER TABLE public.conta VALIDATE CONSTRAINT conta_categoria_id_fkey;
 
-COMMIT;

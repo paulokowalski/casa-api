@@ -95,6 +95,39 @@ class MigrationsTest {
     }
 
     @Test
+    void flywayControlaATransacao() throws IOException {
+        Pattern transacao = Pattern.compile("(?mi)^\\s*(BEGIN|COMMIT|ROLLBACK|START\\s+TRANSACTION)\\s*;");
+        Pattern concorrente = Pattern.compile("(?i)\\bCONCURRENTLY\\b");
+        List<String> problemas = new ArrayList<>();
+        for (Path p : scripts) {
+            String sql = semComentarios(Files.readString(p));
+            if (transacao.matcher(sql).find())
+                problemas.add(DB.relativize(p) + ": tire o BEGIN/COMMIT, o Flyway já roda cada script numa transação");
+            Path conf = p.resolveSibling(p.getFileName() + ".conf");
+            boolean foraDaTransacao = Files.exists(conf) && Files.readString(conf).contains("executeInTransaction=false");
+            if (concorrente.matcher(sql).find() != foraDaTransacao)
+                problemas.add(DB.relativize(p) + ": só script com CONCURRENTLY (e todo script com ele) tem "
+                        + p.getFileName() + ".conf com executeInTransaction=false");
+        }
+        assertThat(problemas).isEmpty();
+    }
+
+    @Test
+    void cadaPastaTemOProprioHistoricoNoFlyway() throws IOException {
+        Matcher m = Pattern.compile("PASTAS=\\$\\{PASTAS:-\"([^\"]+)\"}").matcher(Files.readString(Path.of("config/flyway/migrar.sh")));
+        assertThat(m.find()).as("lista de pastas em config/flyway/migrar.sh").isTrue();
+        Map<String, Integer> baseline = new TreeMap<>();
+        for (String item : m.group(1).split(" ")) {
+            String[] partes = item.split(":");
+            baseline.put(partes[0], Integer.parseInt(partes[1]));
+        }
+        Map<String, Integer> ultima = new TreeMap<>();
+        for (Path p : scripts) ultima.merge(p.getParent().getFileName().toString(), versao(p), Math::max);
+        assertThat(baseline.keySet()).as("pastas em db/ e em config/flyway/migrar.sh").isEqualTo(ultima.keySet());
+        baseline.forEach((pasta, v) -> assertThat(v).as("versão do baseline de " + pasta).isLessThanOrEqualTo(ultima.get(pasta)));
+    }
+
+    @Test
     void readmeListaTodosOsScripts() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
         List<String> faltando = scripts.stream()
