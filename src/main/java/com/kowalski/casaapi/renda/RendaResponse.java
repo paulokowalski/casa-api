@@ -14,7 +14,7 @@ public record RendaResponse(
         @Schema(description = "true se o valor veio de um mês anterior", example = "true") boolean herdada) {
 
     public static RendaResponse de(LocalDate competencia, RendaMensal renda) {
-        LocalDate origem = renda.getId().getCompetencia();
+        LocalDate origem = renda.getId().competencia();
         return new RendaResponse(formatar(competencia), renda.getValor(), formatar(origem), !origem.equals(competencia));
     }
 

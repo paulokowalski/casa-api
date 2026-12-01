@@ -21,16 +21,8 @@ public class FaturaPaga {
     private LocalDate dataPagamento;
 
     @Embeddable
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    @EqualsAndHashCode
-    public static class Id implements Serializable {
-        @Column(name = "pessoa_id", nullable = false)
-        private Long pessoaId;
-
-        @Column(nullable = false)
-        private LocalDate competencia;
+    public record Id(
+            @Column(name = "pessoa_id", nullable = false) Long pessoaId,
+            @Column(nullable = false) LocalDate competencia) implements Serializable {
     }
 }

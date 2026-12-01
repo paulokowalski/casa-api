@@ -506,6 +506,14 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 5.3.2 — 01/12/2026
+
+Simplifica as chaves compostas de renda mensal e fatura paga usando records do Java, sem mudar o comportamento da API.
+
+- Chaves compostas RendaMensal.Id e FaturaPaga.Id convertidas de classes Lombok para records embutíveis (colunas pessoa_id e competencia mantidas, sem migração de banco)
+- RendaResponse ajustado para ler a competência de origem pelo acessor do record
+- Novo teste e2e que grava, atualiza e apaga renda (PUT/GET /v1/rendas/{ano}/{mes}) e fatura paga (PUT /v1/faturas/{ano}/{mes}) pela chave de pessoa e mês, incluindo a renda herdada de mês anterior
+
 ### 5.3.1 — 01/12/2026
 
 Refatoração interna do código para usar recursos do Java 25, sem mudar o comportamento da API.
