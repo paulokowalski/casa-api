@@ -302,6 +302,39 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void rendaEFaturaGravamAtualizamEApagamPelaChaveDePessoaEMes() {
+        String token = token();
+        Object pessoaId = criarPessoa(token, "E2E RENDA", "renda@e2e.local").get("id");
+
+        assertThat(rendaPut(token, pessoaId, "2031/3", "5000.00")).containsEntry("valor", 5000.0);
+        assertThat(rendaPut(token, pessoaId, "2031/3", "6000.00")).containsEntry("valor", 6000.0);
+        assertThat(rendaGet(token, pessoaId, "2031/5")).containsEntry("valor", 6000.0)
+                .containsEntry("origem", "2031-03").containsEntry("herdada", true);
+        assertThat(rendaPut(token, pessoaId, "2031/3", "0")).containsEntry("valor", null);
+
+        assertThat(faturaPut(token, pessoaId, Map.of("paga", true, "dataPagamento", "2031-03-10")))
+                .containsEntry("paga", true).containsEntry("dataPagamento", "2031-03-10");
+        assertThat(faturaPut(token, pessoaId, Map.of("paga", true, "dataPagamento", "2031-03-12")))
+                .containsEntry("dataPagamento", "2031-03-12");
+        assertThat(faturaPut(token, pessoaId, Map.of("paga", false))).containsEntry("paga", false);
+    }
+
+    private Map<String, Object> rendaPut(String token, Object pessoaId, String mes, String valor) {
+        return http.put().uri("/v1/rendas/" + mes + "?pessoaId=" + pessoaId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("valor", valor)).retrieve().body(MAPA);
+    }
+
+    private Map<String, Object> rendaGet(String token, Object pessoaId, String mes) {
+        return http.get().uri("/v1/rendas/" + mes + "?pessoaId=" + pessoaId).header("Authorization", token)
+                .retrieve().body(MAPA);
+    }
+
+    private Map<String, Object> faturaPut(String token, Object pessoaId, Map<String, Object> corpo) {
+        return http.put().uri("/v1/faturas/2031/3?pessoaId=" + pessoaId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(corpo).retrieve().body(MAPA);
+    }
+
+    @Test
     void despesasDoAnoSomamAsParcelasDeCadaMes() {
         var r = http.get().uri("/v1/despesas/2031?pessoa=E2E COMPRADOR").header("Authorization", token()).retrieve().toEntity(MAPA);
 
