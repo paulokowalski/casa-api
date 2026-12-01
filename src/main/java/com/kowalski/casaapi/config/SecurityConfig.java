@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.config;
 
 import com.kowalski.casaapi.config.security.ErroSegurancaJson;
+import com.kowalski.casaapi.geracao.GeracaoController;
 import com.kowalski.casaapi.ventilacao.VentilacaoController;
 import com.kowalski.casaapi.crescimento.foto.FotoController;
 import com.kowalski.casaapi.config.security.PessoaJwtConverter;
@@ -44,6 +45,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/v1/pessoas").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.PUT, "/v1/pessoas/**").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.DELETE, "/v1/pessoas/**").hasRole(ADMIN)
+                .requestMatchers(HttpMethod.POST, GeracaoController.CAMINHO_RELATORIO_ANUAL).hasRole(ADMIN)
                 .requestMatchers(HttpMethod.POST, VentilacaoController.CAMINHO).hasAnyRole("INTEGRACAO", ADMIN)
                 .requestMatchers("/v1/servidor/**").hasRole(ADMIN)
                 .requestMatchers("/v1/passagens", "/v1/passagens/**").hasRole(ADMIN)

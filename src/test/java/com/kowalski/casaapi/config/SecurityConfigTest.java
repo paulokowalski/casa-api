@@ -161,6 +161,23 @@ class SecurityConfigTest {
     }
 
     @Test
+    void soAdminImportaORelatorioAnualDaGeracaoSolar() throws Exception {
+        String relatorio = "{\"ano\":\"2024\",\"1\":\"100.50\"}";
+        mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(MediaType.APPLICATION_JSON).content(relatorio))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(MediaType.APPLICATION_JSON).content(relatorio)
+                        .header("X-API-KEY", "chave-integracao"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(MediaType.APPLICATION_JSON).content(relatorio)
+                        .header("Authorization", bearer(1L)))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(MediaType.APPLICATION_JSON).content(relatorio)
+                        .header("Authorization", bearer(3L)))
+                .andExpect(status().isOk());
+        verify(geracaoService).importarRelatorioAnual(any());
+    }
+
+    @Test
     void soAdminCadastraPessoas() throws Exception {
         String corpo = "{\"nome\":\"Nova\",\"email\":\"nova@exemplo.com\"}";
         mvc.perform(post("/v1/pessoas").header("Authorization", bearer(1L))

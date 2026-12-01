@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -429,6 +430,37 @@ class ContratoEndpointsTest {
         void naoAceitaMaisGravarLeituras() throws Exception {
             mvc.perform(post("/v1/geracao-solar").contentType(JSON).content("{\"gerado\":1.5,\"potencia\":300}"))
                     .andExpect(status().isMethodNotAllowed());
+        }
+
+        @Test
+        void importarRelatorioAnualRecebeOAnoEAProducaoDeCadaMesEmJson() throws Exception {
+            when(geracaoService.importarRelatorioAnual(any()))
+                    .thenReturn(List.of(new GeracaoMesAnoResponse(Month.JANUARY, Year.of(2024), 100.5)));
+
+            mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(JSON)
+                            .content("{\"ano\":\"2024\",\"1\":\"100.50\",\"2\":200.25,\"3\":\"\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(containsString("\"month\":\"JANUARY\"")))
+                    .andExpect(jsonPath("$[0].value").value(100.5));
+
+            var relatorio = org.mockito.ArgumentCaptor.forClass(com.kowalski.casaapi.geracao.RelatorioAnual.class);
+            verify(geracaoService).importarRelatorioAnual(relatorio.capture());
+            assertThat(relatorio.getValue().ano()).isEqualTo(Year.of(2024));
+            assertThat(relatorio.getValue().producaoPorMes()).containsOnlyKeys(Month.JANUARY, Month.FEBRUARY);
+        }
+
+        @Test
+        void relatorioAnualInvalidoResponde400ComAMensagem() throws Exception {
+            mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(JSON).content("{\"1\":\"100\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o ano do relatório"));
+            mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(JSON).content("{\"ano\":\"2024\",\"1\":\"abc\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Produção inválida no mês 1: abc"));
+            mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(JSON).content("[1, 2]"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(JSON)).andExpect(status().isBadRequest());
+            verify(geracaoService, never()).importarRelatorioAnual(any());
         }
 
         @Test

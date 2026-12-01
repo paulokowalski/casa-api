@@ -283,6 +283,25 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void relatorioAnualImportadoApareceNaGeracaoDoAno() {
+        String token = token();
+        var relatorio = new java.util.HashMap<String, String>(Map.of("ano", "2019", "2", "110.50"));
+        for (int mes : new int[]{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}) relatorio.put(String.valueOf(mes), (90 + 10 * mes) + ".00");
+
+        for (int vez = 0; vez < 2; vez++) {
+            var importar = http.post().uri("/v1/geracao-solar/relatorio-anual").header("Authorization", token)
+                    .contentType(MediaType.APPLICATION_JSON).body(relatorio).retrieve().toEntity(LISTA);
+            assertThat(importar.getStatusCode().value()).isEqualTo(200);
+            assertThat(importar.getBody()).hasSize(12);
+        }
+
+        var ano = http.get().uri("/v1/geracao-solar/2019").header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(ano.getStatusCode().value()).isEqualTo(200);
+        assertThat(ano.getBody()).hasSize(12);
+        assertThat(ano.getBody().get(1)).containsEntry("month", "FEBRUARY").containsEntry("value", 110.5);
+    }
+
+    @Test
     void despesasDoAnoSomamAsParcelasDeCadaMes() {
         var r = http.get().uri("/v1/despesas/2031?pessoa=E2E COMPRADOR").header("Authorization", token()).retrieve().toEntity(MAPA);
 
