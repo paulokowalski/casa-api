@@ -65,7 +65,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `SWAGGER_ENABLED` | não | `true` | `false` desliga o Swagger UI e o `/v3/api-docs` |
 | `MONITOR_DATASOURCE_URL` | não | `jdbc:mariadb://mariadb:3306/casa_monitor` | JDBC do MariaDB com o histórico do monitoramento |
 | `MONITOR_DATASOURCE_USERNAME` / `MONITOR_DATASOURCE_PASSWORD` | sim, para o histórico | `casa_monitor` / — | Usuário e senha desse banco |
-| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar é lida só de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); vazia, as telas de geração respondem 503 |
+| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos relatórios anuais do inversor importados (`POST /v1/geracao-solar/relatorio-anual`). Vazia, as telas de geração respondem 503 |
 | `HA_DATASOURCE_USERNAME` / `HA_DATASOURCE_PASSWORD` | sim, com a URL | — | Usuário só com `SELECT` nas tabelas do recorder (`casa_ha` no compose) e a senha dele |
 | `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
 | `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) |
@@ -108,6 +108,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V18__remove_geracao_solar.sql` | Apaga, sem volta, `geracao` e `geracao_diaria` (as leituras que o Node-RED gravava): a geração solar passa a ser lida do histórico do Home Assistant. `arquivo.geracao_mensal` fica. **Depois** do deploy que lê do Home Assistant, com backup antes |
 | `V19__veiculo_monitorado.sql` | Cria `monitoramento.veiculo` (carros cadastrados na tela Carros: código FIPE, ano-modelo, dados da FIPE e ficha técnica preenchida à mão) e dá ao `casa_app` leitura e gravação nela e `INSERT` em `monitoramento.carro`, onde a API passa a gravar o valor FIPE do mês (no lugar do n8n). Em `monitoramento.carro` acrescenta `ano_modelo` (as linhas antigas do n8n ficam sem e valem pelo `ano`) e troca a unicidade de código + mês para código + ano-modelo + mês (a chave primária passa a ser o `id`). **Antes** do deploy da tela Carros; antes de aplicar, desligue a coleta FIPE do n8n (se ainda existir): ela grava sem `ano_modelo` e com `ON CONFLICT (codigo_veiculo, mes_referencia)`, que deixa de existir |
 | `V20__parcelas_antecipadas.sql` | `conta.parcelas_antecipadas`: quantas das últimas parcelas de um financiamento foram pagas antes do vencimento (a conta passa a terminar antes). Só acrescenta a coluna, com 0 nas contas que já existem: **antes** do deploy da API que permite antecipar parcelas |
+| `V21__geracao_solar_mensal.sql` | Cria `geracao_solar_mensal` (produção de cada mês, em kWh, vinda dos relatórios anuais do inversor importados pela API) e dá ao `casa_app` leitura e gravação nela. Só acrescenta: **antes** do deploy da API que importa os relatórios |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -399,7 +400,8 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Pessoas | `GET /v1/pessoas` | Lista (sem senha) |
 | | `POST /v1/pessoas` · `PUT` · `DELETE /v1/pessoas/{id}` | Só `ADMIN` |
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant) |
-| | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês |
+| | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
+| | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
 | Carros | `GET /v1/carros/{codigoFipe}` | Histórico FIPE |
 | | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
@@ -497,6 +499,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.3.0 — 01/12/2026
+
+A geração solar passa a aceitar a importação do relatório anual do inversor, completando os meses que faltam no histórico do Home Assistant.
+
+- Novo endpoint POST /v1/geracao-solar/relatorio-anual (só ADMIN) para importar em JSON a produção mensal em kWh do relatório anual do inversor: o campo 'ano' e um campo por mês, de "1" a "12"
+- Aceitos valores em texto ou número, nos formatos '1234.50' e '1.234,50'. Meses ausentes, vazios ou zerados ficam de fora e importar o mesmo ano de novo substitui os valores
+- Recusados com 400: ano inválido, campo desconhecido, produção negativa, acima do limite ou não numérica, e produção em mês que ainda não chegou
+- GET /v1/geracao-solar/{ano} passa a juntar os meses importados ao histórico do Home Assistant, usando o maior valor de cada mês
+- Nova tabela public.geracao_solar_mensal (migration V21__geracao_solar_mensal.sql, com GRANT para casa_app), que precisa ser aplicada no banco do servidor
+- Testes de unidade, de contrato, de segurança e e2e para a importação do relatório anual
 
 ### 5.2.0 — 01/12/2026
 
