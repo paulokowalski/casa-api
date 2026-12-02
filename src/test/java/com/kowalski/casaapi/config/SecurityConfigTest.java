@@ -55,6 +55,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.passagens.PassagensController.class,
         com.kowalski.casaapi.precos.PrecosController.class,
         com.kowalski.casaapi.veiculo.VeiculoController.class,
+        com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
         UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class, AdminInicial.class})
@@ -73,6 +74,7 @@ class SecurityConfigTest {
     @MockitoBean CompraService compraService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean GeracaoService geracaoService;
+    @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
     @MockitoBean ServidorService servidorService;
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
@@ -178,6 +180,29 @@ class SecurityConfigTest {
     }
 
     @Test
+    void soAdminVeAGeracaoSolar() throws Exception {
+        for (String rota : new String[]{"/v1/geracao-solar?data=2025-01-02", "/v1/geracao-solar/2025/1", "/v1/geracao-solar/2025"}) {
+            mvc.perform(get(rota)).andExpect(status().isUnauthorized());
+            mvc.perform(get(rota).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+            mvc.perform(get(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
+        }
+        mvc.perform(get("/v1/geracao-solar/2025").header("Authorization", bearer(3L))).andExpect(status().isOk());
+        verify(geracaoService).doAno(2025);
+    }
+
+    @Test
+    void qualquerPessoaLogadaRegistraErroDaTela() throws Exception {
+        String erro = "{\"mensagem\":\"TypeError: x\",\"tela\":\"/\"}";
+        mvc.perform(post("/v1/erros-tela").contentType(MediaType.APPLICATION_JSON).content(erro))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/erros-tela").header("X-API-KEY", "chave-integracao")
+                .contentType(MediaType.APPLICATION_JSON).content(erro)).andExpect(status().isForbidden());
+        mvc.perform(post("/v1/erros-tela").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(erro)).andExpect(status().isNoContent());
+        verify(erroDaTelaService).registrar(any());
+    }
+
+    @Test
     void soAdminCadastraPessoas() throws Exception {
         String corpo = "{\"nome\":\"Nova\",\"email\":\"nova@exemplo.com\"}";
         mvc.perform(post("/v1/pessoas").header("Authorization", bearer(1L))
@@ -270,10 +295,11 @@ class SecurityConfigTest {
     }
 
     @Test
-    void veiculosTodosVeemSoAdminAltera() throws Exception {
+    void soAdminVeEAlteraOsVeiculos() throws Exception {
         String carro = "{\"apelido\":\"Carro\",\"codigoFipe\":\"005329-5\",\"anoModelo\":\"2011-3\"}";
         String id = "/v1/veiculos/" + java.util.UUID.randomUUID();
-        mvc.perform(get("/v1/veiculos").header("Authorization", bearer(1L))).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/v1/veiculos").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(get("/v1/carros/005329-5").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
         mvc.perform(get("/v1/veiculos").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
         mvc.perform(post("/v1/veiculos").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(carro)).andExpect(status().is2xxSuccessful());

@@ -34,7 +34,8 @@ public class RendaController {
     @PutMapping("/{ano}/{mes}")
     @Operation(summary = "Definir renda a partir do mês",
             description = "O valor vale para este mês e os seguintes, até outro mês ter valor próprio. "
-                    + "Valor vazio ou zero remove o valor do mês (volta a herdar do anterior).")
+                    + "Sem valor próprio, vale a renda do cadastro da pessoa. Valor vazio ou zero volta a usar a renda do cadastro "
+                    + "a partir do mês (ou fica sem renda, se o cadastro não tiver).")
     @ApiResponse(responseCode = "200", description = "Renda salva")
     @ApiResponse(responseCode = "404", description = "Pessoa não encontrada")
     public RendaResponse salvar(@Parameter(description = "Ano", example = "2026") @PathVariable int ano,

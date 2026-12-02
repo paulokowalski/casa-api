@@ -2,6 +2,8 @@ package com.kowalski.casaapi.pessoa;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.math.BigDecimal;
+
 @Schema(description = "Pessoa da casa")
 public record PessoaResponse(
         @Schema(description = "Id", example = "1") Long id,
@@ -9,10 +11,17 @@ public record PessoaResponse(
         @Schema(description = "E-mail de login", example = "paulo@exemplo.com") String email,
         @Schema(description = "ADMIN ou USUARIO", example = "USUARIO") Papel papel,
         @Schema(description = "Pode entrar no sistema", example = "true") boolean ativo,
-        @Schema(description = "Tem senha cadastrada (pode fazer login)", example = "true") boolean temAcesso) {
+        @Schema(description = "Tem senha cadastrada (pode fazer login)", example = "true") boolean temAcesso,
+        @Schema(description = "Renda líquida mensal do cadastro; só vem para ADMIN e para a própria pessoa", example = "8500.00") BigDecimal renda,
+        @Schema(description = "Orçamento mensal do cartão do cadastro; só vem para ADMIN e para a própria pessoa", example = "3000.00") BigDecimal orcamentoCartao) {
 
     public static PessoaResponse de(Pessoa pessoa) {
         return new PessoaResponse(pessoa.getId(), pessoa.getNome(), pessoa.getEmail(), pessoa.getPapel(),
-                pessoa.isAtivo(), pessoa.isTemAcesso());
+                pessoa.isAtivo(), pessoa.isTemAcesso(), pessoa.getRenda(), pessoa.getOrcamentoCartao());
+    }
+
+    public static PessoaResponse semValoresFinanceiros(Pessoa pessoa) {
+        return new PessoaResponse(pessoa.getId(), pessoa.getNome(), pessoa.getEmail(), pessoa.getPapel(),
+                pessoa.isAtivo(), pessoa.isTemAcesso(), null, null);
     }
 }

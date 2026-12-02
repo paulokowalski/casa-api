@@ -311,6 +311,7 @@ class CasaApiE2ETest {
         assertThat(rendaGet(token, pessoaId, "2031/5")).containsEntry("valor", 6000.0)
                 .containsEntry("origem", "2031-03").containsEntry("herdada", true);
         assertThat(rendaPut(token, pessoaId, "2031/3", "0")).containsEntry("valor", null);
+        assertThat(rendaGet(token, pessoaId, "2031/5")).containsEntry("valor", null).containsEntry("herdada", false);
 
         assertThat(faturaPut(token, pessoaId, Map.of("paga", true, "dataPagamento", "2031-03-10")))
                 .containsEntry("paga", true).containsEntry("dataPagamento", "2031-03-10");

@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -24,7 +25,7 @@ public class PessoaService {
     public List<PessoaResponse> listar() {
         return pessoaRepository.findAll().stream()
                 .sorted(Comparator.comparing(Pessoa::getNome, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .map(PessoaResponse::de)
+                .map(pessoa -> usuarioLogado.podeAcessar(pessoa.getId()) ? PessoaResponse.de(pessoa) : PessoaResponse.semValoresFinanceiros(pessoa))
                 .toList();
     }
 
@@ -74,6 +75,16 @@ public class PessoaService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<BigDecimal> rendaDoCadastro(Long id) {
+        return pessoaRepository.findById(id).map(Pessoa::getRenda);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> orcamentoCartaoDoCadastro(Long id) {
+        return pessoaRepository.findById(id).map(Pessoa::getOrcamentoCartao);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Pessoa> porEmail(String email) {
         return pessoaRepository.findByEmailIgnoreCase(email.trim());
     }
@@ -120,6 +131,8 @@ public class PessoaService {
         pessoa.alterarDados(in.nome(), in.email());
         if (in.papel() != null) pessoa.setPapel(in.papel());
         if (in.ativo() != null) pessoa.setAtivo(in.ativo());
+        if (in.renda() != null) pessoa.definirRenda(in.renda());
+        if (in.orcamentoCartao() != null) pessoa.definirOrcamentoCartao(in.orcamentoCartao());
         if (in.senha() != null && !in.senha().isEmpty()) pessoa.definirSenha(in.senha(), passwordEncoder);
     }
 }

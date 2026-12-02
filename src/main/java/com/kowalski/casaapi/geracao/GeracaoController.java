@@ -18,11 +18,12 @@ import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping(path = "/v1/geracao-solar", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Geração solar", description = "Potência e energia gerada pelo inversor solar, lidas do histórico do Home Assistant e dos relatórios anuais importados")
+@RequestMapping(path = GeracaoController.CAMINHO, produces = MediaType.APPLICATION_JSON_VALUE)
+@Tag(name = "Geração solar", description = "Potência e energia gerada pelo inversor solar, lidas do histórico do Home Assistant e dos relatórios anuais importados. Só ADMIN.")
 public class GeracaoController {
 
-    public static final String CAMINHO_RELATORIO_ANUAL = "/v1/geracao-solar/relatorio-anual";
+    public static final String CAMINHO = "/v1/geracao-solar";
+    public static final String CAMINHO_RELATORIO_ANUAL = CAMINHO + "/relatorio-anual";
 
     private final GeracaoService geracaoService;
 
