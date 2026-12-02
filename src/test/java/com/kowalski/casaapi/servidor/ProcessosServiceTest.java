@@ -21,15 +21,15 @@ import static org.mockito.Mockito.when;
 class ProcessosServiceTest {
 
     private final LeitorProcessos leitor = mock(LeitorProcessos.class);
-    private final LeitorContainers containers = mock(LeitorContainers.class);
-    private final ProcessosService service = new ProcessosService(leitor, containers,
+    private final LeitorHost host = mock(LeitorHost.class);
+    private final ProcessosService service = new ProcessosService(leitor, host,
             Clock.fixed(Instant.parse("2026-12-02T13:00:00Z"), ZoneId.of("America/Sao_Paulo")));
 
     @BeforeEach
     void ligar() {
         when(leitor.habilitado()).thenReturn(true);
         when(leitor.usuarios()).thenReturn(Map.of());
-        when(containers.habilitado()).thenReturn(false);
+        when(host.habilitado()).thenReturn(false);
     }
 
     @Test

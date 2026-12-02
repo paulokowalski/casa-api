@@ -34,8 +34,8 @@ docker compose up -d --build casa-api
 O `docker-compose.yml` (fora do git) lê as variáveis do `.env` e conecta nas redes `casa-network` (a mesma
 do container do front) e `mariadb_default` (do container `mariadb`). Também monta, só leitura, o `/sys` e o
 `/etc/hostname` do host e a pasta `/var/lib/casa-monitor` (JSONs gravados pelos timers do host), usados pelo
-[monitoramento do servidor](#monitoramento-do-servidor). O mesmo arquivo sobe o `casa-docker-proxy`, que dá à
-API acesso só-leitura à lista dos containers (o nome de cada um na lista de processos). A aplicação leva cerca de 25 s para subir; requisições nesse intervalo
+[monitoramento do servidor](#monitoramento-do-servidor). A API não fala com o Docker: o nome de cada container
+na lista de processos vem do `host.json`. A aplicação leva cerca de 25 s para subir; requisições nesse intervalo
 recebem 502 do nginx.
 
 As senhas ficam só no `.env`: `MONITOR_DATASOURCE_PASSWORD` e, da geração solar, `HA_DATASOURCE_URL` e
@@ -80,7 +80,6 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_SYS_PATH` | não | `/sys` | `/sys` do host (no container, `/host/sys`; sem ele a rede mostra só a do container) |
 | `MONITOR_PROC_PATH` | não | `/proc` | `/proc` a ler (o do container já mostra CPU, memória e discos do host) |
 | `MONITOR_HOSTNAME_ARQUIVO` | não | `/etc/hostname` | Arquivo com o nome do host (no container, `/host/hostname`) |
-| `MONITOR_DOCKER_URL` | não | vazio | API do Docker para o nome dos containers na lista de processos (no servidor, `http://casa-docker-proxy:2375`); vazio mostra o ID curto |
 | `MONITOR_SMART_ARQUIVO` | não | vazio | JSON com a temperatura dos discos, gravado pelo timer `casa-monitor-smart` (no container, `/host/smart/smart.json`); vazio desliga |
 | `MONITOR_HOST_ARQUIVO` | não | vazio | JSON com o status do host, gravado pelo timer `casa-monitor-host` (no container, `/host/smart/host.json`); vazio desliga |
 | `MONITOR_PROCESSOS_PROC_PATH` | não | vazio | `/proc` do host para a lista de processos (`GET /v1/servidor/processos`); monte `/proc:/host/proc:ro` no container e use `/host/proc`. Vazio desliga (a rota responde 503) |
@@ -260,10 +259,21 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
   sudo systemctl enable --now casa-monitor-internet.timer casa-monitor-velocidade.timer
   sudo systemctl start casa-monitor-velocidade   # primeiro teste na hora, sem esperar 4 h
   ```
-- **Acesso ao Docker:** a API **não** monta o `docker.sock`, que daria controle total do servidor. Ela fala
-  com o `casa-docker-proxy` ([`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy)),
-  numa rede interna sem saída para a internet e sem porta publicada, com as regras de
-  `config/docker-proxy/haproxy.cfg.template`: só `GET /containers/json` passa. Inspect (que mostra variáveis de ambiente), logs, archive, export e qualquer escrita respondem 403.
+- **Acesso ao Docker:** a API **não** fala com o Docker (nem `docker.sock`, nem proxy). O que ela mostra do Docker
+  (reinícios, espaço e o nome de cada container na lista de processos, pelo ID) vem do `host.json`, que o
+  `casa-monitor-host` grava rodando `docker inspect` no host. Um container novo aparece com o ID curto até a
+  próxima leitura do timer (até 1 minuto).
+
+  Para quem ainda tem o antigo `casa-docker-proxy` (até a versão 6.0.0), a migração no servidor é:
+  ```bash
+  # 1. antes do deploy: o script novo grava o id de cada container no host.json
+  sudo install -m 755 config/host/casa-monitor-host.sh /usr/local/sbin/casa-monitor-host
+  # 2. no docker-compose.yml (fora do git): tirar o serviço casa-docker-proxy, a rede docker-proxy,
+  #    o depends_on e o MONITOR_DOCKER_URL do casa-api (e do .env, se estiver lá)
+  # 3. deploy da API e remoção do proxy que sobrou
+  docker compose up -d --build --remove-orphans casa-api
+  docker network rm casa-docker-proxy 2>/dev/null || true
+  ```
 - **Falhas:** se o MariaDB ou a leitura do sistema falhar, a coleta só registra um aviso no log e tenta
   de novo no minuto seguinte. A API sobe mesmo com o MariaDB fora do ar; o histórico responde 503.
 - **Banco e usuário** (já criados no servidor; para recriar, pelo socket do container `mariadb`):
@@ -504,6 +514,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 6.0.1 — 02/12/2026
+
+Os nomes dos containers na lista de processos do Servidor passam a vir do arquivo que o timer casa-monitor-host grava, e a API deixa de usar o docker-proxy.
+
+- Nomes dos containers na lista de processos agora vêm da lista docker.containers do arquivo do host (casa-monitor-host), associados pelo ID completo do container
+- Script config/host/casa-monitor-host.sh passa a gravar o ID de cada container no docker inspect; é preciso atualizar o script no servidor para os nomes aparecerem
+- Removidos o LeitorContainers e a chamada HTTP ao Docker: a API não acessa mais o Docker
+- Removida a configuração monitor.docker-url (variável de ambiente MONITOR_DOCKER_URL), que agora é ignorada e pode sair do ambiente
+- Removido o template config/docker-proxy/haproxy.cfg.template; o container docker-proxy deixa de ser necessário
+- Testes ajustados: novo teste de LeitorHost.nomesDosContainers e removido o LeitorContainersTest
 
 ### 6.0.0 — 02/12/2026
 

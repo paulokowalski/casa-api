@@ -11,7 +11,6 @@ public record MonitorProperties(Boolean habilitado,
                                 String sysPath,
                                 String hostnameArquivo,
                                 List<String> discos,
-                                String dockerUrl,
                                 String smartArquivo,
                                 String hostArquivo,
                                 Datasource datasource) {
@@ -23,14 +22,9 @@ public record MonitorProperties(Boolean habilitado,
         sysPath = vazio(sysPath) ? "/sys" : sysPath;
         hostnameArquivo = vazio(hostnameArquivo) ? "/etc/hostname" : hostnameArquivo;
         discos = discos == null || discos.isEmpty() ? List.of("Sistema=/") : List.copyOf(discos);
-        dockerUrl = vazio(dockerUrl) ? null : dockerUrl.trim().replaceAll("/+$", "");
         smartArquivo = vazio(smartArquivo) ? null : smartArquivo.trim();
         hostArquivo = vazio(hostArquivo) ? null : hostArquivo.trim();
         datasource = datasource == null ? new Datasource(null, null, null) : datasource;
-    }
-
-    public boolean containersHabilitados() {
-        return dockerUrl != null;
     }
 
     public record Datasource(String url, String username, String password) {

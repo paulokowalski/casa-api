@@ -139,8 +139,8 @@ ssh=$(journalctl -u ssh --since -7d --no-pager -q -o short-iso 2>/dev/null | gre
 npu=$(sed -n 's/.*NPU load://p' /sys/kernel/debug/rknpu/load 2>/dev/null | grep -o '[0-9]\+%' | tr -d '%' | jq -R 'tonumber' | jq -s .)
 [ -z "$npu" ] && npu='[]'
 
-reinicios=$(docker ps -aq 2>/dev/null | xargs -r docker inspect -f '{{.Name}}|{{.RestartCount}}|{{.State.StartedAt}}|{{.State.OOMKilled}}' 2>/dev/null | \
-  sed 's|^/||' | jq -R 'split("|") | {nome:.[0], reinicios:(.[1]|tonumber), iniciadoEm:.[2], oomKilled:(.[3]=="true")}' | jq -s 'sort_by(.nome)')
+reinicios=$(docker ps -aq 2>/dev/null | xargs -r docker inspect -f '{{.Name}}|{{.RestartCount}}|{{.State.StartedAt}}|{{.State.OOMKilled}}|{{.Id}}' 2>/dev/null | \
+  sed 's|^/||' | jq -R 'split("|") | {nome:.[0], reinicios:(.[1]|tonumber), iniciadoEm:.[2], oomKilled:(.[3]=="true"), id:.[4]}' | jq -s 'sort_by(.nome)')
 docker_df() { docker system df --format '{{json .}}'; }
 tam() { numfmt --from=auto --suffix=B "${1%B}" 2>/dev/null | tr -d B || echo 0; }
 ddf=$(cacheado docker-df 3600 docker_df | jq -s '[.[] | {tipo:.Type, total:(.TotalCount|tonumber), ativos:(.Active|tonumber), tamanho:.Size, recuperavel:(.Reclaimable|split(" ")[0])}]' 2>/dev/null)
