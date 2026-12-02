@@ -11,7 +11,7 @@ import javax.sql.DataSource;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(MonitorProperties.class)
+@EnableConfigurationProperties({MonitorProperties.class, ProcessosProperties.class})
 public class MonitorConfig {
 
     public static final String MONITOR = "monitor";

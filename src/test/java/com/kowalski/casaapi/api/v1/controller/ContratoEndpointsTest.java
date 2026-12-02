@@ -75,6 +75,7 @@ class ContratoEndpointsTest {
     @MockitoBean CarroService carroService;
     @MockitoBean AuthService authService;
     @MockitoBean ServidorService servidorService;
+    @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean InternetService internetService;
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean PassagensService passagensService;

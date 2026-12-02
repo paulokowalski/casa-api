@@ -89,6 +89,9 @@ monitor:
     retencao-containers-dias: ${MONITOR_RETENCAO_CONTAINERS_DIAS:90}
     smart-arquivo: ${MONITOR_SMART_ARQUIVO:}
     host-arquivo: ${MONITOR_HOST_ARQUIVO:}
+    processos:
+        proc-path: ${MONITOR_PROCESSOS_PROC_PATH:}
+        passwd-arquivo: ${MONITOR_PROCESSOS_PASSWD_ARQUIVO:}
     datasource:
         url: ${MONITOR_DATASOURCE_URL:jdbc:mariadb://mariadb:3306/casa_monitor}
         username: ${MONITOR_DATASOURCE_USERNAME:casa_monitor}

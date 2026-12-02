@@ -84,6 +84,8 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_RETENCAO_CONTAINERS_DIAS` | não | `90` | Dias de histórico dos containers (uma linha por container por minuto) |
 | `MONITOR_SMART_ARQUIVO` | não | vazio | JSON com a temperatura dos discos, gravado pelo timer `casa-monitor-smart` (no container, `/host/smart/smart.json`); vazio desliga |
 | `MONITOR_HOST_ARQUIVO` | não | vazio | JSON com o status do host, gravado pelo timer `casa-monitor-host` (no container, `/host/smart/host.json`); vazio desliga |
+| `MONITOR_PROCESSOS_PROC_PATH` | não | vazio | `/proc` do host para a lista de processos (`GET /v1/servidor/processos`); monte `/proc:/host/proc:ro` no container e use `/host/proc`. Vazio desliga (a rota responde 503) |
+| `MONITOR_PROCESSOS_PASSWD_ARQUIVO` | não | vazio | `/etc/passwd` do host, só para mostrar o nome do usuário de cada processo; monte `/etc/passwd:/host/passwd:ro` e use `/host/passwd`. Vazio mostra o número do usuário |
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
 
 ## Banco de dados e migrations
@@ -509,6 +511,18 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.5.0 — 02/12/2026
+
+O monitoramento do servidor ganha uma visão dos processos do host no estilo do htop, com CPU por núcleo, memória, swap, carga e a lista completa de processos.
+
+- Novo endpoint GET /v1/servidor/processos, só para admin: CPU total e por núcleo, memória usada e em cache, swap, carga de 1/5/15 min, tempo ligado e contagem de tarefas, threads e processos rodando
+- Para cada processo: PID, PPID, usuário, nome, linha de comando, container Docker, estado, % de CPU e de memória, memória residente e virtual, prioridade, nice, threads e tempo de CPU acumulado; a lista vem ordenada por uso de CPU
+- Senhas e tokens na linha de comando saem mascarados (senha=, --password, Bearer, usuário:senha@ em URL, mysql -p)
+- Leitura feita a partir do /proc do host; respostas pedidas com menos de 1 s de intervalo são reaproveitadas e os nomes dos containers ficam em cache por 30 s
+- Novas variáveis de ambiente opcionais MONITOR_PROCESSOS_PROC_PATH (caminho do /proc do host montado no container) e MONITOR_PROCESSOS_PASSWD_ARQUIVO (arquivo passwd para mostrar o nome dos usuários). Sem MONITOR_PROCESSOS_PROC_PATH, o endpoint responde 503
+- Para ligar no servidor, monte o /proc e o /etc/passwd do host no container e configure as duas variáveis
+- Novos testes da leitura do /proc, da máscara de segredos, do cálculo de CPU e da proteção da rota (só admin)
 
 ### 5.4.0 — 02/12/2026
 

@@ -26,6 +26,7 @@ public class ServidorController {
     private static final int DIAS_PADRAO = 30;
 
     private final ServidorService servidorService;
+    private final ProcessosService processosService;
     private final Clock relogio;
 
     @GetMapping("/agora")
@@ -35,6 +36,18 @@ public class ServidorController {
     @ApiResponse(responseCode = "503", description = "Não foi possível ler o sistema")
     public ServidorAgoraResponse agora() {
         return servidorService.agora();
+    }
+
+    @GetMapping("/processos")
+    @Operation(summary = "Processos agora (estilo htop)",
+            description = "CPU por núcleo, memória, swap, carga, tempo ligado e todos os processos do host com CPU, "
+                    + "memória, usuário, estado e container. Na linha de comando, os formatos comuns de senha e token "
+                    + "(senha=, --password x, Bearer, usuário:senha@ em URL, mysql -p) saem mascarados. "
+                    + "Feito para ser lido a cada 2 segundos.")
+    @ApiResponse(responseCode = "200", description = "Leitura atual")
+    @ApiResponse(responseCode = "503", description = "Leitura dos processos desligada ou /proc do host indisponível")
+    public ServidorProcessosResponse processos() {
+        return processosService.agora();
     }
 
     @GetMapping("/host")
