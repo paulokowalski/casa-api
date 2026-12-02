@@ -86,7 +86,6 @@ monitor:
     hostname-arquivo: ${MONITOR_HOSTNAME_ARQUIVO:/etc/hostname}
     discos: ${MONITOR_DISCOS:Sistema=/}
     docker-url: ${MONITOR_DOCKER_URL:}
-    retencao-containers-dias: ${MONITOR_RETENCAO_CONTAINERS_DIAS:90}
     smart-arquivo: ${MONITOR_SMART_ARQUIVO:}
     host-arquivo: ${MONITOR_HOST_ARQUIVO:}
     processos:

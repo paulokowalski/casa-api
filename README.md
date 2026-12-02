@@ -35,7 +35,7 @@ O `docker-compose.yml` (fora do git) lê as variáveis do `.env` e conecta nas r
 do container do front) e `mariadb_default` (do container `mariadb`). Também monta, só leitura, o `/sys` e o
 `/etc/hostname` do host e a pasta `/var/lib/casa-monitor` (JSONs gravados pelos timers do host), usados pelo
 [monitoramento do servidor](#monitoramento-do-servidor). O mesmo arquivo sobe o `casa-docker-proxy`, que dá à
-API acesso só-leitura à lista e às estatísticas dos containers. A aplicação leva cerca de 25 s para subir; requisições nesse intervalo
+API acesso só-leitura à lista dos containers (o nome de cada um na lista de processos). A aplicação leva cerca de 25 s para subir; requisições nesse intervalo
 recebem 502 do nginx.
 
 As senhas ficam só no `.env`: `MONITOR_DATASOURCE_PASSWORD` e, da geração solar, `HA_DATASOURCE_URL` e
@@ -80,8 +80,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_SYS_PATH` | não | `/sys` | `/sys` do host (no container, `/host/sys`; sem ele a rede mostra só a do container) |
 | `MONITOR_PROC_PATH` | não | `/proc` | `/proc` a ler (o do container já mostra CPU, memória e discos do host) |
 | `MONITOR_HOSTNAME_ARQUIVO` | não | `/etc/hostname` | Arquivo com o nome do host (no container, `/host/hostname`) |
-| `MONITOR_DOCKER_URL` | não | vazio | API do Docker para os containers (no servidor, `http://casa-docker-proxy:2375`); vazio desliga essa parte |
-| `MONITOR_RETENCAO_CONTAINERS_DIAS` | não | `90` | Dias de histórico dos containers (uma linha por container por minuto) |
+| `MONITOR_DOCKER_URL` | não | vazio | API do Docker para o nome dos containers na lista de processos (no servidor, `http://casa-docker-proxy:2375`); vazio mostra o ID curto |
 | `MONITOR_SMART_ARQUIVO` | não | vazio | JSON com a temperatura dos discos, gravado pelo timer `casa-monitor-smart` (no container, `/host/smart/smart.json`); vazio desliga |
 | `MONITOR_HOST_ARQUIVO` | não | vazio | JSON com o status do host, gravado pelo timer `casa-monitor-host` (no container, `/host/smart/host.json`); vazio desliga |
 | `MONITOR_PROCESSOS_PROC_PATH` | não | vazio | `/proc` do host para a lista de processos (`GET /v1/servidor/processos`); monte `/proc:/host/proc:ro` no container e use `/host/proc`. Vazio desliga (a rota responde 503) |
@@ -204,7 +203,6 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
 | Rede | `/sys/class/net/*/statistics`, só interfaces físicas (sem `lo`, bridges, `veth` e VPN) |
 | Leitura/escrita de disco | `/proc/diskstats`, só discos inteiros (sem partições, `zram` e `loop`) |
 | Espaço em disco | montagens do host no `smart.json` (pontos de `MONITOR_DISCOS`); um disco desmontado não aparece |
-| Containers Docker | `GET /containers/json` e `GET /containers/{id}/stats?one-shot=true`, pelo proxy só-leitura |
 | Temperatura dos discos | SMART, lido no host pelo timer `casa-monitor-smart` (veja abaixo) |
 | Pressão (PSI) | `/proc/pressure/{cpu,memory,io}`, média de 10 s |
 | GPU | `/sys/class/devfreq/*gpu*/load` |
@@ -214,13 +212,9 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
 | Status do host | backup, serviços, montagens, alertas, kernel, atualizações, internet, SSH, NPU e Docker, pelo timer `casa-monitor-host` (veja abaixo) |
 
 - **Tabelas** (criadas pela própria API na subida, com `CREATE TABLE IF NOT EXISTS`):
-  `amostra_servidor` (uma linha por minuto, com as médias do minuto), `amostra_disco` (espaço e
-  temperatura de cada disco, a cada 5 minutos) e `amostra_container` (uma linha por container por minuto, inclusive os
-  parados, para contar o tempo fora do ar). A retenção padrão é de 365 dias para o servidor e 90 para os
-  containers (~20 mil linhas por dia com 14 containers).
-- **Containers:** CPU em % do servidor inteiro (100% = todos os núcleos ocupados), memória sem o cache
-  inativo (o mesmo cálculo do `docker stats`), rede (nula para quem usa a rede do host), leitura/escrita
-  de disco, processos, estado e healthcheck. Contadores que zeram (container reiniciado) não geram taxa.
+  `amostra_servidor` (uma linha por minuto, com as médias do minuto) e `amostra_disco` (espaço e
+  temperatura de cada disco, a cada 5 minutos). A retenção padrão é de 365 dias. A antiga `amostra_container`
+  (histórico dos containers, removido) é apagada pela API na subida, com `DROP TABLE IF EXISTS`.
 - **Temperatura dos discos:** ler SMART exige root e acesso direto aos discos, que a API não tem. Quem lê é
   o host: o script `config/smart/casa-monitor-smart.sh`, rodado a cada minuto (segundo 40) pelo timer
   `casa-monitor-smart.timer`, grava `/var/lib/casa-monitor/smart.json` com modelo, tipo, temperatura e os
@@ -269,8 +263,7 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
 - **Acesso ao Docker:** a API **não** monta o `docker.sock`, que daria controle total do servidor. Ela fala
   com o `casa-docker-proxy` ([`tecnativa/docker-socket-proxy`](https://github.com/Tecnativa/docker-socket-proxy)),
   numa rede interna sem saída para a internet e sem porta publicada, com as regras de
-  `config/docker-proxy/haproxy.cfg.template`: só `GET /containers/json` e `GET /containers/{id}/stats`
-  passam. Inspect (que mostra variáveis de ambiente), logs, archive, export e qualquer escrita respondem 403.
+  `config/docker-proxy/haproxy.cfg.template`: só `GET /containers/json` passa. Inspect (que mostra variáveis de ambiente), logs, archive, export e qualquer escrita respondem 403.
 - **Falhas:** se o MariaDB ou a leitura do sistema falhar, a coleta só registra um aviso no log e tenta
   de novo no minuto seguinte. A API sobe mesmo com o MariaDB fora do ar; o histórico responde 503.
 - **Banco e usuário** (já criados no servidor; para recriar, pelo socket do container `mariadb`):
@@ -418,8 +411,8 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
-| Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos, rede e containers |
-| | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos e resumo/série de cada container (padrão: hoje) |
+| Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos e rede |
+| | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos (padrão: hoje) |
 | | `GET /v1/servidor/dias?de&ate` | Estatísticas por dia (padrão: últimos 30 dias; até 366 por consulta) |
 | | `GET /v1/servidor/ventilacao` | Ventoinhas agora: tomada, temperaturas e limites que o HA usa, desde quando e tempo ligadas hoje |
 | | `GET /v1/servidor/ventilacao/dia?data` · `GET /v1/servidor/ventilacao/dias?de&ate` | Um ponto por minuto e períodos ligadas · tempo ligadas por dia |
@@ -467,7 +460,7 @@ src/main/java/com/kowalski/casaapi/
 │   ├── dao/          # Consultas nativas (filtros e totais de despesas)
 │   ├── model/        # Entidades JPA
 │   ├── enumerator/   # Papel, TipoConta, Meses
-│   ├── monitor/      # Saúde do servidor: /proc, /sys e containers (API do Docker), coleta agendada e histórico no MariaDB
+│   ├── monitor/      # Saúde do servidor: /proc, /sys e host, coleta agendada e histórico no MariaDB
 │   └── exception/    # RecursoNaoEncontradoException, MonitorIndisponivelException
 ├── config/           # Segurança, CORS, OpenAPI, filtro da API key, DataSource do monitoramento
 └── util/             # Competencias (datas aaaa-mm), Util
@@ -484,7 +477,7 @@ mvn test
 
 São testes unitários (services com mocks) e de fatia web (`@WebMvcTest`): contrato dos endpoints,
 regras de segurança e formato dos erros. O leitor do monitoramento é testado com um `/proc` e um `/sys`
-falsos em pasta temporária, e o dos containers com respostas no formato da API do Docker. Esses testes não acessam
+falsos em pasta temporária, e o nome dos containers com respostas no formato da API do Docker. Esses testes não acessam
 o banco.
 
 **Migrations** (`MigrationsTest`, só lê arquivos): todo script de `src/main/resources/db` precisa poder ser reaplicado
@@ -511,6 +504,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 6.0.0 — 02/12/2026
+
+O monitoramento do servidor deixa de coletar e guardar o uso de cada container Docker (a aba Containers foi removida), e o Docker passa a ser consultado só para mostrar o nome dos containers na lista de processos.
+
+- Removido o campo containers da resposta de GET /v1/servidor/agora (contrato incompatível para quem ainda lê esse campo)
+- Removidos os campos containers e serieContainers da resposta de GET /v1/servidor/dia
+- Parada a coleta por minuto do CPU, memória, rede e disco de cada container, e também a limpeza diária dessas amostras
+- Tabela amostra_container apagada (DROP TABLE IF EXISTS) automaticamente ao subir a aplicação; o histórico dos containers no MariaDB do monitoramento é perdido
+- Removida a configuração monitor.retencao-containers-dias (variável MONITOR_RETENCAO_CONTAINERS_DIAS), que pode ser tirada do ambiente do servidor
+- docker-proxy (haproxy.cfg.template) passa a liberar só GET /containers/json; a rota /containers/{id}/stats agora é bloqueada
+- LeitorContainers simplificado: devolve só o nome de cada container pelo ID para a lista de processos do host
+- Testes ajustados ao novo contrato e ao novo leitor de nomes dos containers
 
 ### 5.5.0 — 02/12/2026
 

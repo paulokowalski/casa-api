@@ -491,8 +491,6 @@ class ContratoEndpointsTest {
                     new ServidorAgoraResponse.Cpu(12.5, 0.1, List.of()), new ServidorAgoraResponse.Carga(1, 1, 1, 100),
                     new ServidorAgoraResponse.Memoria(100, 50, 50, 0, 0, 0), List.of(), null, List.of(), List.of(),
                     new ServidorAgoraResponse.DiscoIo(0, 0),
-                    List.of(new ServidorContainerResponse("jellyfin", "linuxserver/jellyfin", "running", "ligado há 2 horas",
-                            null, 11.6, 100L, 1000L, 10.0, null, null, 0.0, 0.0, 30)),
                     new ServidorAgoraResponse.Pressao(1.5, 0.0, 0.0, 0.4, 0.2), 3.0, List.of(), 100.0, List.of(), 1.2, 0));
 
             mvc.perform(get("/v1/servidor/agora"))
@@ -500,15 +498,14 @@ class ContratoEndpointsTest {
                     .andExpect(jsonPath("$.host").value("casa"))
                     .andExpect(jsonPath("$.cpu.usoPct").value(12.5))
                     .andExpect(jsonPath("$.memoria.pct").value(50.0))
-                    .andExpect(jsonPath("$.containers[0].nome").value("jellyfin"))
-                    .andExpect(jsonPath("$.containers[0].cpuPct").value(11.6))
+                    .andExpect(jsonPath("$.containers").doesNotExist())
                     .andExpect(jsonPath("$.pressao.cpu").value(1.5))
                     .andExpect(jsonPath("$.cpuLimitePct").value(100.0));
         }
 
         @Test
         void diaUsaHojeComoPadrao() throws Exception {
-            when(servidorService.dia(any())).thenAnswer(i -> new ServidorDiaResponse(i.getArgument(0), resumo, List.of(), List.of(), List.of(), List.of(), List.of()));
+            when(servidorService.dia(any())).thenAnswer(i -> new ServidorDiaResponse(i.getArgument(0), resumo, List.of(), List.of(), List.of()));
 
             mvc.perform(get("/v1/servidor/dia")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data").value(LocalDate.now(RelogioConfig.FUSO_DA_CASA).toString()))
