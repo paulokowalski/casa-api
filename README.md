@@ -115,6 +115,8 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V19__veiculo_monitorado.sql` | Cria `monitoramento.veiculo` (carros cadastrados na tela Carros: código FIPE, ano-modelo, dados da FIPE e ficha técnica preenchida à mão) e dá ao `casa_app` leitura e gravação nela e `INSERT` em `monitoramento.carro`, onde a API passa a gravar o valor FIPE do mês (no lugar do n8n). Em `monitoramento.carro` acrescenta `ano_modelo` (as linhas antigas do n8n ficam sem e valem pelo `ano`) e troca a unicidade de código + mês para código + ano-modelo + mês (a chave primária passa a ser o `id`). **Antes** do deploy da tela Carros; antes de aplicar, desligue a coleta FIPE do n8n (se ainda existir): ela grava sem `ano_modelo` e com `ON CONFLICT (codigo_veiculo, mes_referencia)`, que deixa de existir |
 | `V20__parcelas_antecipadas.sql` | `conta.parcelas_antecipadas`: quantas das últimas parcelas de um financiamento foram pagas antes do vencimento (a conta passa a terminar antes). Só acrescenta a coluna, com 0 nas contas que já existem: **antes** do deploy da API que permite antecipar parcelas |
 | `V21__geracao_solar_mensal.sql` | Cria `geracao_solar_mensal` (produção de cada mês, em kWh, vinda dos relatórios anuais do inversor importados pela API) e dá ao `casa_app` leitura e gravação nela. Só acrescenta: **antes** do deploy da API que importa os relatórios |
+| `V22__pessoa_renda.sql` | Acrescenta `pessoa.renda` (renda líquida do cadastro, opcional e maior que zero), usada como base da renda na Gestão financeira quando o mês não tem valor próprio. Só acrescenta: **antes** do deploy da API |
+| `V23__orcamento_cartao.sql` | Acrescenta `pessoa.orcamento_cartao` (orçamento mensal do cartão no cadastro, opcional e maior que zero) e cria `orcamento_cartao_mensal` (valor próprio de um mês na Gestão de Cartão, que vale para os seguintes; zero = volta a usar o do cadastro), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -401,15 +403,17 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `PATCH /v1/contas/lancamentos/{id}` | Marca pago e/ou informa valor real |
 | Despesas | `GET /v1/despesas/{ano}?pessoa` | Totais do cartão por mês |
 | Faturas | `GET` · `PUT /v1/faturas/{ano}/{mes}?pessoaId` | Situação de pagamento da fatura |
-| Renda | `GET` · `PUT /v1/rendas/{ano}/{mes}?pessoaId` | Renda do mês (herda do último mês informado) |
+| Renda | `GET` · `PUT /v1/rendas/{ano}/{mes}?pessoaId` | Renda do mês (herda do último mês informado; sem valor próprio vale a renda do cadastro da pessoa, `doCadastro`; vazio ou zero volta a usar a do cadastro a partir do mês) |
 | Filtros | `GET /v1/filtros/{anos,meses,pessoas,cartoes,categorias,tipos-lancamento}` | Opções das telas |
-| Pessoas | `GET /v1/pessoas` | Lista (sem senha) |
+| Orçamento do cartão | `GET` · `PUT /v1/orcamentos-cartao/{ano}/{mes}?pessoaId` | Teto de gastos no cartão no mês (herda do último mês informado; sem valor próprio vale o orçamento do cadastro da pessoa, `doCadastro`; vazio ou zero volta a usar o do cadastro a partir do mês) |
+| Erros da tela | `POST /v1/erros-tela` | O front envia o erro que derrubou uma tela (mensagem, pilhas, endereço sem parâmetros, versão, navegador); a API grava no log, com a pessoa logada, e em `/var/log/casa-api/erros-tela.log` no servidor (5 arquivos de 5 MB). Nada vai para o banco |
+| Pessoas | `GET /v1/pessoas` | Lista (sem senha; a `renda` e o `orcamentoCartao` do cadastro só vêm para `ADMIN` e para a própria pessoa) |
 | | `POST /v1/pessoas` · `PUT` · `DELETE /v1/pessoas/{id}` | Só `ADMIN` |
-| Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant) |
+| Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
 | | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
-| Carros | `GET /v1/carros/{codigoFipe}` | Histórico FIPE |
-| | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) |
+| Carros | `GET /v1/carros/{codigoFipe}` | Histórico FIPE (só `ADMIN`, como todo `/v1/carros` e `/v1/veiculos`) |
+| | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
 | Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos, rede e containers |
@@ -505,6 +509,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 5.4.0 — 02/12/2026
+
+Esta versão traz renda e orçamento do cartão no cadastro da pessoa, o orçamento mensal do cartão com herança entre meses e o registro em log dos erros que derrubam telas do front, e deixa geração solar, veículos e carros restritos a ADMIN.
+
+- Novos campos `renda` e `orcamentoCartao` no cadastro de pessoas (POST/PUT /v1/pessoas). Zero remove o valor. Na listagem, esses valores só aparecem para ADMIN e para a própria pessoa.
+- Novo endpoint GET/PUT /v1/orcamentos-cartao/{ano}/{mes}?pessoaId=… para o teto de gastos mensal no cartão. O valor vale até outro mês ter valor próprio. Sem valor no mês, usa o do cadastro e informa isso nos campos `herdado` e `doCadastro`.
+- Renda do mês (/v1/rendas) usa a renda do cadastro quando o mês não tem valor próprio. Novo campo `doCadastro` na resposta. Valor zero ou vazio deixa de apagar o mês e passa a salvar zero, o que corta a herança do mês anterior e volta para a renda do cadastro.
+- Novo endpoint POST /v1/erros-tela, aberto a qualquer pessoa logada, que registra no log os erros que derrubam uma tela do front. Grava mensagem, pilhas, tela, versão, navegador e a pessoa, com os textos cortados e as quebras de linha limpas. Nada vai para o banco.
+- Em produção, esses erros vão para o arquivo rotativo /var/log/casa-api/erros-tela.log (5 arquivos de 5 MB). O caminho pode ser trocado pela variável de ambiente opcional `ERROS_TELA_ARQUIVO`. A pasta precisa existir no servidor e a API precisa poder gravar nela.
+- Acesso restrito a ADMIN em todo /v1/geracao-solar, /v1/veiculos (inclusive a listagem, antes aberta a qualquer usuário) e /v1/carros. Quem usa o papel USUARIO passa a receber 403 nessas rotas.
+- Migrações V22__pessoa_renda e V23__orcamento_cartao a aplicar no servidor: novas colunas `renda` e `orcamento_cartao` em `pessoa`, ambas com CHECK de valor positivo, e nova tabela `orcamento_cartao_mensal` com GRANT para `casa_app`.
+- Testes novos e atualizados para orçamento do cartão, renda, cadastro de pessoas, erros da tela e permissões.
 
 ### 5.3.2 — 01/12/2026
 

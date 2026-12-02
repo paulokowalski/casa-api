@@ -27,7 +27,7 @@ class RendaServiceTest {
                 .thenReturn(Optional.of(new RendaMensal(new RendaMensal.Id(1L, NOV), new BigDecimal("5000.00"))));
 
         assertThat(renda.obter(1L, NOV))
-                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("5000.00"), "2026-11", false));
+                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("5000.00"), "2026-11", false, false));
     }
 
     @Test
@@ -37,22 +37,69 @@ class RendaServiceTest {
                 .thenReturn(Optional.of(new RendaMensal(new RendaMensal.Id(1L, setembro), new BigDecimal("4000.00"))));
 
         assertThat(renda.obter(1L, NOV))
-                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("4000.00"), "2026-09", true));
+                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("4000.00"), "2026-09", true, false));
     }
 
     @Test
     void semNenhumaRendaVoltaVazio() {
-        assertThat(renda.obter(1L, NOV)).isEqualTo(new RendaResponse("2026-11", null, null, false));
+        assertThat(renda.obter(1L, NOV)).isEqualTo(new RendaResponse("2026-11", null, null, false, false));
     }
 
     @Test
-    void valorZeradoOuNuloRemoveARendaDoMes() {
+    void valorZeradoOuNuloGravaQueOMesNaoTemValorProprio() {
         renda.salvar(1L, NOV, new RendaInput(BigDecimal.ZERO));
         renda.salvar(1L, NOV, new RendaInput(null));
         renda.salvar(1L, NOV, null);
 
-        verify(rendaRepository, times(3)).deleteById(new RendaMensal.Id(1L, NOV));
-        verify(rendaRepository, never()).save(any());
+        verify(rendaRepository, times(3)).save(argThat(r -> r.getValor().signum() == 0
+                && r.getId().equals(new RendaMensal.Id(1L, NOV))));
+        verify(rendaRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void rendaRemovidaNaoVoltaAHerdarOMesAnterior() {
+        when(rendaRepository.findFirstByIdPessoaIdAndIdCompetenciaLessThanEqualOrderByIdCompetenciaDesc(1L, NOV))
+                .thenReturn(Optional.of(new RendaMensal(new RendaMensal.Id(1L, NOV), BigDecimal.ZERO)));
+
+        assertThat(renda.obter(1L, NOV)).isEqualTo(new RendaResponse("2026-11", null, null, false, false));
+    }
+
+    @Test
+    void semValorProprioUsaARendaDoCadastro() {
+        when(pessoaService.rendaDoCadastro(1L)).thenReturn(Optional.of(new BigDecimal("7000.00")));
+
+        assertThat(renda.obter(1L, NOV))
+                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("7000.00"), null, false, true));
+    }
+
+    @Test
+    void valorDoMesTemPrioridadeSobreOCadastro() {
+        when(pessoaService.rendaDoCadastro(1L)).thenReturn(Optional.of(new BigDecimal("7000.00")));
+        when(rendaRepository.findFirstByIdPessoaIdAndIdCompetenciaLessThanEqualOrderByIdCompetenciaDesc(1L, NOV))
+                .thenReturn(Optional.of(new RendaMensal(new RendaMensal.Id(1L, NOV), new BigDecimal("5000.00"))));
+
+        assertThat(renda.obter(1L, NOV))
+                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("5000.00"), "2026-11", false, false));
+    }
+
+    @Test
+    void valorRemovidoNoMesVoltaAUsarOCadastro() {
+        var setembro = LocalDate.of(2026, 9, 1);
+        when(pessoaService.rendaDoCadastro(1L)).thenReturn(Optional.of(new BigDecimal("7000.00")));
+        when(rendaRepository.findFirstByIdPessoaIdAndIdCompetenciaLessThanEqualOrderByIdCompetenciaDesc(1L, NOV))
+                .thenReturn(Optional.of(new RendaMensal(new RendaMensal.Id(1L, setembro), BigDecimal.ZERO)));
+
+        assertThat(renda.obter(1L, NOV))
+                .isEqualTo(new RendaResponse("2026-11", new BigDecimal("7000.00"), null, false, true));
+    }
+
+    @Test
+    void mesSeguinteAoDaRemocaoTambemFicaSemRenda() {
+        var setembro = LocalDate.of(2026, 9, 1);
+        when(rendaRepository.findFirstByIdPessoaIdAndIdCompetenciaLessThanEqualOrderByIdCompetenciaDesc(1L, NOV))
+                .thenReturn(Optional.of(new RendaMensal(new RendaMensal.Id(1L, setembro), BigDecimal.ZERO)));
+
+        assertThat(renda.obter(1L, NOV)).isEqualTo(new RendaResponse("2026-11", null, null, false, false));
     }
 
     @Test

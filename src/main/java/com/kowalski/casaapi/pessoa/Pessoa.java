@@ -2,10 +2,13 @@ package com.kowalski.casaapi.pessoa;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.Assert;
+
+import java.math.BigDecimal;
 
 @Entity
 @Getter @Setter
@@ -32,6 +35,14 @@ public class Pessoa {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    @Column(precision = 12, scale = 2)
+    @Setter(AccessLevel.NONE)
+    private BigDecimal renda;
+
+    @Column(name = "orcamento_cartao", precision = 12, scale = 2)
+    @Setter(AccessLevel.NONE)
+    private BigDecimal orcamentoCartao;
+
     public boolean isTemAcesso() {
         return senhaHash != null;
     }
@@ -45,6 +56,18 @@ public class Pessoa {
         Assert.hasText(email, "O e-mail é obrigatório");
         this.nome = nome.trim();
         this.email = email.trim();
+    }
+
+    public void definirRenda(BigDecimal valor) {
+        this.renda = positivoOuNulo(valor);
+    }
+
+    public void definirOrcamentoCartao(BigDecimal valor) {
+        this.orcamentoCartao = positivoOuNulo(valor);
+    }
+
+    private static BigDecimal positivoOuNulo(BigDecimal valor) {
+        return valor == null || valor.signum() <= 0 ? null : valor;
     }
 
     public void definirSenha(String novaSenha, PasswordEncoder encoder) {

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,8 +50,63 @@ class PessoaServiceTest {
     }
 
     @Test
+    void rendaDoCadastroSoApareceParaAdminEParaAPropriaPessoa() {
+        Pessoa ana = Login.pessoa(Login.ANA_ID, "Ana");
+        ana.definirRenda(new BigDecimal("5000.00"));
+        Pessoa bruno = Login.pessoa(2, "Bruno");
+        bruno.definirRenda(new BigDecimal("7000.00"));
+        when(repository.findAll()).thenReturn(List.of(ana, bruno));
+
+        assertThat(service.listar()).extracting(PessoaResponse::renda)
+                .containsExactly(new BigDecimal("5000.00"), new BigDecimal("7000.00"));
+
+        Login.comoAna();
+        assertThat(service.listar()).extracting(PessoaResponse::renda)
+                .containsExactly(new BigDecimal("5000.00"), null);
+    }
+
+    @Test
+    void rendaNulaMantemAAtualEZeroRemove() {
+        Pessoa ana = cadastrada(Login.ANA_ID, "Ana");
+        ana.definirRenda(new BigDecimal("5000.00"));
+
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, null, null));
+        assertThat(ana.getRenda()).isEqualByComparingTo("5000.00");
+
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, new BigDecimal("6000.00"), null));
+        assertThat(ana.getRenda()).isEqualByComparingTo("6000.00");
+
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, BigDecimal.ZERO, null));
+        assertThat(ana.getRenda()).isNull();
+    }
+
+    @Test
+    void orcamentoDoCartaoNuloMantemOAtualEZeroRemove() {
+        Pessoa ana = cadastrada(Login.ANA_ID, "Ana");
+
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, null, new BigDecimal("3000.00")));
+        assertThat(ana.getOrcamentoCartao()).isEqualByComparingTo("3000.00");
+
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, null, null));
+        assertThat(ana.getOrcamentoCartao()).isEqualByComparingTo("3000.00");
+
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, null, BigDecimal.ZERO));
+        assertThat(ana.getOrcamentoCartao()).isNull();
+    }
+
+    @Test
+    void orcamentoDoCartaoDeOutraPessoaNaoApareceParaUsuarioComum() {
+        Pessoa bruno = Login.pessoa(2, "Bruno");
+        bruno.definirOrcamentoCartao(new BigDecimal("2000.00"));
+        when(repository.findAll()).thenReturn(List.of(bruno));
+
+        Login.comoAna();
+        assertThat(service.listar()).extracting(PessoaResponse::orcamentoCartao).containsExactly((BigDecimal) null);
+    }
+
+    @Test
     void criarComSenhaDaAcessoEPadraoUsuarioAtivo() {
-        PessoaResponse p = service.criar(new PessoaInput(" Ana ", " ana@x.com ", "segredo123", null, null));
+        PessoaResponse p = service.criar(new PessoaInput(" Ana ", " ana@x.com ", "segredo123", null, null, null, null));
 
         assertThat(p.nome()).isEqualTo("Ana");
         assertThat(p.email()).isEqualTo("ana@x.com");
@@ -65,7 +121,7 @@ class PessoaServiceTest {
         Pessoa ana = cadastrada(Login.ANA_ID, "ANA");
         ana.setSenhaHash("ANTIGA");
 
-        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", "", Papel.USUARIO, true));
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", "", Papel.USUARIO, true, null, null));
 
         assertThat(ana.getSenhaHash()).isEqualTo("ANTIGA");
         verify(encoder, never()).encode(any());
@@ -92,7 +148,7 @@ class PessoaServiceTest {
     void nomeRepetidoNaoPode() {
         when(repository.findByNomeIgnoreCase("Ana")).thenReturn(Optional.of(Login.pessoa(9, "ANA")));
 
-        assertThatThrownBy(() -> service.criar(new PessoaInput(" Ana ", "nova@x.com", null, null, null)))
+        assertThatThrownBy(() -> service.criar(new PessoaInput(" Ana ", "nova@x.com", null, null, null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Já existe uma pessoa com este nome.");
         verify(repository, never()).save(any());
@@ -103,7 +159,7 @@ class PessoaServiceTest {
         Pessoa ana = cadastrada(Login.ANA_ID, "ANA");
         when(repository.findByNomeIgnoreCase("ANA")).thenReturn(Optional.of(ana));
 
-        service.atualizar(Login.ANA_ID, new PessoaInput("ANA", "ana@x.com", null, null, null));
+        service.atualizar(Login.ANA_ID, new PessoaInput("ANA", "ana@x.com", null, null, null, null, null));
 
         verify(repository).save(ana);
     }
@@ -112,7 +168,7 @@ class PessoaServiceTest {
     void emailRepetidoNaoPode() {
         when(repository.findByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.of(Login.pessoa(9, "OUTRA")));
 
-        assertThatThrownBy(() -> service.criar(new PessoaInput("Ana", "ana@x.com", null, null, null)))
+        assertThatThrownBy(() -> service.criar(new PessoaInput("Ana", "ana@x.com", null, null, null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Já existe uma pessoa com este e-mail.");
     }
 
@@ -122,7 +178,7 @@ class PessoaServiceTest {
         String emailDaAna = ana.getEmail();
         when(repository.findByEmailIgnoreCase("bruno@x.com")).thenReturn(Optional.of(Login.pessoa(Login.BRUNO_ID, "BRUNO")));
 
-        assertThatThrownBy(() -> service.atualizar(Login.ANA_ID, new PessoaInput("Ana Nova", " bruno@x.com ", null, null, null)))
+        assertThatThrownBy(() -> service.atualizar(Login.ANA_ID, new PessoaInput("Ana Nova", " bruno@x.com ", null, null, null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("Já existe uma pessoa com este e-mail.");
 
         assertThat(ana.getEmail()).isEqualTo(emailDaAna);
@@ -135,7 +191,7 @@ class PessoaServiceTest {
         Pessoa ana = cadastrada(Login.ANA_ID, "ANA");
         when(repository.findByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.of(ana));
 
-        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null));
+        service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", null, null, null, null, null));
 
         verify(repository).save(ana);
     }
@@ -144,9 +200,9 @@ class PessoaServiceTest {
     void adminNaoTiraOProprioAcessoNemSeExclui() {
         cadastrada(Login.ADMIN_ID, "ADMIN");
 
-        assertThatThrownBy(() -> service.atualizar(Login.ADMIN_ID, new PessoaInput("Admin", "a@x.com", null, Papel.USUARIO, null)))
+        assertThatThrownBy(() -> service.atualizar(Login.ADMIN_ID, new PessoaInput("Admin", "a@x.com", null, Papel.USUARIO, null, null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.atualizar(Login.ADMIN_ID, new PessoaInput("Admin", "a@x.com", null, null, false)))
+        assertThatThrownBy(() -> service.atualizar(Login.ADMIN_ID, new PessoaInput("Admin", "a@x.com", null, null, false, null, null)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.excluir(Login.ADMIN_ID)).isInstanceOf(IllegalArgumentException.class);
         verify(repository, never()).delete(any());
@@ -156,7 +212,7 @@ class PessoaServiceTest {
     void pessoaInexistenteDevolveNaoEncontrada() {
         when(repository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.atualizar(99L, new PessoaInput("Ana", "a@x.com", null, null, null)))
+        assertThatThrownBy(() -> service.atualizar(99L, new PessoaInput("Ana", "a@x.com", null, null, null, null, null)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
         assertThatThrownBy(() -> service.excluir(99L)).isInstanceOf(RecursoNaoEncontradoException.class);
     }

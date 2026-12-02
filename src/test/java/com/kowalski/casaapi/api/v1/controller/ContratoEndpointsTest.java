@@ -91,6 +91,8 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.crescimento.marco.MarcoService marcoService;
     @MockitoBean com.kowalski.casaapi.crescimento.vacina.VacinaService vacinaService;
     @MockitoBean com.kowalski.casaapi.crescimento.agenda.AgendaService agendaService;
+    @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
+    @MockitoBean com.kowalski.casaapi.orcamento.OrcamentoCartaoService orcamentoCartaoService;
 
     @BeforeEach
     void ana() {
@@ -314,12 +316,13 @@ class ContratoEndpointsTest {
         @Test
         void renda() throws Exception {
             when(rendaService.obter(1L, LocalDate.of(2026, 2, 1)))
-                    .thenReturn(new RendaResponse("2026-02", new BigDecimal("5000.00"), "2026-01", true));
+                    .thenReturn(new RendaResponse("2026-02", new BigDecimal("5000.00"), "2026-01", true, false));
 
             mvc.perform(get("/v1/rendas/2026/2").param("pessoaId", "1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.valor").value(5000.0))
-                    .andExpect(jsonPath("$.herdada").value(true));
+                    .andExpect(jsonPath("$.herdada").value(true))
+                    .andExpect(jsonPath("$.doCadastro").value(false));
 
             mvc.perform(put("/v1/rendas/2026/2").param("pessoaId", "1").contentType(JSON).content("{\"valor\":10}"))
                     .andExpect(status().isOk());
@@ -820,6 +823,43 @@ class ContratoEndpointsTest {
             verify(veiculoService).consultar("005329-5", "2011-3");
             mvc.perform(get("/v1/veiculos/fipe/marcas/59/modelos/5585/anos")).andExpect(status().isOk());
             verify(veiculoService).anos("59", "5585");
+        }
+    }
+
+    @Nested
+    class ErrosDaTela {
+        @Test
+        void registrarRecebeOErroEmJsonEResponde204() throws Exception {
+            mvc.perform(post("/v1/erros-tela").contentType(JSON).content("""
+                            {"mensagem":"TypeError: x","pilha":"a\\nb","componentes":null,"tela":"/","versao":"1.6.1","navegador":"Safari"}
+                            """))
+                    .andExpect(status().isNoContent());
+            verify(erroDaTelaService).registrar(new com.kowalski.casaapi.errotela.ErroDaTelaInput(
+                    "TypeError: x", "a\nb", null, "/", "1.6.1", "Safari"));
+        }
+    }
+
+    @Nested
+    class OrcamentoCartao {
+        @Test
+        void obterESalvarPelaPessoaEMes() throws Exception {
+            when(orcamentoCartaoService.obter(1L, LocalDate.of(2026, 2, 1))).thenReturn(
+                    new com.kowalski.casaapi.orcamento.OrcamentoCartaoResponse("2026-02", new BigDecimal("3000.00"), null, false, true));
+
+            mvc.perform(get("/v1/orcamentos-cartao/2026/2").param("pessoaId", "1"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.valor").value(3000.0))
+                    .andExpect(jsonPath("$.herdado").value(false))
+                    .andExpect(jsonPath("$.doCadastro").value(true));
+
+            mvc.perform(put("/v1/orcamentos-cartao/2026/2").param("pessoaId", "1").contentType(JSON).content("{\"valor\":10}"))
+                    .andExpect(status().isOk());
+            verify(orcamentoCartaoService).salvar(eq(1L), eq(LocalDate.of(2026, 2, 1)), any());
+        }
+
+        @Test
+        void orcamentoDeOutraPessoaDa403() throws Exception {
+            mvc.perform(get("/v1/orcamentos-cartao/2026/2").param("pessoaId", "2")).andExpect(status().isForbidden());
         }
     }
 

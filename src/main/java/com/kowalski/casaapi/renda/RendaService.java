@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Service
@@ -20,7 +21,9 @@ public class RendaService {
         Assert.notNull(pessoaId, "A pessoa é obrigatória");
         return rendaRepository
                 .findFirstByIdPessoaIdAndIdCompetenciaLessThanEqualOrderByIdCompetenciaDesc(pessoaId, competencia)
+                .filter(renda -> renda.getValor().signum() > 0)
                 .map(renda -> RendaResponse.de(competencia, renda))
+                .or(() -> pessoaService.rendaDoCadastro(pessoaId).map(base -> RendaResponse.doCadastro(competencia, base)))
                 .orElse(RendaResponse.semValor(competencia));
     }
 
@@ -29,11 +32,8 @@ public class RendaService {
         Assert.notNull(pessoaId, "A pessoa é obrigatória");
         pessoaService.garantirQueExiste(pessoaId);
         var id = new RendaMensal.Id(pessoaId, competencia);
-        if (input == null || input.removeOValorDoMes()) {
-            rendaRepository.deleteById(id);
-        } else {
-            rendaRepository.save(new RendaMensal(id, input.valor()));
-        }
+        var valor = input == null || input.semValorProprio() ? BigDecimal.ZERO : input.valor();
+        rendaRepository.save(new RendaMensal(id, valor));
         return obter(pessoaId, competencia);
     }
 }

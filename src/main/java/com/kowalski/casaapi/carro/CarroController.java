@@ -15,7 +15,7 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(path = "/v1/carros", produces = MediaType.APPLICATION_JSON_VALUE)
-@Tag(name = "Carros", description = "Histórico de valores da tabela FIPE")
+@Tag(name = "Carros", description = "Histórico de valores da tabela FIPE. Só ADMIN.")
 public class CarroController {
 
     private final CarroService carroService;

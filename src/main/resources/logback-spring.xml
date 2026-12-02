@@ -3,7 +3,29 @@
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
 
+    <springProfile name="prod">
+        <property name="ERROS_TELA_ARQUIVO" value="${ERROS_TELA_ARQUIVO:-/var/log/casa-api/erros-tela.log}"/>
+        <appender name="ERROS_TELA" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${ERROS_TELA_ARQUIVO}</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.FixedWindowRollingPolicy">
+                <fileNamePattern>${ERROS_TELA_ARQUIVO}.%i</fileNamePattern>
+                <minIndex>1</minIndex>
+                <maxIndex>5</maxIndex>
+            </rollingPolicy>
+            <triggeringPolicy class="ch.qos.logback.core.rolling.SizeBasedTriggeringPolicy">
+                <maxFileSize>5MB</maxFileSize>
+            </triggeringPolicy>
+            <encoder>
+                <pattern>%d{yyyy-MM-dd HH:mm:ss} %msg%n</pattern>
+                <charset>UTF-8</charset>
+            </encoder>
+        </appender>
+        <logger name="casa.erros-tela" level="INFO">
+            <appender-ref ref="ERROS_TELA"/>
+        </logger>
+    </springProfile>
+
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>
     </root>
-</configuration> 
+</configuration>

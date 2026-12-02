@@ -28,7 +28,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @RequestMapping(path = "/v1/veiculos", produces = MediaType.APPLICATION_JSON_VALUE)
 @Tag(name = "Veículos", description = "Carros monitorados na tabela FIPE: cadastro, ficha técnica e histórico de valores. "
-        + "Ver: qualquer usuário; cadastrar, alterar, excluir e consultar a FIPE: só ADMIN.")
+        + "Só ADMIN.")
 public class VeiculoController {
 
     private final VeiculoService service;

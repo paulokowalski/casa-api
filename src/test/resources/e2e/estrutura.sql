@@ -347,6 +347,10 @@ CREATE TABLE public.pessoa (
     senha_hash character varying(100),
     papel character varying(10) DEFAULT 'USUARIO'::character varying NOT NULL,
     ativo boolean DEFAULT true NOT NULL,
+    renda numeric(12,2),
+    orcamento_cartao numeric(12,2),
+    CONSTRAINT pessoa_orcamento_cartao_positivo CHECK ((orcamento_cartao > (0)::numeric)),
+    CONSTRAINT pessoa_renda_positiva CHECK ((renda > (0)::numeric)),
     CONSTRAINT pessoa_papel_check CHECK (((papel)::text = ANY ((ARRAY['ADMIN'::character varying, 'USUARIO'::character varying])::text[])))
 );
 
@@ -373,6 +377,14 @@ CREATE TABLE public.rastreamento_detalhe (
     rastreamento_id uuid NOT NULL,
     status character varying NOT NULL,
     dt_cadastro timestamp without time zone DEFAULT now() NOT NULL
+);
+
+CREATE TABLE public.orcamento_cartao_mensal (
+    pessoa_id bigint NOT NULL,
+    competencia date NOT NULL,
+    valor numeric(12,2) NOT NULL,
+    CONSTRAINT orcamento_cartao_mensal_competencia_dia_1 CHECK ((EXTRACT(day FROM competencia) = (1)::numeric)),
+    CONSTRAINT orcamento_cartao_mensal_valor_nao_negativo CHECK ((valor >= (0)::numeric))
 );
 
 CREATE TABLE public.renda_mensal (
@@ -527,6 +539,9 @@ ALTER TABLE ONLY public.rastreamento_detalhe
 ALTER TABLE ONLY public.rastreamento
     ADD CONSTRAINT rastreamento_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.orcamento_cartao_mensal
+    ADD CONSTRAINT orcamento_cartao_mensal_pkey PRIMARY KEY (pessoa_id, competencia);
+
 ALTER TABLE ONLY public.renda_mensal
     ADD CONSTRAINT renda_mensal_pkey PRIMARY KEY (pessoa_id, competencia);
 
@@ -639,6 +654,9 @@ ALTER TABLE ONLY public.compra
 
 ALTER TABLE ONLY public.rastreamento_detalhe
     ADD CONSTRAINT rastreamento_detalhe_rastreamento_id_fkey FOREIGN KEY (rastreamento_id) REFERENCES public.rastreamento(id);
+
+ALTER TABLE ONLY public.orcamento_cartao_mensal
+    ADD CONSTRAINT orcamento_cartao_mensal_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES public.pessoa(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.renda_mensal
     ADD CONSTRAINT renda_mensal_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES public.pessoa(id);
