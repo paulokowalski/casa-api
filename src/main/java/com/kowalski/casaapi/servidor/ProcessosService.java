@@ -1,7 +1,6 @@
 package com.kowalski.casaapi.servidor;
 
 import com.kowalski.casaapi.comum.MonitorIndisponivelException;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -13,7 +12,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-@Slf4j
 @Service
 public class ProcessosService {
 
@@ -25,7 +23,7 @@ public class ProcessosService {
     private static final int TAMANHO_ID_CURTO = 12;
 
     private final LeitorProcessos leitor;
-    private final LeitorContainers leitorContainers;
+    private final LeitorHost leitorHost;
     private final Clock relogio;
 
     private LeitorProcessos.Amostra anterior;
@@ -33,9 +31,9 @@ public class ProcessosService {
     private Map<String, String> nomesContainers = Map.of();
     private Long nomesLidosEm;
 
-    public ProcessosService(LeitorProcessos leitor, LeitorContainers leitorContainers, Clock relogio) {
+    public ProcessosService(LeitorProcessos leitor, LeitorHost leitorHost, Clock relogio) {
         this.leitor = leitor;
-        this.leitorContainers = leitorContainers;
+        this.leitorHost = leitorHost;
         this.relogio = relogio;
     }
 
@@ -116,12 +114,9 @@ public class ProcessosService {
     private Map<String, String> nomesDosContainers() {
         long agora = System.nanoTime();
         boolean recente = nomesLidosEm != null && agora - nomesLidosEm < NOMES_DOS_CONTAINERS.toNanos();
-        if (!leitorContainers.habilitado() || recente) return nomesContainers;
-        try {
-            nomesContainers = leitorContainers.nomesPorId();
-        } catch (RuntimeException e) {
-            log.debug("Sem os nomes dos containers: {}", e.getMessage());
-        }
+        if (!leitorHost.habilitado() || recente) return nomesContainers;
+        Map<String, Object> host = leitorHost.ler();
+        if (host != null) nomesContainers = LeitorHost.nomesDosContainers(host);
         nomesLidosEm = agora;
         return nomesContainers;
     }

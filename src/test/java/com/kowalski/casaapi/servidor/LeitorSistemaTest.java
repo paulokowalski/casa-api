@@ -67,7 +67,7 @@ class LeitorSistemaTest {
         return new LeitorSistema(new MonitorProperties(true, 365, proc.toString(), sys.toString(),
                 raiz.resolve("hostname").toString(),
                 List.of("Raiz=" + raiz, "Inexistente=/caminho/que/nao/existe", "Desmontado=" + raiz.resolve("proc")),
-                null, raiz.resolve("smart.json").toString(), null, null), java.time.Clock.systemDefaultZone());
+                raiz.resolve("smart.json").toString(), null, null), java.time.Clock.systemDefaultZone());
     }
 
     @Test
@@ -323,16 +323,14 @@ class LeitorSistemaTest {
     @Test
     void discosConfiguradosComNome() {
         var props = new MonitorProperties(null, null, null, null, null,
-                List.of("NVMe=/", " Mídia = /host/discos/media ", "/sem/nome"), " http://proxy:2375/ ", " ", null, null);
+                List.of("NVMe=/", " Mídia = /host/discos/media ", "/sem/nome"), " ", null, null);
         assertThat(props.discosMonitorados()).containsExactly(
                 new MonitorProperties.DiscoMonitorado("NVMe", "/"),
                 new MonitorProperties.DiscoMonitorado("Mídia", "/host/discos/media"),
                 new MonitorProperties.DiscoMonitorado("/sem/nome", "/sem/nome"));
         assertThat(props.retencaoDias()).isEqualTo(365);
         assertThat(props.habilitado()).isTrue();
-        assertThat(props.dockerUrl()).isEqualTo("http://proxy:2375");
         assertThat(props.smartArquivo()).isNull();
-        assertThat(new MonitorProperties(null, null, null, null, null, null, " ", null, null, null).containersHabilitados()).isFalse();
     }
 
     private void zona(int n, String tipo, int miliGraus) throws IOException {

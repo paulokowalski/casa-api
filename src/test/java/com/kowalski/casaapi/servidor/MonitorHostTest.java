@@ -37,7 +37,7 @@ class MonitorHostTest {
         escrever(proc.resolve("uptime"), "10.0 10.0\n");
 
         var leitor = new LeitorSistema(new MonitorProperties(true, 365, proc.toString(), sys.toString(),
-                raiz.resolve("hostname").toString(), List.of(), null, null, null, null), java.time.Clock.systemDefaultZone());
+                raiz.resolve("hostname").toString(), List.of(), null, null, null), java.time.Clock.systemDefaultZone());
         var inst = leitor.instantaneo();
 
         assertThat(inst.pressao()).isEqualTo(new LeitorSistema.Pressao(1.5, 0.25, 0.10, 3.0, 2.0));
@@ -47,6 +47,17 @@ class MonitorHostTest {
         assertThat(inst.clusters().get(1).limitePct()).isEqualTo(75.0);
         assertThat(inst.cpuLimitePct()).isEqualTo(75.0);
         assertThat(leitor.bootEpoch()).isEqualTo(1794700000L);
+    }
+
+    @Test
+    void nomesDosContainersPeloIdDoHost() {
+        Map<String, Object> host = Map.of("docker", Map.of("containers", List.of(
+                Map.of("nome", "casa-api", "id", "abc123", "reinicios", 0),
+                Map.of("nome", "sem-id", "reinicios", 0),
+                Map.of("nome", "id-vazio", "id", ""))));
+
+        assertThat(LeitorHost.nomesDosContainers(host)).containsExactly(Map.entry("abc123", "casa-api"));
+        assertThat(LeitorHost.nomesDosContainers(Map.of())).isEmpty();
     }
 
     @Test

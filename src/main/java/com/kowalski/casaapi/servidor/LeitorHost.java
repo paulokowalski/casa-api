@@ -51,6 +51,20 @@ public class LeitorHost {
         return r;
     }
 
+    /**
+     * ID completo → nome de cada container, da lista {@code docker.containers} que o timer casa-monitor-host grava
+     * (o host roda o docker inspect; a API não fala com o Docker).
+     */
+    public static Map<String, String> nomesDosContainers(Map<String, Object> json) {
+        Map<String, String> nomes = new LinkedHashMap<>();
+        for (Object c : lista(em(json, "docker", "containers"))) {
+            String id = texto(em(c, "id"));
+            String nome = texto(em(c, "nome"));
+            if (id != null && !id.isBlank() && nome != null) nomes.put(id, nome);
+        }
+        return nomes;
+    }
+
     public static boolean desatualizado(Map<String, Object> json, Instant agora) {
         OffsetDateTime lido = data(json.get("lidoEm"));
         return lido == null || lido.toInstant().isBefore(agora.minus(VALIDADE));
