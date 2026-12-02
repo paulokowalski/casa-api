@@ -15,10 +15,15 @@ mostrar() {
   local IFS=,; local props="$*"; unset IFS
   while IFS='=' read -r k v; do printf -v "${pre}_$k" '%s' "$v"; done < <(systemctl show "$u" -p "$props")
 }
+# Resultado vazio também fica em cache pelo TTL. Antes de rodar, o cache é marcado para a próxima tentativa só em
+# 1 h: se o comando falha ou é morto no meio (timeout do serviço), o resultado anterior continua valendo e ele não
+# roda de novo a cada minuto (consultas ao registro contam no limite de pulls do Docker Hub).
 cacheado() {
   local arq=$CACHE/$1 ttl=$2; shift 2
-  if [ ! -s "$arq" ] || [ $((agora - $(stat -c %Y "$arq"))) -gt "$ttl" ]; then
-    "$@" > "$arq.tmp" 2>/dev/null && mv -f "$arq.tmp" "$arq"
+  if [ ! -e "$arq" ] || [ $((agora - $(stat -c %Y "$arq"))) -gt "$ttl" ]; then
+    [ -e "$arq" ] || : > "$arq"
+    touch -d "@$((agora - ttl + 3600))" "$arq"
+    if "$@" > "$arq.tmp" 2>/dev/null; then mv -f "$arq.tmp" "$arq"; else rm -f "$arq.tmp"; fi
   fi
   cat "$arq" 2>/dev/null
 }
@@ -99,17 +104,50 @@ kernel=$(jq -n --argjson n "$(printf '%s' "$kern" | grep -c . )" \
   --argjson ult "$(printf '%s\n' "$kern" | tail -5 | cut -c1-200 | sed '/^$/d' | jq -R . | jq -s .)" \
   '{eventos24h:$n, ultimos:$ult}')
 
-apt_pend() { apt list --upgradable 2>/dev/null | tail -n +2 | awk -F'[/ ]' '{print $1"|"$3"|"($2~/security/)}'; }
+# Pendentes sem os adiados por fase ("phased updates"): o apt upgrade não instala esses até a vez desta máquina
+apt_pend() {
+  local adiados
+  adiados=$(LC_ALL=C apt-get -s upgrade 2>/dev/null | sed -n '/deferred due to phasing:/,/^[^ ]/{/^  /p}' | tr ' ' '\n')
+  apt list --upgradable 2>/dev/null | tail -n +2 | awk -F'[/ ]' '{print $1"|"$3"|"($2~/security/)}' | \
+    awk -F'|' 'NR==FNR { if ($1 != "") adiado[$1] = 1; next } !($1 in adiado)' <(printf '%s\n' "$adiados") -
+}
 pend=$(cacheado apt 3600 apt_pend)
-diun_novas() { docker logs --since 168h diun 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -i "New image found" | grep -o 'image=[^ ]*' | cut -d= -f2 | sort -u; }
-diun=$(cacheado diun 3600 diun_novas)
+# Imagens em uso por algum container cujo digest local difere do registro (cache 6 h). Imagens construídas aqui
+# (casa, casa-api, robôs), sem digest de registro, ficam de fora; as dos testes também, por não estarem em uso.
+# No máximo 10 s por imagem e para no primeiro erro (limite de pulls, rede): o serviço tem 60 s ao todo. Na falha,
+# o cacheado mantém o resultado anterior e o erro vai para imagens.erro; imagens.ok guarda a última verificação boa.
+imagens_desatualizadas() {
+  local ref ld rd
+  while read -r ref; do
+    if [[ $ref =~ ^[0-9a-f]{12}$ ]]; then   # o docker ps mostra o ID quando o container foi criado por outra tag
+      ref=$(docker images --format '{{.ID}} {{.Repository}}:{{.Tag}}' | awk -v i="$ref" '$1==i && $2 !~ /<none>/{print $2; exit}')
+      [ -n "$ref" ] || continue
+    fi
+    [[ ${ref##*/} == *:* ]] || ref="$ref:latest"
+    ld=$(docker images --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}}' | awk -v r="$ref" '$1==r{print $2; exit}')
+    [[ $ld == sha256:* ]] || continue
+    rd=$(timeout 10 docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty')
+    if [ -z "$rd" ]; then
+      echo "o registro não respondeu para $ref" > "$CACHE/imagens.erro"
+      return 1
+    fi
+    [ "$rd" != "$ld" ] && echo "$ref"
+  done < <(docker ps --format '{{.Image}}' | sort -u)
+  rm -f "$CACHE/imagens.erro"
+  date +%s > "$CACHE/imagens.ok"
+}
+imagens=$(cacheado imagens 21600 imagens_desatualizadas)
+img_ok=$(epoch_iso "$(cat "$CACHE/imagens.ok" 2>/dev/null)")
+img_erro=$(if [ -s "$CACHE/imagens.erro" ]; then js "$(cat "$CACHE/imagens.erro")"; else echo null; fi)
 reboot=false; [ -f /var/run/reboot-required ] && reboot=true
 atualizacoes=$(jq -n --argjson reboot $reboot \
   --argjson pk "$(sort -u /var/run/reboot-required.pkgs 2>/dev/null | jq -R . | jq -s .)" \
   --argjson apt "$(printf '%s\n' "$pend" | sed '/^$/d' | jq -R 'split("|") | {pacote:.[0], versao:.[1], seguranca:(.[2]=="1")}' | jq -s .)" \
-  --argjson img "$(printf '%s\n' "$diun" | sed '/^$/d' | jq -R . | jq -s .)" \
+  --argjson img "$(printf '%s\n' "$imagens" | sed '/^$/d' | jq -R . | jq -s .)" \
+  --argjson imgok "$img_ok" --argjson imgerro "$img_erro" \
   '{reinicioNecessario:$reboot, reinicioPor:$pk, pacotesPendentes:($apt|length),
-    pacotesSeguranca:([$apt[]|select(.seguranca)]|length), pacotes:$apt, imagensNovas7d:$img}')
+    pacotesSeguranca:([$apt[]|select(.seguranca)]|length), pacotes:$apt, imagensDesatualizadas:$img,
+    imagensVerificadasEm:$imgok, imagensErro:$imgerro}')
 
 ms() { ping -c 3 -i 0.3 -W 2 -q "$1" 2>/dev/null | awk -F'/' '/^rtt|^round-trip/{print $5}'; }
 lat=$(ms 1.1.1.1); gw=$(ip route show default | awk '{print $3; exit}'); latgw=$(ms "$gw")

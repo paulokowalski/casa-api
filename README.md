@@ -225,21 +225,27 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
   são ignoradas. O espaço e a temperatura vão para `amostra_disco` a cada 5 minutos.
   Para instalar ou atualizar no host:
   ```bash
-  sudo install -m 755 config/smart/casa-monitor-smart.sh /usr/local/sbin/casa-monitor-smart
+  # readlink -f: no servidor, /usr/local/sbin/casa-monitor-* são links para /usr/local/scripts; instalar por cima
+  # do link o trocaria por um arquivo que o timer não roda
+  sudo install -m 755 config/smart/casa-monitor-smart.sh "$(readlink -f /usr/local/sbin/casa-monitor-smart)"
   sudo install -m 644 config/smart/casa-monitor-smart.{service,timer} /etc/systemd/system/
   sudo systemctl daemon-reload && sudo systemctl enable --now casa-monitor-smart.timer
   ```
 - **Status do host:** o que só o host enxerga (backup restic, timers e serviços do systemd, montagens, alertas do
-  `monitorar-servidor`, erros do kernel, apt/Diun, ping/DNS/Tailscale, logins SSH, NPU, reinícios e espaço do Docker)
-  é lido pelo script `config/host/casa-monitor-host.sh`, a cada minuto (segundo 50), e gravado em
-  `/var/lib/casa-monitor/host.json` (mesma pasta do SMART, já montada). Só lê; partes caras (apt, Diun, `docker system df`)
-  ficam em cache de 1 h. A API repassa o JSON em `GET /v1/servidor/host` e a cada minuto grava `amostra_host`
+  `monitorar-servidor`, erros do kernel, apt, imagens desatualizadas, ping/DNS/Tailscale, logins SSH, NPU, reinícios
+  e espaço do Docker) é lido pelo script `config/host/casa-monitor-host.sh`, a cada minuto (segundo 50), e gravado em
+  `/var/lib/casa-monitor/host.json` (mesma pasta do SMART, já montada). Só lê; partes caras ficam em cache: apt e
+  `docker system df` por 1 h, imagens desatualizadas por 6 h. Os pacotes pendentes não incluem os adiados por fase
+  ("phased updates", que o `apt upgrade` ainda não instala). As imagens desatualizadas são as que algum container usa e
+  cujo digest local difere do registro (`docker buildx imagetools inspect`, até 10 s por imagem, parando no primeiro
+  erro); imagens construídas aqui ficam de fora. Se o registro não responde, vale o resultado anterior, a nova
+  tentativa fica para 1 h depois e o JSON traz `imagensErro`; `imagensVerificadasEm` é a última verificação boa. A API repassa o JSON em `GET /v1/servidor/host` e a cada minuto grava `amostra_host`
   (internet, DNS, Tailscale, NPU, alertas, serviços, backup...) e os eventos novos em `evento_host`
   (`GET /v1/servidor/eventos`): logins SSH, backups, alertas novos/resolvidos, serviços que falharam, discos
   desmontados, quedas de internet (2 minutos seguidos), containers que reiniciaram, linhas de erro do kernel e boots.
   Eventos têm chave única: reler o arquivo ou reiniciar a API não duplica. Para instalar ou atualizar no host:
   ```bash
-  sudo install -m 755 config/host/casa-monitor-host.sh /usr/local/sbin/casa-monitor-host
+  sudo install -m 755 config/host/casa-monitor-host.sh "$(readlink -f /usr/local/sbin/casa-monitor-host)"
   sudo install -m 644 config/host/casa-monitor-host.{service,timer} /etc/systemd/system/
   sudo systemctl daemon-reload && sudo systemctl enable --now casa-monitor-host.timer
   ```
@@ -252,8 +258,8 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
   público que mudou, perda de pacotes por 3 minutos seguidos (e o fim dela, com duração e pico), teste que falhou e
   download abaixo da metade da mediana dos últimos testes. Para instalar ou atualizar no host:
   ```bash
-  sudo install -m 755 config/internet/casa-monitor-internet.py /usr/local/sbin/casa-monitor-internet
-  sudo install -m 755 config/internet/casa-monitor-velocidade.py /usr/local/sbin/casa-monitor-velocidade
+  sudo install -m 755 config/internet/casa-monitor-internet.py "$(readlink -f /usr/local/sbin/casa-monitor-internet)"
+  sudo install -m 755 config/internet/casa-monitor-velocidade.py "$(readlink -f /usr/local/sbin/casa-monitor-velocidade)"
   sudo install -m 644 config/internet/casa-monitor-{internet,velocidade}.{service,timer} /etc/systemd/system/
   sudo systemctl daemon-reload
   sudo systemctl enable --now casa-monitor-internet.timer casa-monitor-velocidade.timer
@@ -267,7 +273,7 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
   Para quem ainda tem o antigo `casa-docker-proxy` (até a versão 6.0.0), a migração no servidor é:
   ```bash
   # 1. antes do deploy: o script novo grava o id de cada container no host.json
-  sudo install -m 755 config/host/casa-monitor-host.sh /usr/local/sbin/casa-monitor-host
+  sudo install -m 755 config/host/casa-monitor-host.sh "$(readlink -f /usr/local/sbin/casa-monitor-host)"
   # 2. no docker-compose.yml (fora do git): tirar o serviço casa-docker-proxy, a rede docker-proxy,
   #    o depends_on e o MONITOR_DOCKER_URL do casa-api (e do .env, se estiver lá)
   # 3. deploy da API e remoção do proxy que sobrou
@@ -514,6 +520,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 6.1.0 — 02/12/2026
+
+O monitor do host passa a mostrar quais imagens dos containers em uso estão desatualizadas em relação ao registro, e deixa de contar como pendentes os pacotes apt adiados por fase.
+
+- Novo campo imagensDesatualizadas no bloco de atualizações do host.json, no lugar de imagensNovas7d: a lista agora vem da comparação do digest local de cada imagem em uso com o do registro (via docker buildx imagetools), e não mais dos logs do Diun
+- Novos campos imagensVerificadasEm (última verificação bem-sucedida) e imagensErro (mensagem quando o registro não responde) no host.json
+- Imagens construídas localmente (casa, casa-api, robôs) e as que nenhum container está usando ficam de fora da verificação; o limite é de 10 s por imagem e a verificação para no primeiro erro, com cache de 6 h
+- Pacotes apt adiados por fase (phased updates) deixam de aparecer como pendentes, já que o apt upgrade ainda não os instala
+- Cache do script de coleta passa a guardar também resultados vazios e, quando o comando falha ou passa do tempo limite, mantém o resultado anterior e só tenta de novo depois de 1 h, para não consumir o limite de pulls do Docker Hub
+- O host precisa ter o plugin docker buildx instalado para a verificação das imagens funcionar
 
 ### 6.0.1 — 02/12/2026
 
