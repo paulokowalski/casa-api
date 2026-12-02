@@ -76,6 +76,7 @@ class SecurityConfigTest {
     @MockitoBean GeracaoService geracaoService;
     @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
     @MockitoBean ServidorService servidorService;
+    @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
@@ -214,13 +215,15 @@ class SecurityConfigTest {
 
     @Test
     void soAdminVeOMonitoramentoDoServidor() throws Exception {
-        for (String rota : new String[]{"/v1/servidor/agora", "/v1/servidor/dia", "/v1/servidor/dias"}) {
+        for (String rota : new String[]{"/v1/servidor/agora", "/v1/servidor/dia", "/v1/servidor/dias",
+                "/v1/servidor/processos"}) {
             mvc.perform(get(rota)).andExpect(status().isUnauthorized());
             mvc.perform(get(rota).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
             mvc.perform(get(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
             mvc.perform(get(rota).header("Authorization", bearer(3L))).andExpect(status().isOk());
         }
         verify(servidorService).agora();
+        verify(processosService).agora();
     }
 
     @Test
