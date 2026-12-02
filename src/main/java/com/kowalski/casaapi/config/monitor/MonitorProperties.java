@@ -12,7 +12,6 @@ public record MonitorProperties(Boolean habilitado,
                                 String hostnameArquivo,
                                 List<String> discos,
                                 String dockerUrl,
-                                Integer retencaoContainersDias,
                                 String smartArquivo,
                                 String hostArquivo,
                                 Datasource datasource) {
@@ -25,7 +24,6 @@ public record MonitorProperties(Boolean habilitado,
         hostnameArquivo = vazio(hostnameArquivo) ? "/etc/hostname" : hostnameArquivo;
         discos = discos == null || discos.isEmpty() ? List.of("Sistema=/") : List.copyOf(discos);
         dockerUrl = vazio(dockerUrl) ? null : dockerUrl.trim().replaceAll("/+$", "");
-        retencaoContainersDias = retencaoContainersDias == null || retencaoContainersDias < 1 ? 90 : retencaoContainersDias;
         smartArquivo = vazio(smartArquivo) ? null : smartArquivo.trim();
         hostArquivo = vazio(hostArquivo) ? null : hostArquivo.trim();
         datasource = datasource == null ? new Datasource(null, null, null) : datasource;

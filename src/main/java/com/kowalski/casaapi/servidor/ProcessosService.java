@@ -118,9 +118,7 @@ public class ProcessosService {
         boolean recente = nomesLidosEm != null && agora - nomesLidosEm < NOMES_DOS_CONTAINERS.toNanos();
         if (!leitorContainers.habilitado() || recente) return nomesContainers;
         try {
-            Map<String, String> nomes = new HashMap<>();
-            leitorContainers.ler().containers().forEach(c -> nomes.put(c.id(), c.nome()));
-            nomesContainers = nomes;
+            nomesContainers = leitorContainers.nomesPorId();
         } catch (RuntimeException e) {
             log.debug("Sem os nomes dos containers: {}", e.getMessage());
         }

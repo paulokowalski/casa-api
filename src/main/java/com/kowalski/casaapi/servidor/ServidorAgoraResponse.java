@@ -20,8 +20,6 @@ public record ServidorAgoraResponse(
         @Schema(description = "Espaço dos discos") List<ServidorDiscoResponse> discos,
         @Schema(description = "Tráfego das interfaces físicas") List<Rede> rede,
         @Schema(description = "Leitura e escrita somando os discos") DiscoIo discoIo,
-        @Schema(description = "Containers Docker, os que mais usam CPU primeiro (vazio se o monitoramento de containers estiver desligado)")
-        List<ServidorContainerResponse> containers,
         @Schema(description = "Pressão (PSI) nos últimos 10 s") Pressao pressao,
         @Schema(description = "Uso da GPU (%), pelo devfreq; nulo se a placa não informa", example = "4.0") Double gpuPct,
         @Schema(description = "Frequência e limite de cada grupo de núcleos") List<Cluster> clusters,

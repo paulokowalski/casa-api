@@ -15,7 +15,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -29,7 +28,6 @@ public class ServidorService {
     private static final int MINUTOS_ENTRE_DISCOS = 5;
 
     private final LeitorSistema leitor;
-    private final LeitorContainers leitorContainers;
     private final LeitorHost leitorHost;
     private final ServidorRepository repository;
     private final EventosHost.Estado estadoHost = new EventosHost.Estado();
@@ -38,14 +36,12 @@ public class ServidorService {
     private final Clock relogio;
 
     private volatile LeitorSistema.Contadores anterior;
-    private volatile LeitorContainers.Leitura anteriorContainers;
     private volatile boolean tabelasProntas;
     private volatile LocalDateTime ultimaGravacaoDiscos;
 
-    public ServidorService(LeitorSistema leitor, LeitorContainers leitorContainers, LeitorHost leitorHost,
+    public ServidorService(LeitorSistema leitor, LeitorHost leitorHost,
                           ServidorRepository repository, MonitorProperties props, Clock relogio) {
         this.leitor = leitor;
-        this.leitorContainers = leitorContainers;
         this.leitorHost = leitorHost;
         this.repository = repository;
         this.props = props;
@@ -63,14 +59,6 @@ public class ServidorService {
         } catch (RuntimeException e) {
             log.warn("Monitoramento: não foi possível ler o sistema: {}", e.getMessage());
         }
-        if (leitorContainers.habilitado()) {
-            try {
-                anteriorContainers = leitorContainers.ler();
-                log.info("Monitoramento: {} containers encontrados", anteriorContainers.containers().size());
-            } catch (RuntimeException e) {
-                log.warn("Monitoramento: não foi possível ler os containers: {}", e.getMessage());
-            }
-        }
         prepararTabelas();
     }
 
@@ -79,7 +67,6 @@ public class ServidorService {
         if (!props.habilitado()) return;
         LocalDateTime agora = LocalDateTime.now(relogio).truncatedTo(ChronoUnit.MINUTES);
         coletarServidor(agora);
-        coletarContainers(agora);
         coletarHost(agora);
     }
 
@@ -140,19 +127,6 @@ public class ServidorService {
         }
     }
 
-    private void coletarContainers(LocalDateTime agora) {
-        if (!leitorContainers.habilitado()) return;
-        try {
-            LeitorContainers.Leitura atual = leitorContainers.ler();
-            LeitorContainers.Leitura antes = anteriorContainers;
-            anteriorContainers = atual;
-            if (antes == null || !prepararTabelas()) return;
-            repository.inserirContainers(AmostraContainer.de(agora, antes, atual));
-        } catch (RuntimeException e) {
-            log.warn("Monitoramento: falha na coleta dos containers das {}: {}", agora.toLocalTime(), e.getMessage());
-        }
-    }
-
     @Scheduled(cron = "0 15 3 * * *")
     public void limparAntigas() {
         if (!props.habilitado() || !prepararTabelas()) return;
@@ -160,12 +134,6 @@ public class ServidorService {
             int apagadas = repository.apagarAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
             if (apagadas > 0) log.info("Monitoramento: {} amostras com mais de {} dias apagadas", apagadas, props.retencaoDias());
             repository.apagarHostAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
-            int containers = repository.apagarContainersAntesDe(
-                    LocalDate.now(relogio).minusDays(props.retencaoContainersDias()).atStartOfDay());
-            if (containers > 0) {
-                log.info("Monitoramento: {} amostras de containers com mais de {} dias apagadas", containers,
-                        props.retencaoContainersDias());
-            }
         } catch (DataAccessException e) {
             log.warn("Monitoramento: falha ao apagar amostras antigas: {}", e.getMessage());
         }
@@ -174,15 +142,11 @@ public class ServidorService {
     public ServidorAgoraResponse agora() {
         try {
             LeitorSistema.Contadores antes = leitor.contadores();
-            LeitorContainers.Leitura containersAntes = lerContainersSemFalhar();
             Thread.sleep(MEIO_SEGUNDO);
             LeitorSistema.Contadores atual = leitor.contadores();
-            LeitorContainers.Leitura containersDepois = containersAntes == null ? null : lerContainersSemFalhar();
             LeitorSistema.Instantaneo inst = leitor.instantaneo();
             LeitorSistema.Identificacao id = leitor.identificacao();
-            List<ServidorContainerResponse> containers = containersDepois == null ? List.of()
-                    : containersAgora(LocalDateTime.now(relogio), containersAntes, containersDepois);
-            return montarAgora(LocalDateTime.now(relogio), id, antes, atual, inst, containers);
+            return montarAgora(LocalDateTime.now(relogio), id, antes, atual, inst);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new MonitorIndisponivelException("Leitura do servidor interrompida", e);
@@ -195,8 +159,7 @@ public class ServidorService {
         LocalDateTime de = data.atStartOfDay();
         LocalDateTime ate = data.plusDays(1).atStartOfDay();
         return historico(() -> new ServidorDiaResponse(data, repository.resumo(de, ate), repository.serie(de, ate),
-                repository.discos(de, ate), repository.containers(de, ate), repository.serieContainers(de, ate),
-                repository.serieDiscos(de, ate), repository.resumoHost(de, ate), repository.serieHost(de, ate),
+                repository.discos(de, ate), repository.serieDiscos(de, ate), repository.resumoHost(de, ate), repository.serieHost(de, ate),
                 repository.eventos(de, ate, MAX_EVENTOS_DIA)));
     }
 
@@ -205,29 +168,6 @@ public class ServidorService {
         Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
         return historico(() -> repository.porDia(de, ate));
-    }
-
-    private LeitorContainers.Leitura lerContainersSemFalhar() {
-        if (!leitorContainers.habilitado()) return null;
-        try {
-            return leitorContainers.ler();
-        } catch (RuntimeException e) {
-            log.warn("Monitoramento: não foi possível ler os containers: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    static List<ServidorContainerResponse> containersAgora(LocalDateTime agora, LeitorContainers.Leitura antes,
-                                                           LeitorContainers.Leitura depois) {
-        return AmostraContainer.de(agora, antes, depois).stream()
-                .map(a -> new ServidorContainerResponse(a.nome(), a.imagem(), a.estado(), a.status(), a.saude(),
-                        arredondar(a.cpuPct()), a.memUsada(), a.memLimite(), arredondar(a.memPct()),
-                        arredondar(a.redeRxBps()), arredondar(a.redeTxBps()),
-                        arredondar(a.discoLeituraBps()), arredondar(a.discoEscritaBps()), a.processos()))
-                .sorted(Comparator.comparing((ServidorContainerResponse c) -> !"running".equals(c.estado()))
-                        .thenComparing(c -> c.cpuPct() == null ? -1 : c.cpuPct(), Comparator.reverseOrder())
-                        .thenComparing(ServidorContainerResponse::nome))
-                .toList();
     }
 
     private <T> T historico(Supplier<T> consulta) {
@@ -254,8 +194,7 @@ public class ServidorService {
     }
 
     static ServidorAgoraResponse montarAgora(LocalDateTime agora, LeitorSistema.Identificacao id, LeitorSistema.Contadores antes,
-                                              LeitorSistema.Contadores atual, LeitorSistema.Instantaneo inst,
-                                              List<ServidorContainerResponse> containers) {
+                                              LeitorSistema.Contadores atual, LeitorSistema.Instantaneo inst) {
         double seg = atual.segundosDesde(antes);
 
         List<ServidorAgoraResponse.Nucleo> nucleos = new ArrayList<>();
@@ -289,7 +228,6 @@ public class ServidorService {
                 new ServidorAgoraResponse.DiscoIo(
                         Math.round(Math.max(atual.discoLidos() - antes.discoLidos(), 0) / seg),
                         Math.round(Math.max(atual.discoEscritos() - antes.discoEscritos(), 0) / seg)),
-                containers,
                 new ServidorAgoraResponse.Pressao(inst.pressao().cpu(), inst.pressao().memoria(), inst.pressao().memoriaTotal(),
                         inst.pressao().io(), inst.pressao().ioTotal()),
                 inst.gpuPct(),
