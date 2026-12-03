@@ -1259,6 +1259,7 @@ CREATE TABLE IF NOT EXISTS public.compromisso (
     pessoa_id     bigint        NOT NULL,
     titulo        varchar(100)  NOT NULL,
     data          date          NOT NULL,
+    data_fim      date,
     hora          time,
     local         varchar(120),
     observacao    varchar(1000),
@@ -1379,4 +1380,18 @@ FROM (
     WHERE cp.data < date_trunc('month', current_date)
 ) fatura
 ON CONFLICT (cartao_id, competencia) DO NOTHING;
+COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.compromisso ADD COLUMN IF NOT EXISTS data_fim date;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'compromisso_data_fim_depois_do_inicio') THEN
+        ALTER TABLE public.compromisso ADD CONSTRAINT compromisso_data_fim_depois_do_inicio CHECK (data_fim > data);
+    END IF;
+END
+$$;
 COMMIT;

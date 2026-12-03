@@ -128,6 +128,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V25__compra_categoria_obrigatoria.sql` | Categoria obrigatória na compra: cria a categoria `Outros` (se não existir), põe essa categoria nas compras que estão sem e torna `compra.categoria_id` obrigatória (`NOT NULL`). Rodar logo antes do deploy da API: a API antiga ainda aceita compra sem categoria e, depois desta migration, essa compra é recusada pelo banco |
 | `V26__agenda_google.sql` | Google Agenda: cria `google_conta` (acesso de cada usuário, cifrado), `google_evento` (eventos trazidos do Google e feriados) e `google_item_enviado` (itens da casa já mandados para a agenda "Casa" no Google), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
 | `V27__fatura_do_cartao_paga.sql` | Cria `cartao_fatura_paga` (fatura de cada cartão marcada como paga num mês, com a data do pagamento), com `GRANT` para o `casa_app`, e marca como pagas as faturas dos meses anteriores ao mês em que roda (data do pagamento = dia do vencimento do cartão, ou dia 1 se o cartão não tiver vencimento). Só acrescenta: **antes** do deploy da API |
+| `V28__compromisso_periodo.sql` | Acrescenta `compromisso.data_fim` (opcional: compromisso de vários dias, como férias, do dia `data` até `data_fim`), com o CHECK de que o fim vem depois do início. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -573,6 +574,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.4.0 — 03/12/2026
+
+A agenda agora aceita compromissos de vários dias, como férias, que aparecem em qualquer consulta que pegue algum desses dias e vão para o Google Agenda como um evento de dia inteiro.
+
+- Novo campo opcional `dataFim` no compromisso (POST/PUT /v1/agenda/compromissos) para marcar um período; vazio ou igual a `data` continua sendo um dia só
+- Campo `dataFim` no item da agenda (GET /v1/agenda). Um período que começou antes do intervalo consultado também aparece, se algum dos dias cair dentro dele
+- Validações do período: o último dia não pode vir antes do primeiro, o período tem no máximo 366 dias, um período não tem hora (ela é descartada) e não aceita os alertas NA_HORA nem UMA_HORA_ANTES
+- Sincronização com o Google Agenda: o período vai como evento de dia inteiro, do primeiro ao último dia
+- Migration V28__compromisso_periodo.sql: cria a coluna `compromisso.data_fim` e a restrição `compromisso_data_fim_depois_do_inicio` (data_fim > data). Precisa ser aplicada com `docker compose run --rm migrar` antes do deploy da API, porque a nova versão já lê essa coluna
+- Novos testes de unidade e e2e para períodos de vários dias, e a estrutura do banco de testes e2e foi atualizada
 
 ### 7.3.0 — 03/12/2026
 
