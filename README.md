@@ -127,6 +127,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V24__agenda.sql` | Agenda de cada usuário: acrescenta `pessoa.telegram_chat_id` e `tipo_lancamento.dia_vencimento` (dia de vencimento da fatura do cartão, 1 a 31) e cria `compromisso` (compromissos marcados, com o alerta escolhido) e `agenda_alerta_enviado` (cada alerta do Telegram sai uma vez só), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API. Foi refeita (o dia de vencimento saiu da pessoa e foi para o cartão) antes de ser aplicada em qualquer banco: a primeira versão, do commit 3153656, nunca rodou |
 | `V25__compra_categoria_obrigatoria.sql` | Categoria obrigatória na compra: cria a categoria `Outros` (se não existir), põe essa categoria nas compras que estão sem e torna `compra.categoria_id` obrigatória (`NOT NULL`). Rodar logo antes do deploy da API: a API antiga ainda aceita compra sem categoria e, depois desta migration, essa compra é recusada pelo banco |
 | `V26__agenda_google.sql` | Google Agenda: cria `google_conta` (acesso de cada usuário, cifrado), `google_evento` (eventos trazidos do Google e feriados) e `google_item_enviado` (itens da casa já mandados para a agenda "Casa" no Google), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
+| `V27__fatura_do_cartao_paga.sql` | Cria `cartao_fatura_paga` (fatura de cada cartão marcada como paga num mês, com a data do pagamento), com `GRANT` para o `casa_app`, e marca como pagas as faturas dos meses anteriores ao mês em que roda (data do pagamento = dia do vencimento do cartão, ou dia 1 se o cartão não tiver vencimento). Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -572,6 +573,16 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.3.0 — 03/12/2026
+
+As faturas do cartão agora podem ser marcadas como pagas ou não pagas, e a lista de faturas mostra essa situação e a data do pagamento.
+
+- Novo endpoint PUT /v1/cartoes/{id}/faturas/{ano}/{mes} para marcar a fatura do cartão num mês como paga ou não paga (corpo com `paga` e `dataPagamento`; sem data, vale a data de hoje).
+- Novos campos `paga` e `dataPagamento` em cada fatura de GET /v1/cartoes/{id}/faturas.
+- Nova tabela `cartao_fatura_paga` (cartão + mês da fatura + data do pagamento), apagada junto com o cartão.
+- Migration V27__fatura_do_cartao_paga.sql: cria a tabela com GRANT para o `casa_app` e já marca como pagas todas as faturas de meses anteriores ao atual, com o dia de vencimento do cartão como data do pagamento. Aplicar com `docker compose run --rm migrar` antes do deploy da API.
+- Testes de unidade, de permissão e e2e para marcar e desmarcar fatura paga.
 
 ### 7.2.0 — 03/12/2026
 

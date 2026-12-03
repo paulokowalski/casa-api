@@ -3,7 +3,10 @@ package com.kowalski.casaapi.compra;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
 import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -12,6 +15,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
+
+import static com.kowalski.casaapi.comum.Competencias.de;
 
 @RestController
 @RequiredArgsConstructor
@@ -32,9 +37,19 @@ public class CartaoController {
     @GetMapping("/{id}/faturas")
     @Operation(summary = "Faturas do cartão",
             description = "Parcelas de todas as compras do cartão, de todas as pessoas, agrupadas pelo mês em que vencem, "
-                    + "do mês mais recente para o mais antigo, com o total de cada fatura.")
+                    + "do mês mais recente para o mais antigo, com o total de cada fatura e se ela está paga.")
     public List<FaturaDoCartao> faturas(@PathVariable UUID id) {
         return service.faturas(id);
+    }
+
+    @PutMapping("/{id}/faturas/{ano}/{mes}")
+    @Operation(summary = "Marcar fatura do cartão como paga ou não paga",
+            description = "Sem data do pagamento, vale a data de hoje.")
+    public SituacaoDaFatura marcarFatura(@PathVariable UUID id,
+                                         @Parameter(description = "Ano", example = "2026") @PathVariable int ano,
+                                         @Parameter(description = "Mês (1 a 12)", example = "12") @PathVariable int mes,
+                                         @RequestBody SituacaoDaFaturaInput dados) {
+        return service.marcarFatura(id, de(ano, mes), dados);
     }
 
     @PostMapping

@@ -201,6 +201,20 @@ class CasaApiE2ETest {
         var parcela = ((List<Map<String, Object>>) faturas.getBody().getFirst().get("parcelas")).getFirst();
         assertThat(parcela).containsEntry("produto", "FATURA E2E").containsEntry("pessoa", "ADMIN E2E")
                 .containsEntry("numeroParcela", 3).containsEntry("numeroParcelas", 3);
+        assertThat(faturas.getBody()).allSatisfy(f -> assertThat(f.get("paga")).isEqualTo(false));
+
+        var paga = http.put().uri("/v1/cartoes/{id}/faturas/2031/2", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", true, "dataPagamento", "2031-02-10"))
+                .retrieve().toEntity(MAPA);
+        assertThat(paga.getBody()).containsEntry("paga", true).containsEntry("dataPagamento", "2031-02-10");
+        var depois = http.get().uri("/v1/cartoes/{id}/faturas", id).header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(depois.getBody()).extracting(f -> f.get("mes") + ":" + f.get("paga"))
+                .containsExactly("4:false", "3:false", "2:true");
+
+        http.put().uri("/v1/cartoes/{id}/faturas/2031/2", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", false)).retrieve().toBodilessEntity();
+        var desmarcada = http.get().uri("/v1/cartoes/{id}/faturas", id).header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(desmarcada.getBody()).allSatisfy(f -> assertThat(f.get("paga")).isEqualTo(false));
     }
 
     @Test

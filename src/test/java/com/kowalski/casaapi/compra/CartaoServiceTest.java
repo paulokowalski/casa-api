@@ -2,9 +2,13 @@ package com.kowalski.casaapi.compra;
 
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
+import com.kowalski.casaapi.comum.RelogioConfig;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +24,9 @@ class CartaoServiceTest {
     final TipoLancamentoRepository cartoes = mock(TipoLancamentoRepository.class);
     final CompraRepository compras = mock(CompraRepository.class);
     final CompraParcelaRepository parcelas = mock(CompraParcelaRepository.class);
-    final CartaoService service = new CartaoService(cartoes, compras, parcelas);
+    final FaturaPagaDoCartaoRepository pagamentos = mock(FaturaPagaDoCartaoRepository.class);
+    final Clock relogio = Clock.fixed(Instant.parse("2026-12-03T15:00:00Z"), RelogioConfig.FUSO_DA_CASA);
+    final CartaoService service = new CartaoService(cartoes, compras, parcelas, pagamentos, relogio);
 
     static TipoLancamento cartao(String nome, Integer dia) {
         return new TipoLancamento(UUID.randomUUID(), nome, dia);
@@ -130,5 +136,56 @@ class CartaoServiceTest {
     @Test
     void faturasDeCartaoInexistente() {
         assertThatThrownBy(() -> service.faturas(UUID.randomUUID())).isInstanceOf(RecursoNaoEncontradoException.class);
+    }
+
+    @Test
+    void faturaTrazSeEstaPagaEADataDoPagamento() {
+        TipoLancamento c = cartao("C6", 10);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+        when(parcelas.parcelasDoCartao(c.getId())).thenReturn(List.of(
+                parcela("TV", "2027-01-15", "100.00"),
+                parcela("TV", "2026-12-15", "100.00")));
+        when(pagamentos.findAllByIdCartaoId(c.getId())).thenReturn(List.of(
+                new FaturaPagaDoCartao(new FaturaPagaDoCartao.Id(c.getId(), LocalDate.of(2026, 12, 1)), LocalDate.of(2026, 12, 10))));
+
+        var faturas = service.faturas(c.getId());
+
+        assertThat(faturas.get(0).paga()).isFalse();
+        assertThat(faturas.get(0).dataPagamento()).isNull();
+        assertThat(faturas.get(1).paga()).isTrue();
+        assertThat(faturas.get(1).dataPagamento()).isEqualTo(LocalDate.of(2026, 12, 10));
+    }
+
+    @Test
+    void marcarComoPagaSemDataUsaHoje() {
+        TipoLancamento c = cartao("C6", 10);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+
+        var r = service.marcarFatura(c.getId(), LocalDate.of(2026, 12, 1), new SituacaoDaFaturaInput(true, null));
+
+        assertThat(r.paga()).isTrue();
+        assertThat(r.dataPagamento()).isEqualTo(LocalDate.of(2026, 12, 3));
+        verify(pagamentos).save(argThat(p -> p.getId().equals(new FaturaPagaDoCartao.Id(c.getId(), LocalDate.of(2026, 12, 1)))
+                && p.getDataPagamento().equals(LocalDate.of(2026, 12, 3))));
+    }
+
+    @Test
+    void desmarcarApagaOPagamento() {
+        TipoLancamento c = cartao("C6", 10);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+
+        var r = service.marcarFatura(c.getId(), LocalDate.of(2026, 11, 1), new SituacaoDaFaturaInput(false, null));
+
+        assertThat(r.paga()).isFalse();
+        assertThat(r.dataPagamento()).isNull();
+        verify(pagamentos).deleteById(new FaturaPagaDoCartao.Id(c.getId(), LocalDate.of(2026, 11, 1)));
+        verify(pagamentos, never()).save(any());
+    }
+
+    @Test
+    void naoMarcaFaturaDeCartaoInexistente() {
+        assertThatThrownBy(() -> service.marcarFatura(UUID.randomUUID(), LocalDate.of(2026, 12, 1), new SituacaoDaFaturaInput(true, null)))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        verify(pagamentos, never()).save(any());
     }
 }
