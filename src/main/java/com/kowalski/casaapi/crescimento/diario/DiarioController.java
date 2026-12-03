@@ -5,10 +5,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
@@ -47,6 +49,15 @@ public class DiarioController {
     @Operation(summary = "Alterar registro", description = "Só responsáveis. fotoIds null mantém as fotos; fotos tiradas da lista são apagadas.")
     public RegistroResponse atualizar(@PathVariable UUID criancaId, @PathVariable UUID id, @RequestBody RegistroInput dados) {
         return service.atualizar(criancaId, id, dados);
+    }
+
+    @PostMapping("/retornos/{data}/realizado")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Retorno realizado", description = "Marca como realizada a consulta de retorno desta data: ela sai da agenda "
+            + "e do resumo (proximaConsulta). Alterar a data do retorno no registro desfaz a marca. Só responsáveis.")
+    public void marcarRetornoRealizado(@PathVariable UUID criancaId,
+                                       @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {
+        service.marcarRetornoRealizado(criancaId, data);
     }
 
     @DeleteMapping("/registros/{id}")

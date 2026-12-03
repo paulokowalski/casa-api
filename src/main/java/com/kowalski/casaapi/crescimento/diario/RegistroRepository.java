@@ -16,6 +16,9 @@ public interface RegistroRepository extends JpaRepository<Registro, UUID> {
 
     List<Registro> findByCriancaIdAndAlbumChaveNotNull(UUID criancaId);
 
-    @Query("select min(r.proximaConsulta) from Registro r where r.criancaId = :criancaId and r.proximaConsulta >= :hoje")
+    @Query("select min(r.proximaConsulta) from Registro r where r.criancaId = :criancaId and r.proximaConsulta >= :hoje"
+            + " and r.retornoRealizado = false")
     LocalDate proximaConsulta(UUID criancaId, LocalDate hoje);
+
+    List<Registro> findByCriancaIdAndProximaConsultaAndRetornoRealizadoFalse(UUID criancaId, LocalDate proximaConsulta);
 }

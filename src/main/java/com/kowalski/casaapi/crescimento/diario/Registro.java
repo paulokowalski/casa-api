@@ -35,6 +35,9 @@ public class Registro {
 
     private LocalDate proximaConsulta;
 
+    @Column(nullable = false)
+    private boolean retornoRealizado;
+
     @Column(length = 40)
     private String albumChave;
 

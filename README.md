@@ -123,6 +123,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/crescimento/V6__exames.sql` | Exames da criança (PDF ou imagem) |
 | `db/crescimento/V7__remove_ia.sql` | Apaga as tabelas `resumo_mes` e `pergunta_ia` (V4 e V5, removidas) |
 | `db/crescimento/V8__indices.sql` | Índices das chaves do crescimento sem travar a escrita: `crianca.foto_id`, `foto.familia_id` e `registro.medicao_id`. Roda a qualquer momento, sem deploy |
+| `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da tela inicial e da agenda. Antes do deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
@@ -333,6 +334,7 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `GET fotos/{id}/arquivo?v=MINI\|MEDIA\|ORIGINAL&exp=&sig=` | A imagem (sem login; link assinado) |
 | `GET criancas/{id}/linha-do-tempo?tipo=&soComFotos=&pagina=&tamanho=` | Registros e medições avulsas, do mais recente ao mais antigo, com fotos, mês de vida e ganho de peso |
 | `POST criancas/{id}/registros`, `GET/PUT/DELETE criancas/{id}/registros/{registroId}` | Diário: `PESAGEM`, `MOMENTO` ou `CONSULTA` (profissional, retorno), com fotos e medidas |
+| `POST criancas/{id}/retornos/{data}/realizado` | Marca a consulta de retorno da data como realizada (sai da agenda e do resumo; mudar a data do retorno desfaz) |
 | `GET criancas/{id}/album` | Mêsversários (situação, capa, peso, aviso de mêsversário), primeiras vezes e momentos especiais |
 | `PUT/DELETE criancas/{id}/album/{chave}`, `POST criancas/{id}/album/especiais` | Guardar fotos num lugar do álbum (`nascimento`, `mes-3`, `ano-1`, `primeira-sorriso`...) |
 | `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
@@ -520,6 +522,16 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 6.2.0 — 02/12/2026
+
+No Crescimento, agora dá para marcar uma consulta de retorno como realizada, e ela sai da agenda e do aviso de próxima consulta.
+
+- Novo endpoint POST /v1/crescimento/criancas/{criancaId}/retornos/{data}/realizado (só responsáveis): marca como realizados os retornos pendentes da data e responde 404 quando não há nenhum.
+- Retornos marcados como realizados saem do cálculo da proximaConsulta no resumo da criança e da agenda.
+- Mudar a data do retorno no registro desfaz a marca. Mudar outros campos mantém a marca.
+- Nova coluna crescimento.registro.retorno_realizado (boolean, padrão false): a migração db/crescimento/V9__retorno_realizado.sql deve ser aplicada à mão no servidor antes do deploy.
+- Novos testes do endpoint e da regra de retorno realizado. Estrutura do banco dos testes e2e atualizada.
 
 ### 6.1.0 — 02/12/2026
 

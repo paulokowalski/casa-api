@@ -112,6 +112,7 @@ CREATE TABLE crescimento.registro (
     criado_por bigint,
     criado_em timestamp with time zone DEFAULT now() NOT NULL,
     atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+    retorno_realizado boolean DEFAULT false NOT NULL,
     CONSTRAINT registro_tipo_check CHECK (((tipo)::text = ANY ((ARRAY['PESAGEM'::character varying, 'MOMENTO'::character varying, 'CONSULTA'::character varying])::text[])))
 );
 
