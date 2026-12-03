@@ -3,6 +3,7 @@ package com.kowalski.casaapi.compra;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
+import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +19,17 @@ public class CartaoService {
 
     private final TipoLancamentoRepository cartoes;
     private final CompraRepository compras;
+    private final CompraParcelaRepository parcelas;
 
     @Transactional(readOnly = true)
     public List<CartaoResponse> listar() {
         return cartoes.findAllByOrderByNomeAsc().stream().map(this::resposta).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FaturaDoCartao> faturas(UUID id) {
+        buscar(id);
+        return FaturaDoCartao.agrupar(parcelas.parcelasDoCartao(id));
     }
 
     @Transactional

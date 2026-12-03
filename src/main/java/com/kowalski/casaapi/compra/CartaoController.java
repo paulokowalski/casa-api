@@ -2,6 +2,7 @@ package com.kowalski.casaapi.compra;
 
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
+import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,14 @@ public class CartaoController {
     @Operation(summary = "Cartões", description = "Em ordem de nome, com o dia de vencimento da fatura e quantas compras usam cada um.")
     public List<CartaoResponse> listar() {
         return service.listar();
+    }
+
+    @GetMapping("/{id}/faturas")
+    @Operation(summary = "Faturas do cartão",
+            description = "Parcelas de todas as compras do cartão, de todas as pessoas, agrupadas pelo mês em que vencem, "
+                    + "do mês mais recente para o mais antigo, com o total de cada fatura.")
+    public List<FaturaDoCartao> faturas(@PathVariable UUID id) {
+        return service.faturas(id);
     }
 
     @PostMapping

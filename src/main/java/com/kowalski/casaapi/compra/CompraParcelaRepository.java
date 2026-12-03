@@ -46,6 +46,15 @@ public interface CompraParcelaRepository extends JpaRepository<CompraParcela, UU
             """)
     List<TotalDoCartao> totaisPorCartaoComVencimento(Long pessoaId, LocalDate inicio, LocalDate fim);
 
+    @Query("""
+            SELECT new com.kowalski.casaapi.compra.ParcelaDaFatura(
+                c.id, c.nomeProduto, p.nome, c.dataCompra, cp.dataParcela, cp.numeroParcela, c.numeroParcelas, cp.valorParcela)
+            FROM CompraParcela cp JOIN cp.compra c JOIN c.pessoa p
+            WHERE c.tipoLancamento.id = :cartaoId
+            ORDER BY cp.dataParcela DESC, c.dataCompra DESC, c.nomeProduto
+            """)
+    List<ParcelaDaFatura> parcelasDoCartao(UUID cartaoId);
+
     @Modifying(flushAutomatically = true)
     @Query("delete from CompraParcela cp where cp.compra.id = :compraId")
     void apagarParcelasDaCompra(UUID compraId);
