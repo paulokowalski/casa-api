@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +32,11 @@ public class CriancaService {
         if (escrita) acesso.exigirEscrita(c.getFamiliaId());
         else acesso.exigirLeitura(c.getFamiliaId());
         return c;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Crianca> dasFamiliasSemVerificarAcesso(Collection<UUID> familiaIds) {
+        return familiaIds.isEmpty() ? List.of() : criancas.findByFamiliaIdInOrderByNascimento(familiaIds);
     }
 
     @Transactional(readOnly = true)

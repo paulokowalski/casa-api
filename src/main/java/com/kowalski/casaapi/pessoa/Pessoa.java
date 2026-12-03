@@ -43,6 +43,10 @@ public class Pessoa {
     @Setter(AccessLevel.NONE)
     private BigDecimal orcamentoCartao;
 
+    @Column(name = "telegram_chat_id", length = 32)
+    @Setter(AccessLevel.NONE)
+    private String telegramChatId;
+
     public boolean isTemAcesso() {
         return senhaHash != null;
     }
@@ -64,6 +68,12 @@ public class Pessoa {
 
     public void definirOrcamentoCartao(BigDecimal valor) {
         this.orcamentoCartao = positivoOuNulo(valor);
+    }
+
+    public void definirTelegram(String telegramChatId) {
+        String chat = telegramChatId == null || telegramChatId.isBlank() ? null : telegramChatId.strip();
+        Assert.isTrue(chat == null || chat.matches("-?\\d{1,20}"), "O chat do Telegram é um número (ex.: 123456789)");
+        this.telegramChatId = chat;
     }
 
     private static BigDecimal positivoOuNulo(BigDecimal valor) {

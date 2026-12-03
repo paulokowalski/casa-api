@@ -21,6 +21,11 @@ public class FamiliaService {
     private final DiretorioUsuarios usuarios;
 
     @Transactional(readOnly = true)
+    public List<UUID> idsDoUsuarioSemVerificarAcesso(long usuarioId) {
+        return familias.doUsuario(usuarioId).stream().map(Familia::getId).toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<FamiliaResponse> minhas() {
         return familias.doUsuario(acesso.usuarioId()).stream().map(this::resposta).toList();
     }

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.config;
 
+import com.kowalski.casaapi.compra.CartaoController;
 import com.kowalski.casaapi.config.security.ErroSegurancaJson;
 import com.kowalski.casaapi.geracao.GeracaoController;
 import com.kowalski.casaapi.ventilacao.VentilacaoController;
@@ -52,6 +53,7 @@ public class SecurityConfig {
                 .requestMatchers("/v1/precos", "/v1/precos/**").hasRole(ADMIN)
                 .requestMatchers("/v1/veiculos", "/v1/veiculos/**").hasRole(ADMIN)
                 .requestMatchers("/v1/carros", "/v1/carros/**").hasRole(ADMIN)
+                .requestMatchers(CartaoController.CAMINHO, CartaoController.CAMINHO + "/**").hasRole(ADMIN)
                 .anyRequest().hasAnyRole(ADMIN, USUARIO)
             )
             .exceptionHandling(e -> e.authenticationEntryPoint(erroSegurancaJson).accessDeniedHandler(erroSegurancaJson))

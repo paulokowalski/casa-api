@@ -89,6 +89,18 @@ public class PessoaService {
         return pessoaRepository.findByEmailIgnoreCase(email.trim());
     }
 
+    @Transactional
+    public Pessoa definirTelegram(Long id, String telegramChatId) {
+        Pessoa p = referencia(id);
+        p.definirTelegram(telegramChatId);
+        return p;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Pessoa> comTelegram() {
+        return pessoaRepository.findByAtivoTrueAndTelegramChatIdNotNull();
+    }
+
     @Transactional(readOnly = true)
     public Optional<Pessoa> porId(Long id) {
         return pessoaRepository.findById(id);

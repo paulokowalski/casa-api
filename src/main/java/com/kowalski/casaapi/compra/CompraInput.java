@@ -21,7 +21,7 @@ public record CompraInput(
         @Schema(description = "Quantidade de parcelas (1 = à vista)", example = "10") Integer numeroParcelas,
         @Schema(description = "Pessoa ou pessoas (separadas por vírgula) que dividem a compra", example = "PAULO") String nomePessoaCompra,
         @Schema(description = "Id do tipo de lançamento (cartão); ver GET /v1/filtros/tipos-lancamento") UUID tipoLancamentoId,
-        @Schema(description = "Id da categoria (opcional); ver GET /v1/filtros/categorias") UUID categoriaId) {
+        @Schema(description = "Id da categoria (obrigatório); ver GET /v1/filtros/categorias") UUID categoriaId) {
 
         public CompraInput comNomePessoaEValor(String nomePessoa, BigDecimal valor) {
                 return new CompraInput(
@@ -38,6 +38,7 @@ public record CompraInput(
         public void validar() {
                 Assert.hasText(nomeProduto, "O nome do produto é obrigatório");
                 Assert.notNull(tipoLancamentoId, "O tipo de lançamento é obrigatório");
+                Assert.notNull(categoriaId, "Escolha a categoria da compra");
                 Assert.hasText(nomePessoaCompra, "O nome da pessoa é obrigatório");
                 Assert.notNull(valorProduto, "O valor do produto é obrigatório");
                 Assert.notNull(dataCompra, "A data da compra é obrigatória");

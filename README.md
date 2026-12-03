@@ -14,6 +14,7 @@ pessoas/acessos e monitoramento (geração solar, histórico FIPE e saúde do se
 - [Configuração](#configuração)
 - [Banco de dados e migrations](#banco-de-dados-e-migrations)
 - [Monitoramento do servidor](#monitoramento-do-servidor)
+- [Agenda](#agenda)
 - [Crescimento das crianças](#crescimento-das-crianças)
 - [Autenticação e permissões](#autenticação-e-permissões)
 - [Swagger / OpenAPI](#swagger--openapi)
@@ -85,6 +86,8 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_PROCESSOS_PROC_PATH` | não | vazio | `/proc` do host para a lista de processos (`GET /v1/servidor/processos`); monte `/proc:/host/proc:ro` no container e use `/host/proc`. Vazio desliga (a rota responde 503) |
 | `MONITOR_PROCESSOS_PASSWD_ARQUIVO` | não | vazio | `/etc/passwd` do host, só para mostrar o nome do usuário de cada processo; monte `/etc/passwd:/host/passwd:ro` e use `/host/passwd`. Vazio mostra o número do usuário |
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
+| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda (o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
+| `AGENDA_ALERTAS_CRON` | não | `0 */5 * * * *` | A cada quanto a API procura alertas da agenda para mandar |
 
 ## Banco de dados e migrations
 
@@ -117,12 +120,15 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V21__geracao_solar_mensal.sql` | Cria `geracao_solar_mensal` (produção de cada mês, em kWh, vinda dos relatórios anuais do inversor importados pela API) e dá ao `casa_app` leitura e gravação nela. Só acrescenta: **antes** do deploy da API que importa os relatórios |
 | `V22__pessoa_renda.sql` | Acrescenta `pessoa.renda` (renda líquida do cadastro, opcional e maior que zero), usada como base da renda na Gestão financeira quando o mês não tem valor próprio. Só acrescenta: **antes** do deploy da API |
 | `V23__orcamento_cartao.sql` | Acrescenta `pessoa.orcamento_cartao` (orçamento mensal do cartão no cadastro, opcional e maior que zero) e cria `orcamento_cartao_mensal` (valor próprio de um mês na Gestão de Cartão, que vale para os seguintes; zero = volta a usar o do cadastro), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
+| `V24__agenda.sql` | Agenda de cada usuário: acrescenta `pessoa.telegram_chat_id` e `tipo_lancamento.dia_vencimento` (dia de vencimento da fatura do cartão, 1 a 31) e cria `compromisso` (compromissos marcados, com o alerta escolhido) e `agenda_alerta_enviado` (cada alerta do Telegram sai uma vez só), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API. Foi refeita (o dia de vencimento saiu da pessoa e foi para o cartão) antes de ser aplicada em qualquer banco: a primeira versão, do commit 3153656, nunca rodou |
+| `V25__compra_categoria_obrigatoria.sql` | Categoria obrigatória na compra: cria a categoria `Outros` (se não existir), põe essa categoria nas compras que estão sem e torna `compra.categoria_id` obrigatória (`NOT NULL`). Rodar logo antes do deploy da API: a API antiga ainda aceita compra sem categoria e, depois desta migration, essa compra é recusada pelo banco |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
 | `db/crescimento/V6__exames.sql` | Exames da criança (PDF ou imagem) |
 | `db/crescimento/V7__remove_ia.sql` | Apaga as tabelas `resumo_mes` e `pergunta_ia` (V4 e V5, removidas) |
 | `db/crescimento/V8__indices.sql` | Índices das chaves do crescimento sem travar a escrita: `crianca.foto_id`, `foto.familia_id` e `registro.medicao_id`. Roda a qualquer momento, sem deploy |
+| `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da tela inicial e da agenda. Antes do deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
@@ -292,6 +298,24 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
   ```
   A senha vai em `MONITOR_DATASOURCE_PASSWORD` no `.env`.
 
+## Agenda
+
+Cada usuário tem a própria agenda (`/v1/agenda`, só os dados do usuário logado). Além dos compromissos que ele marca,
+ela traz sozinha:
+
+- os vencimentos das **contas** dele (Gestão Financeira), com valor; as pagas aparecem como concluídas;
+- a **fatura de cada cartão** no dia de vencimento do cadastro do cartão (`/v1/cartoes`; soma das parcelas dele no mês nesse cartão; paga = fatura do mês marcada na Gestão de Cartão). Cartão sem dia de vencimento não entra;
+- as **consultas de retorno** anotadas no diário, as **vacinas** pela data prevista e os **mêsversários** das crianças
+  das famílias de que ele participa no Crescimento.
+
+**Alertas no Telegram:** cada usuário informa o id do próprio chat (e manda `/start` ao bot); com `TELEGRAM_TOKEN`
+configurado, a API procura alertas a cada 5 minutos (`AlertasDaAgenda`). O compromisso avisa conforme o alerta
+escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h); vacinas e mêsversários, no dia. O
+compromisso com hora antes das 9h e alerta "no dia" avisa 1 h antes dele. Cada
+alerta sai uma vez só (`agenda_alerta_enviado`, guardado por 60 dias); mudar a data ou a hora do compromisso manda de
+novo. Alerta perdido por mais de 6 h (API fora do ar) não é mandado atrasado. As mensagens levam o título, a hora, o
+local e o valor das contas, e o primeiro nome da criança; a observação do compromisso não vai.
+
 ## Crescimento das crianças
 
 Módulo `com.kowalski.casaapi.crescimento`: famílias, crianças, medidas com os percentis da OMS e fotos.
@@ -333,6 +357,7 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `GET fotos/{id}/arquivo?v=MINI\|MEDIA\|ORIGINAL&exp=&sig=` | A imagem (sem login; link assinado) |
 | `GET criancas/{id}/linha-do-tempo?tipo=&soComFotos=&pagina=&tamanho=` | Registros e medições avulsas, do mais recente ao mais antigo, com fotos, mês de vida e ganho de peso |
 | `POST criancas/{id}/registros`, `GET/PUT/DELETE criancas/{id}/registros/{registroId}` | Diário: `PESAGEM`, `MOMENTO` ou `CONSULTA` (profissional, retorno), com fotos e medidas |
+| `POST criancas/{id}/retornos/{data}/realizado` | Marca a consulta de retorno da data como realizada (sai da agenda e do resumo; mudar a data do retorno desfaz) |
 | `GET criancas/{id}/album` | Mêsversários (situação, capa, peso, aviso de mêsversário), primeiras vezes e momentos especiais |
 | `PUT/DELETE criancas/{id}/album/{chave}`, `POST criancas/{id}/album/especiais` | Guardar fotos num lugar do álbum (`nascimento`, `mes-3`, `ano-1`, `primeira-sorriso`...) |
 | `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
@@ -402,10 +427,15 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 |---|---|---|
 | Autenticação | `POST /v1/auth/login` | Login (público); devolve token e usuário |
 | | `GET /v1/auth/me` | Usuário logado |
+| Agenda | `GET /v1/agenda?de&ate` | Agenda do usuário logado no período (até 400 dias): compromissos marcados, vencimentos das contas, fatura do cartão e consultas, vacinas e mêsversários das crianças das famílias dele |
+| | `POST /v1/agenda/compromissos` · `GET/PUT/DELETE /v1/agenda/compromissos/{id}` | Compromissos (título, data, hora, local, observação e alerta: `NENHUM`, `NA_HORA`, `UMA_HORA_ANTES`, `NO_DIA` às 8h ou 1 h antes se o compromisso for antes das 9h, `NA_VESPERA` às 19h) |
+| | `POST/DELETE /v1/agenda/compromissos/{id}/concluido` | Marca ou desfaz o compromisso como feito |
+| | `GET/PUT /v1/agenda/configuracao` · `POST /v1/agenda/configuracao/teste-telegram` | Chat do Telegram do usuário; mensagem de teste |
 | Compras | `GET /v1/compras?pessoa&cartao` | Compras sem parcelas, filtradas no banco |
 | | `GET /v1/compras/parcelas?de&ate&pessoa&cartao` | Parcelas de um período (até 36 meses) numa chamada |
 | | `GET /v1/compras/parcelas/{ano}/{mes}?pessoa&cartao&ultimaParcela` | Parcelas de um mês |
-| | `POST /v1/compras` | Cadastra compra e gera as parcelas (divide entre pessoas separadas por vírgula) |
+| | `POST /v1/compras` | Cadastra compra e gera as parcelas (divide entre pessoas separadas por vírgula). A categoria é obrigatória |
+| Cartões | `GET/POST /v1/cartoes` · `PUT/DELETE /v1/cartoes/{id}` | Cadastro dos cartões, só administrador: nome e dia de vencimento da fatura (1 a 31, opcional; usado pela agenda). Só exclui cartão sem compras |
 | | `PUT /v1/compras/{id}` · `DELETE /v1/compras/{id}` | Edita (recria parcelas) · exclui |
 | Contas | `GET /v1/contas?pessoaId` | Contas da pessoa, com parcela atual e saldo |
 | | `POST /v1/contas` · `PUT /v1/contas/{id}?aPartirDe` | Cadastra · edita a partir de um mês |
@@ -520,6 +550,42 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.0.0 — 03/12/2026
+
+Cadastro de cartões com o dia de vencimento de cada fatura, uma fatura por cartão na agenda e categoria obrigatória nas compras.
+
+- Novos endpoints /v1/cartoes (GET, POST, PUT /{id}, DELETE /{id}), só para administrador: cadastro dos cartões com nome único e dia de vencimento da fatura (1 a 31, opcional), mostrando quantas compras usam cada cartão; cartão com compras não pode ser excluído
+- Agenda mostra uma fatura por cartão ("Fatura <cartão>"), no dia de vencimento do cadastro do cartão e com o total das parcelas daquele cartão no mês; cartões sem dia de vencimento ficam fora da agenda
+- Alerta do Telegram da fatura passa a trazer o nome do cartão
+- Removido o campo diaVencimentoFatura de GET/PUT /v1/agenda/configuracao, que agora guarda só o chat do Telegram (mudança incompatível)
+- Categoria passa a ser obrigatória ao salvar compras em /v1/compras (categoriaId); sem ela a API responde 400 (mudança incompatível)
+- Migração V24__agenda.sql alterada: o dia de vencimento sai de pessoa (dia_vencimento_fatura) e vai para tipo_lancamento.dia_vencimento, com a verificação de 1 a 31
+- Nova migração V25__compra_categoria_obrigatoria.sql: cria a categoria "Outros" se não existir, coloca nela as compras sem categoria e torna compra.categoria_id obrigatória; precisa ser aplicada no servidor antes do deploy
+- Testes de unidade, de segurança e e2e para os cartões, as faturas por cartão e a categoria obrigatória
+
+### 6.3.0 — 02/12/2026
+
+Nova Agenda por usuário, que junta os compromissos marcados, os vencimentos das contas, a fatura do cartão e os compromissos das crianças do Crescimento, com alertas pelo Telegram.
+
+- Novo endpoint GET /v1/agenda?de=&ate= (até 400 dias) que reúne compromissos marcados, vencimentos das contas, fatura do cartão e consultas de retorno, vacinas pendentes e mêsversários das crianças das famílias do usuário
+- Novos endpoints de compromissos em /v1/agenda/compromissos: criar, buscar, alterar, excluir e marcar ou desfazer como feito (POST/DELETE /{id}/concluido)
+- Alertas no Telegram para cada compromisso (nenhum, na hora, 1 h antes, no dia às 8h ou na véspera às 19h), além de avisos na véspera e no dia para contas, fatura e consultas e no dia para vacinas e mêsversários; um alerta já enviado não é repetido
+- Novos endpoints GET/PUT /v1/agenda/configuracao (id do chat do Telegram e dia de vencimento da fatura) e POST /v1/agenda/configuracao/teste-telegram para mandar uma mensagem de teste
+- Migração V24__agenda.sql: colunas telegram_chat_id e dia_vencimento_fatura em pessoa e tabelas compromisso e agenda_alerta_enviado, com permissão para casa_app; precisa ser aplicada no servidor
+- Novas variáveis de ambiente TELEGRAM_TOKEN (token do bot; sem ele os alertas ficam desligados) e AGENDA_ALERTAS_CRON (padrão a cada 5 minutos)
+- Limpeza diária, às 3h40, dos registros de alertas enviados há mais de 60 dias
+- Novos testes unitários da agenda e dos alertas, e ampliados os testes de contrato e e2e
+
+### 6.2.0 — 02/12/2026
+
+No Crescimento, agora dá para marcar uma consulta de retorno como realizada, e ela sai da agenda e do aviso de próxima consulta.
+
+- Novo endpoint POST /v1/crescimento/criancas/{criancaId}/retornos/{data}/realizado (só responsáveis): marca como realizados os retornos pendentes da data e responde 404 quando não há nenhum.
+- Retornos marcados como realizados saem do cálculo da proximaConsulta no resumo da criança e da agenda.
+- Mudar a data do retorno no registro desfaz a marca. Mudar outros campos mantém a marca.
+- Nova coluna crescimento.registro.retorno_realizado (boolean, padrão false): a migração db/crescimento/V9__retorno_realizado.sql deve ser aplicada à mão no servidor antes do deploy.
+- Novos testes do endpoint e da regra de retorno realizado. Estrutura do banco dos testes e2e atualizada.
 
 ### 6.1.0 — 02/12/2026
 

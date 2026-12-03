@@ -14,6 +14,7 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,6 +32,11 @@ public class CompraService {
     private final PessoaService pessoaService;
     private final UsuarioLogado usuarioLogado;
     private final Clock relogio;
+
+    @Transactional(readOnly = true)
+    public List<TotalDoCartao> totaisDosCartoesComVencimento(Long pessoaId, YearMonth mes) {
+        return compraParcelaRepository.totaisPorCartaoComVencimento(pessoaId, mes.atDay(1), mes.plusMonths(1).atDay(1));
+    }
 
     public List<CompraRegistroResponse> buscarTodos(String pessoa, String cartao) {
         String nome = StringUtils.hasText(pessoa)
