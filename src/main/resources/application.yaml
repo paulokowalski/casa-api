@@ -116,6 +116,13 @@ telegram:
 
 agenda:
     alertas-cron: ${AGENDA_ALERTAS_CRON:0 */5 * * * *}
+    google-cron: ${AGENDA_GOOGLE_CRON:0 */10 * * * *}
+
+google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    chave-tokens: ${GOOGLE_CHAVE_TOKENS:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:}
 
 fipe:
     url: ${FIPE_URL:https://parallelum.com.br/fipe/api/v2}

@@ -34,7 +34,8 @@ class FontesDaAgendaTest {
     final CompraService compras = mock(CompraService.class);
     final FaturaService faturas = mock(FaturaService.class);
     final AgendaService crescimento = mock(AgendaService.class);
-    final FontesDaAgenda fontes = new FontesDaAgenda(contas, compras, faturas, crescimento);
+    final EventoGoogleRepository google = mock(EventoGoogleRepository.class);
+    final FontesDaAgenda fontes = new FontesDaAgenda(contas, compras, faturas, crescimento, google);
     final Pessoa pessoa = new Pessoa();
 
     static final LocalDate DE = LocalDate.of(2026, 12, 1);
