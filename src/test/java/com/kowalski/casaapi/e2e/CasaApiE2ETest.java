@@ -177,6 +177,33 @@ class CasaApiE2ETest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void faturasDoCartaoTrazemAsParcelasPorMesDeVencimento() {
+        String token = token();
+        var cartao = http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "E2E CARTAO FATURAS", "diaVencimento", 10)).retrieve().toEntity(MAPA);
+        String id = (String) cartao.getBody().get("id");
+
+        var compra = http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nomeProduto", "Fatura E2E", "valorProduto", 300, "dataCompra", "2031-01-15",
+                        "numeroParcelas", 3, "nomePessoaCompra", "ADMIN E2E", "tipoLancamentoId", id,
+                        "categoriaId", "00000000-0000-0000-0000-0000000000a1"))
+                .retrieve().toBodilessEntity();
+        assertThat(compra.getStatusCode().is2xxSuccessful()).isTrue();
+
+        var faturas = http.get().uri("/v1/cartoes/{id}/faturas", id).header("Authorization", token)
+                .retrieve().toEntity(LISTA);
+
+        assertThat(faturas.getStatusCode().value()).isEqualTo(200);
+        assertThat(faturas.getBody()).extracting(f -> f.get("ano") + "-" + f.get("mes"))
+                .containsExactly("2031-4", "2031-3", "2031-2");
+        assertThat(faturas.getBody()).allSatisfy(f -> assertThat(((Number) f.get("total")).doubleValue()).isEqualTo(100.0));
+        var parcela = ((List<Map<String, Object>>) faturas.getBody().getFirst().get("parcelas")).getFirst();
+        assertThat(parcela).containsEntry("produto", "FATURA E2E").containsEntry("pessoa", "ADMIN E2E")
+                .containsEntry("numeroParcela", 3).containsEntry("numeroParcelas", 3);
+    }
+
+    @Test
     void cartaoNovoSoSaiSemComprasECompraExigeCategoria() {
         String token = token();
         var novo = http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)

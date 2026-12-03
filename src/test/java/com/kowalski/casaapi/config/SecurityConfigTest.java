@@ -224,7 +224,11 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isForbidden());
         mvc.perform(delete("/v1/cartoes/" + java.util.UUID.randomUUID()).header("Authorization", bearer(1L)))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas").header("Authorization", bearer(1L)))
+                .andExpect(status().isForbidden());
         mvc.perform(get("/v1/cartoes").header("Authorization", bearer(3L))).andExpect(status().isOk());
+        mvc.perform(get("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas").header("Authorization", bearer(3L)))
+                .andExpect(status().isOk());
         mvc.perform(post("/v1/cartoes").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isCreated());
         verify(cartaoService).listar();

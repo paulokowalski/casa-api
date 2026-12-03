@@ -573,6 +573,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.2.0 — 03/12/2026
+
+Cada cartão agora tem uma consulta de faturas que mostra as parcelas de todas as pessoas agrupadas pelo mês de vencimento, com o total de cada mês. Também vem um script opcional para juntar os cartões C6 num só.
+
+- Novo endpoint GET /v1/cartoes/{id}/faturas: devolve as faturas do cartão, uma por mês de vencimento, da mais recente para a mais antiga, com ano, mês, total e lista de parcelas. Cartão que não existe dá erro de recurso não encontrado.
+- Cada parcela da fatura vem com produto, pessoa, data da compra, vencimento, número da parcela, total de parcelas e valor (novo record ParcelaDaFatura).
+- Nova consulta parcelasDoCartao no CompraParcelaRepository, que traz as parcelas de todas as compras do cartão.
+- O acesso às faturas segue as mesmas permissões das outras rotas de cartões.
+- Novo script manual banco/migrar-cartoes-c6.sql: junta no cartão "C6" todos os cartões com "c6" no nome, passa as compras para ele e apaga os cartões antigos. Ele não roda sozinho e apaga dados, então cabe ao usuário decidir se e quando rodar no servidor (psql -v ON_ERROR_STOP=1 -f). Para só conferir o resultado, troque COMMIT por ROLLBACK.
+- Testes de unidade, de segurança e e2e para as faturas do cartão.
+
 ### 7.1.0 — 03/12/2026
 
 A agenda de cada usuário agora se liga ao Google Agenda: traz os eventos e feriados do Google e envia os itens da casa para uma agenda "Casa" na conta Google.
