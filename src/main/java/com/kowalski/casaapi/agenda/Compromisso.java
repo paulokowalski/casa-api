@@ -26,6 +26,9 @@ public class Compromisso {
     @Column(nullable = false)
     private LocalDate data;
 
+    @Column(name = "data_fim")
+    private LocalDate dataFim;
+
     private LocalTime hora;
 
     @Column(length = 120)
@@ -56,9 +59,11 @@ public class Compromisso {
         return c;
     }
 
-    public void definir(String titulo, LocalDate data, LocalTime hora, String local, String observacao, Alerta alerta) {
+    public void definir(String titulo, LocalDate data, LocalDate dataFim, LocalTime hora, String local, String observacao,
+                        Alerta alerta) {
         this.titulo = titulo;
         this.data = data;
+        this.dataFim = dataFim;
         this.hora = hora;
         this.local = local;
         this.observacao = observacao;

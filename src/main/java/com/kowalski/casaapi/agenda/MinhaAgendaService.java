@@ -24,6 +24,7 @@ public class MinhaAgendaService {
 
     static final int DIAS_POR_CONSULTA = 400;
     static final int ANOS_A_FRENTE = 5;
+    static final int DIAS_POR_PERIODO = 366;
 
     private final CompromissoRepository compromissos;
     private final FontesDaAgenda fontes;
@@ -43,7 +44,7 @@ public class MinhaAgendaService {
 
     @Transactional
     public List<ItemAgenda> itensDa(Pessoa pessoa, LocalDate de, LocalDate ate) {
-        List<ItemAgenda> r = new ArrayList<>(compromissos.findByPessoaIdAndDataBetweenOrderByDataAscHoraAsc(pessoa.getId(), de, ate)
+        List<ItemAgenda> r = new ArrayList<>(compromissos.queTocamOPeriodo(pessoa.getId(), de, ate)
                 .stream().map(MinhaAgendaService::item).toList());
         r.addAll(fontes.automaticos(pessoa, de, ate));
         r.sort(Comparator.comparing(ItemAgenda::data)
@@ -54,7 +55,7 @@ public class MinhaAgendaService {
 
     static ItemAgenda item(Compromisso c) {
         return new ItemAgenda("compromisso:" + c.getId(), TipoItem.COMPROMISSO, c.getData(), c.getHora(), c.getTitulo(),
-                c.getObservacao(), c.getLocal(), null, c.isConcluido(), c.getId(), c.getAlerta(), "/agenda");
+                c.getObservacao(), c.getLocal(), null, c.isConcluido(), c.getId(), c.getAlerta(), "/agenda", c.getDataFim());
     }
 
     @Transactional(readOnly = true)
@@ -117,11 +118,23 @@ public class MinhaAgendaService {
         if (d.data() == null) throw new IllegalArgumentException("Informe a data");
         if (d.data().isAfter(LocalDate.now(relogio).plusYears(ANOS_A_FRENTE)))
             throw new IllegalArgumentException("A data pode ser até " + ANOS_A_FRENTE + " anos à frente");
-        LocalTime hora = d.hora();
-        if (hora == null && (d.alerta() == Alerta.NA_HORA || d.alerta() == Alerta.UMA_HORA_ANTES))
+        LocalDate dataFim = fimDoPeriodo(d);
+        LocalTime hora = dataFim == null ? d.hora() : null;
+        boolean alertaComHora = d.alerta() == Alerta.NA_HORA || d.alerta() == Alerta.UMA_HORA_ANTES;
+        if (dataFim != null && alertaComHora)
+            throw new IllegalArgumentException("Um período não tem hora: escolha o alerta no dia ou na véspera");
+        if (hora == null && alertaComHora)
             throw new IllegalArgumentException("Para avisar na hora ou 1 h antes, informe a hora");
-        c.definir(titulo, d.data(), hora, limpo(d.local(), 120, "O local pode ter até 120 caracteres"),
+        c.definir(titulo, d.data(), dataFim, hora, limpo(d.local(), 120, "O local pode ter até 120 caracteres"),
                 limpo(d.observacao(), 1000, "A observação pode ter até 1000 caracteres"), d.alerta());
+    }
+
+    private static LocalDate fimDoPeriodo(CompromissoInput d) {
+        if (d.dataFim() == null || d.dataFim().equals(d.data())) return null;
+        if (d.dataFim().isBefore(d.data())) throw new IllegalArgumentException("O último dia vem antes do primeiro");
+        if (ChronoUnit.DAYS.between(d.data(), d.dataFim()) >= DIAS_POR_PERIODO)
+            throw new IllegalArgumentException("Um período pode ter até " + DIAS_POR_PERIODO + " dias");
+        return d.dataFim();
     }
 
     private Compromisso meu(UUID id) {

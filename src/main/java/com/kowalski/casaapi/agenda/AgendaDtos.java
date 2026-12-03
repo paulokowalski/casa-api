@@ -19,7 +19,13 @@ public final class AgendaDtos {
                                    @Schema(example = "2026-12-15") LocalDate data,
                                    @Schema(description = "Opcional", example = "14:30") LocalTime hora,
                                    String local, String observacao,
-                                   @Schema(description = "Quando avisar no Telegram (padrão NO_DIA, às 8h)") Alerta alerta) {
+                                   @Schema(description = "Quando avisar no Telegram (padrão NO_DIA, às 8h)") Alerta alerta,
+                                   @Schema(description = "Último dia, para um compromisso de vários dias (férias); vazio = um dia só",
+                                           example = "2027-01-10") LocalDate dataFim) {
+
+        public CompromissoInput(String titulo, LocalDate data, LocalTime hora, String local, String observacao, Alerta alerta) {
+            this(titulo, data, hora, local, observacao, alerta, null);
+        }
     }
 
     @Schema(description = "Item da agenda: compromisso marcado ou vindo de contas, cartão e Crescimento")
@@ -29,7 +35,13 @@ public final class AgendaDtos {
                              @Schema(description = "Concluído, pago ou realizado") boolean concluido,
                              @Schema(description = "Só em COMPROMISSO") UUID compromissoId,
                              @Schema(description = "Só em COMPROMISSO") Alerta alerta,
-                             @Schema(description = "Tela onde ver ou resolver") String link) {
+                             @Schema(description = "Tela onde ver ou resolver") String link,
+                             @Schema(description = "Último dia, se o item dura vários dias (data é o primeiro)") LocalDate dataFim) {
+
+        public ItemAgenda(String chave, TipoItem tipo, LocalDate data, LocalTime hora, String titulo, String detalhe, String local,
+                          BigDecimal valor, boolean concluido, UUID compromissoId, Alerta alerta, String link) {
+            this(chave, tipo, data, hora, titulo, detalhe, local, valor, concluido, compromissoId, alerta, link, null);
+        }
     }
 
     @Schema(description = "Configuração da agenda do usuário")

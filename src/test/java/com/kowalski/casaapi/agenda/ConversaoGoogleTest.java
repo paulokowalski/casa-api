@@ -101,4 +101,15 @@ class ConversaoGoogleTest {
         assertThat(ConversaoGoogle.hash(corpo)).isEqualTo(ConversaoGoogle.hash(ConversaoGoogle.paraGoogle(aberto, FUSO)))
                 .isNotEqualTo(ConversaoGoogle.hash(ConversaoGoogle.paraGoogle(feito, FUSO)));
     }
+
+    @Test
+    void periodoVaiComoEventoDeDiaInteiroAteOUltimoDia() {
+        ItemAgenda ferias = new ItemAgenda("compromisso:2", TipoItem.COMPROMISSO, LocalDate.of(2027, 1, 4), null, "Férias", null,
+                null, null, false, null, Alerta.NO_DIA, "/agenda", LocalDate.of(2027, 1, 15));
+
+        var corpo = ConversaoGoogle.paraGoogle(ferias, FUSO);
+
+        assertThat(corpo.start().date()).isEqualTo("2027-01-04");
+        assertThat(corpo.end().date()).isEqualTo("2027-01-16");
+    }
 }

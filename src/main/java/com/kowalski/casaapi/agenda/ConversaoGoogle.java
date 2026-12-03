@@ -78,8 +78,9 @@ final class ConversaoGoogle {
             inicio = new Momento(null, RFC3339.format(z), fuso.getId());
             fim = new Momento(null, RFC3339.format(z.plusHours(1)), fuso.getId());
         } else {
+            LocalDate ultimoDia = i.dataFim() != null ? i.dataFim() : i.data();
             inicio = new Momento(i.data().toString(), null, null);
-            fim = new Momento(i.data().plusDays(1).toString(), null, null);
+            fim = new Momento(ultimoDia.plusDays(1).toString(), null, null);
         }
         return new CorpoEvento(titulo, String.join("\n\n", descricao), i.local(), inicio, fim, COR.get(i.tipo()),
                 i.tipo() == TipoItem.COMPROMISSO ? "opaque" : "transparent", new Lembretes(false, List.of()),

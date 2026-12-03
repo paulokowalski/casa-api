@@ -177,6 +177,29 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void periodoDeFeriasApareceEmQualquerConsultaQueToqueNosDias() {
+        String token = token();
+        var ferias = http.post().uri("/v1/agenda/compromissos").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("titulo", "Férias E2E", "data", "2030-07-01", "dataFim", "2030-07-20", "alerta", "NO_DIA"))
+                .retrieve().toEntity(MAPA);
+        assertThat(ferias.getBody()).containsEntry("data", "2030-07-01").containsEntry("dataFim", "2030-07-20");
+
+        var meio = http.get().uri("/v1/agenda?de=2030-07-10&ate=2030-07-12").header("Authorization", token)
+                .retrieve().toEntity(LISTA);
+        assertThat(meio.getBody()).anySatisfy(i -> {
+            assertThat(i.get("titulo")).isEqualTo("Férias E2E");
+            assertThat(i.get("data")).isEqualTo("2030-07-01");
+        });
+        var depois = http.get().uri("/v1/agenda?de=2030-07-21&ate=2030-07-31").header("Authorization", token)
+                .retrieve().toEntity(LISTA);
+        assertThat(depois.getBody()).noneSatisfy(i -> assertThat(i.get("titulo")).isEqualTo("Férias E2E"));
+
+        String id = (String) ferias.getBody().get("compromissoId");
+        http.delete().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token).retrieve().toBodilessEntity();
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void faturasDoCartaoTrazemAsParcelasPorMesDeVencimento() {
         String token = token();

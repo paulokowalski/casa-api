@@ -64,7 +64,7 @@ class MinhaAgendaServiceTest {
     Compromisso existente(Long dono) {
         Compromisso c = Compromisso.novo(dono);
         ReflectionTestUtils.setField(c, "id", UUID.randomUUID());
-        c.definir("Dentista", HOJE, null, null, null, Alerta.NO_DIA);
+        c.definir("Dentista", HOJE, null, null, null, null, Alerta.NO_DIA);
         return c;
     }
 
@@ -108,10 +108,10 @@ class MinhaAgendaServiceTest {
     @Test
     void juntaCompromissosEAutomaticosEmOrdem() {
         Compromisso c = existente(7L);
-        c.definir("Dentista", HOJE.plusDays(2), LocalTime.of(9, 0), null, null, Alerta.NO_DIA);
+        c.definir("Dentista", HOJE.plusDays(2), null, LocalTime.of(9, 0), null, null, Alerta.NO_DIA);
         ItemAgenda conta = new ItemAgenda("conta:1", TipoItem.CONTA, HOJE.plusDays(1), null, "Energia", null, null,
                 BigDecimal.TEN, false, null, null, "/gestao-financeira");
-        when(compromissos.findByPessoaIdAndDataBetweenOrderByDataAscHoraAsc(7L, HOJE, HOJE.plusDays(30))).thenReturn(List.of(c));
+        when(compromissos.queTocamOPeriodo(7L, HOJE, HOJE.plusDays(30))).thenReturn(List.of(c));
         when(fontes.automaticos(eu, HOJE, HOJE.plusDays(30))).thenReturn(List.of(conta));
 
         assertThat(service.itens(HOJE, HOJE.plusDays(30))).extracting(ItemAgenda::titulo).containsExactly("Energia", "Dentista");
@@ -128,5 +128,51 @@ class MinhaAgendaServiceTest {
         when(telegram.disponivel()).thenReturn(true);
 
         assertThatThrownBy(service::testarTelegram).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("chat");
+    }
+
+    static CompromissoInput ferias(LocalDate de, LocalDate ate, LocalTime hora, Alerta alerta) {
+        return new CompromissoInput("Férias", de, hora, null, null, alerta, ate);
+    }
+
+    @Test
+    void periodoDeVariosDiasGuardaOUltimoDiaESemHora() {
+        ItemAgenda r = service.criar(ferias(HOJE.plusDays(10), HOJE.plusDays(24), LocalTime.of(9, 0), Alerta.NA_VESPERA));
+
+        assertThat(r.data()).isEqualTo(HOJE.plusDays(10));
+        assertThat(r.dataFim()).isEqualTo(HOJE.plusDays(24));
+        assertThat(r.hora()).isNull();
+        assertThat(r.alerta()).isEqualTo(Alerta.NA_VESPERA);
+    }
+
+    @Test
+    void ultimoDiaIgualAoPrimeiroEUmDiaSo() {
+        assertThat(service.criar(ferias(HOJE, HOJE, null, Alerta.NO_DIA)).dataFim()).isNull();
+    }
+
+    @Test
+    void periodoNaoTerminaAntesDeComecarNemPassaDeUmAno() {
+        assertThatThrownBy(() -> service.criar(ferias(HOJE, HOJE.minusDays(1), null, null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("antes do primeiro");
+        assertThatThrownBy(() -> service.criar(ferias(HOJE, HOJE.plusDays(400), null, null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("até 366 dias");
+    }
+
+    @Test
+    void periodoNaoAceitaAlertaComHora() {
+        assertThatThrownBy(() -> service.criar(ferias(HOJE, HOJE.plusDays(5), null, Alerta.UMA_HORA_ANTES)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("período não tem hora");
+    }
+
+    @Test
+    void periodoQueComecouAntesApareceNaConsulta() {
+        Compromisso c = existente(7L);
+        c.definir("Férias", HOJE.minusDays(3), HOJE.plusDays(4), null, null, null, Alerta.NO_DIA);
+        when(compromissos.queTocamOPeriodo(7L, HOJE, HOJE.plusDays(30))).thenReturn(List.of(c));
+        when(fontes.automaticos(eu, HOJE, HOJE.plusDays(30))).thenReturn(List.of());
+
+        assertThat(service.itens(HOJE, HOJE.plusDays(30))).singleElement().satisfies(i -> {
+            assertThat(i.data()).isEqualTo(HOJE.minusDays(3));
+            assertThat(i.dataFim()).isEqualTo(HOJE.plusDays(4));
+        });
     }
 }
