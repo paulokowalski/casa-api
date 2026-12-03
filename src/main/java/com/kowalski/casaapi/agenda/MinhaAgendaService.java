@@ -91,13 +91,13 @@ public class MinhaAgendaService {
     @Transactional(readOnly = true)
     public ConfiguracaoAgenda configuracao() {
         Pessoa p = pessoas.referencia(usuarioLogado.atual().getPessoaId());
-        return new ConfiguracaoAgenda(p.getTelegramChatId(), p.getDiaVencimentoFatura(), telegram.disponivel());
+        return new ConfiguracaoAgenda(p.getTelegramChatId(), telegram.disponivel());
     }
 
     @Transactional
     public ConfiguracaoAgenda salvarConfiguracao(ConfiguracaoInput dados) {
         if (dados == null) throw new IllegalArgumentException("Informe a configuração");
-        pessoas.definirAgenda(usuarioLogado.atual().getPessoaId(), dados.telegramChatId(), dados.diaVencimentoFatura());
+        pessoas.definirTelegram(usuarioLogado.atual().getPessoaId(), dados.telegramChatId());
         return configuracao();
     }
 

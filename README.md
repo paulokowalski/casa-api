@@ -120,7 +120,8 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V21__geracao_solar_mensal.sql` | Cria `geracao_solar_mensal` (produção de cada mês, em kWh, vinda dos relatórios anuais do inversor importados pela API) e dá ao `casa_app` leitura e gravação nela. Só acrescenta: **antes** do deploy da API que importa os relatórios |
 | `V22__pessoa_renda.sql` | Acrescenta `pessoa.renda` (renda líquida do cadastro, opcional e maior que zero), usada como base da renda na Gestão financeira quando o mês não tem valor próprio. Só acrescenta: **antes** do deploy da API |
 | `V23__orcamento_cartao.sql` | Acrescenta `pessoa.orcamento_cartao` (orçamento mensal do cartão no cadastro, opcional e maior que zero) e cria `orcamento_cartao_mensal` (valor próprio de um mês na Gestão de Cartão, que vale para os seguintes; zero = volta a usar o do cadastro), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
-| `V24__agenda.sql` | Agenda de cada usuário: acrescenta `pessoa.telegram_chat_id` e `pessoa.dia_vencimento_fatura` (1 a 31) e cria `compromisso` (compromissos marcados, com o alerta escolhido) e `agenda_alerta_enviado` (cada alerta do Telegram sai uma vez só), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
+| `V24__agenda.sql` | Agenda de cada usuário: acrescenta `pessoa.telegram_chat_id` e `tipo_lancamento.dia_vencimento` (dia de vencimento da fatura do cartão, 1 a 31) e cria `compromisso` (compromissos marcados, com o alerta escolhido) e `agenda_alerta_enviado` (cada alerta do Telegram sai uma vez só), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API. Foi refeita (o dia de vencimento saiu da pessoa e foi para o cartão) antes de ser aplicada em qualquer banco: a primeira versão, do commit 3153656, nunca rodou |
+| `V25__compra_categoria_obrigatoria.sql` | Categoria obrigatória na compra: cria a categoria `Outros` (se não existir), põe essa categoria nas compras que estão sem e torna `compra.categoria_id` obrigatória (`NOT NULL`). Rodar logo antes do deploy da API: a API antiga ainda aceita compra sem categoria e, depois desta migration, essa compra é recusada pelo banco |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -303,7 +304,7 @@ Cada usuário tem a própria agenda (`/v1/agenda`, só os dados do usuário loga
 ela traz sozinha:
 
 - os vencimentos das **contas** dele (Gestão Financeira), com valor; as pagas aparecem como concluídas;
-- a **fatura do cartão** no dia de vencimento que ele configurar (soma das parcelas do mês; paga = marcada na Gestão de Cartão);
+- a **fatura de cada cartão** no dia de vencimento do cadastro do cartão (`/v1/cartoes`; soma das parcelas dele no mês nesse cartão; paga = fatura do mês marcada na Gestão de Cartão). Cartão sem dia de vencimento não entra;
 - as **consultas de retorno** anotadas no diário, as **vacinas** pela data prevista e os **mêsversários** das crianças
   das famílias de que ele participa no Crescimento.
 
@@ -429,11 +430,12 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Agenda | `GET /v1/agenda?de&ate` | Agenda do usuário logado no período (até 400 dias): compromissos marcados, vencimentos das contas, fatura do cartão e consultas, vacinas e mêsversários das crianças das famílias dele |
 | | `POST /v1/agenda/compromissos` · `GET/PUT/DELETE /v1/agenda/compromissos/{id}` | Compromissos (título, data, hora, local, observação e alerta: `NENHUM`, `NA_HORA`, `UMA_HORA_ANTES`, `NO_DIA` às 8h ou 1 h antes se o compromisso for antes das 9h, `NA_VESPERA` às 19h) |
 | | `POST/DELETE /v1/agenda/compromissos/{id}/concluido` | Marca ou desfaz o compromisso como feito |
-| | `GET/PUT /v1/agenda/configuracao` · `POST /v1/agenda/configuracao/teste-telegram` | Chat do Telegram e dia de vencimento da fatura do usuário; mensagem de teste |
+| | `GET/PUT /v1/agenda/configuracao` · `POST /v1/agenda/configuracao/teste-telegram` | Chat do Telegram do usuário; mensagem de teste |
 | Compras | `GET /v1/compras?pessoa&cartao` | Compras sem parcelas, filtradas no banco |
 | | `GET /v1/compras/parcelas?de&ate&pessoa&cartao` | Parcelas de um período (até 36 meses) numa chamada |
 | | `GET /v1/compras/parcelas/{ano}/{mes}?pessoa&cartao&ultimaParcela` | Parcelas de um mês |
-| | `POST /v1/compras` | Cadastra compra e gera as parcelas (divide entre pessoas separadas por vírgula) |
+| | `POST /v1/compras` | Cadastra compra e gera as parcelas (divide entre pessoas separadas por vírgula). A categoria é obrigatória |
+| Cartões | `GET/POST /v1/cartoes` · `PUT/DELETE /v1/cartoes/{id}` | Cadastro dos cartões, só administrador: nome e dia de vencimento da fatura (1 a 31, opcional; usado pela agenda). Só exclui cartão sem compras |
 | | `PUT /v1/compras/{id}` · `DELETE /v1/compras/{id}` | Edita (recria parcelas) · exclui |
 | Contas | `GET /v1/contas?pessoaId` | Contas da pessoa, com parcela atual e saldo |
 | | `POST /v1/contas` · `PUT /v1/contas/{id}?aPartirDe` | Cadastra · edita a partir de um mês |
@@ -548,6 +550,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.0.0 — 03/12/2026
+
+Cadastro de cartões com o dia de vencimento de cada fatura, uma fatura por cartão na agenda e categoria obrigatória nas compras.
+
+- Novos endpoints /v1/cartoes (GET, POST, PUT /{id}, DELETE /{id}), só para administrador: cadastro dos cartões com nome único e dia de vencimento da fatura (1 a 31, opcional), mostrando quantas compras usam cada cartão; cartão com compras não pode ser excluído
+- Agenda mostra uma fatura por cartão ("Fatura <cartão>"), no dia de vencimento do cadastro do cartão e com o total das parcelas daquele cartão no mês; cartões sem dia de vencimento ficam fora da agenda
+- Alerta do Telegram da fatura passa a trazer o nome do cartão
+- Removido o campo diaVencimentoFatura de GET/PUT /v1/agenda/configuracao, que agora guarda só o chat do Telegram (mudança incompatível)
+- Categoria passa a ser obrigatória ao salvar compras em /v1/compras (categoriaId); sem ela a API responde 400 (mudança incompatível)
+- Migração V24__agenda.sql alterada: o dia de vencimento sai de pessoa (dia_vencimento_fatura) e vai para tipo_lancamento.dia_vencimento, com a verificação de 1 a 31
+- Nova migração V25__compra_categoria_obrigatoria.sql: cria a categoria "Outros" se não existir, coloca nela as compras sem categoria e torna compra.categoria_id obrigatória; precisa ser aplicada no servidor antes do deploy
+- Testes de unidade, de segurança e e2e para os cartões, as faturas por cartão e a categoria obrigatória
 
 ### 6.3.0 — 02/12/2026
 

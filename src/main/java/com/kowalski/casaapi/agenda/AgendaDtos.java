@@ -34,10 +34,9 @@ public final class AgendaDtos {
 
     @Schema(description = "Configuração da agenda do usuário")
     public record ConfiguracaoAgenda(@Schema(description = "Id do chat do Telegram para os alertas") String telegramChatId,
-                                     @Schema(description = "Dia em que vence a fatura do cartão (1 a 31)") Integer diaVencimentoFatura,
                                      @Schema(description = "O bot do Telegram está configurado no servidor") boolean telegramDisponivel) {
     }
 
-    public record ConfiguracaoInput(String telegramChatId, Integer diaVencimentoFatura) {
+    public record ConfiguracaoInput(String telegramChatId) {
     }
 }

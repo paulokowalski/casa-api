@@ -11,7 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -35,8 +34,8 @@ public class CompraService {
     private final Clock relogio;
 
     @Transactional(readOnly = true)
-    public BigDecimal totalDoCartaoNoMes(Long pessoaId, YearMonth mes) {
-        return compraParcelaRepository.totalDaPessoa(pessoaId, mes.atDay(1), mes.plusMonths(1).atDay(1));
+    public List<TotalDoCartao> totaisDosCartoesComVencimento(Long pessoaId, YearMonth mes) {
+        return compraParcelaRepository.totaisPorCartaoComVencimento(pessoaId, mes.atDay(1), mes.plusMonths(1).atDay(1));
     }
 
     public List<CompraRegistroResponse> buscarTodos(String pessoa, String cartao) {

@@ -10,6 +10,9 @@ import java.util.UUID;
 @Repository
 public interface CompraRepository extends JpaRepository<Compra, UUID> {
 
+    long countByTipoLancamentoId(UUID cartaoId);
+
+
     String REGISTRO = """
             SELECT new com.kowalski.casaapi.compra.CompraRegistroResponse(
                 c.id, c.nomeProduto, c.valorProduto, c.dataCompra, c.numeroParcelas,

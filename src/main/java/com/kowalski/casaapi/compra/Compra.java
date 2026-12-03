@@ -57,8 +57,8 @@ public class Compra {
     private TipoLancamento tipoLancamento;
 
     @JsonIgnore
-    @ManyToOne
-    @JoinColumn(name = "categoria_id")
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "categoria_id", nullable = false)
     private Categorias categoria;
 
     public String nomeDoCartao() {

@@ -5,7 +5,6 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -38,10 +37,14 @@ public interface CompraParcelaRepository extends JpaRepository<CompraParcela, UU
     List<CompraParcela> buscarPorPeriodoECartao(LocalDate inicio, LocalDate fim, String pessoa, String cartao);
 
     @Query("""
-            SELECT coalesce(sum(cp.valorParcela), 0) FROM CompraParcela cp
-            WHERE cp.compra.pessoa.id = :pessoaId AND cp.dataParcela >= :inicio AND cp.dataParcela < :fim
+            SELECT new com.kowalski.casaapi.compra.TotalDoCartao(t.id, t.nome, t.diaVencimento, sum(cp.valorParcela))
+            FROM CompraParcela cp JOIN cp.compra c JOIN c.tipoLancamento t
+            WHERE c.pessoa.id = :pessoaId AND t.diaVencimento IS NOT NULL
+              AND cp.dataParcela >= :inicio AND cp.dataParcela < :fim
+            GROUP BY t.id, t.nome, t.diaVencimento
+            ORDER BY t.nome
             """)
-    BigDecimal totalDaPessoa(Long pessoaId, LocalDate inicio, LocalDate fim);
+    List<TotalDoCartao> totaisPorCartaoComVencimento(Long pessoaId, LocalDate inicio, LocalDate fim);
 
     @Modifying(flushAutomatically = true)
     @Query("delete from CompraParcela cp where cp.compra.id = :compraId")

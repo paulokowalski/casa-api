@@ -3,6 +3,7 @@ package com.kowalski.casaapi.agenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
 import com.kowalski.casaapi.compra.CompraService;
+import com.kowalski.casaapi.compra.TotalDoCartao;
 import com.kowalski.casaapi.conta.ContaService;
 import com.kowalski.casaapi.conta.LancamentoResponse;
 import com.kowalski.casaapi.conta.TipoConta;
@@ -42,7 +43,7 @@ class FontesDaAgendaTest {
     @BeforeEach
     void preparar() {
         pessoa.setId(7L);
-        when(compras.totalDoCartaoNoMes(anyLong(), any())).thenReturn(BigDecimal.ZERO);
+        when(compras.totaisDosCartoesComVencimento(anyLong(), any())).thenReturn(List.of());
     }
 
     static LancamentoResponse lancamento(String descricao, LocalDate vencimento, boolean paga) {
@@ -65,23 +66,40 @@ class FontesDaAgendaTest {
     }
 
     @Test
-    void faturaNoDiaConfiguradoSoComValor() {
-        pessoa.definirAgenda(null, 31);
-        when(compras.totalDoCartaoNoMes(7L, YearMonth.of(2027, 2))).thenReturn(new BigDecimal("1500.00"));
+    void umaFaturaPorCartaoNoDiaDeVencimentoDoCadastro() {
+        UUID nubank = UUID.randomUUID();
+        UUID inter = UUID.randomUUID();
+        UUID zerado = UUID.randomUUID();
+        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2027, 2))).thenReturn(List.of(
+                new TotalDoCartao(inter, "INTER", 5, new BigDecimal("80.00")),
+                new TotalDoCartao(nubank, "NUBANK", 31, new BigDecimal("1500.00")),
+                new TotalDoCartao(zerado, "ESTORNADO", 10, BigDecimal.ZERO)));
         when(faturas.obter(7L, LocalDate.of(2027, 2, 1))).thenReturn(FaturaResponse.naoPaga(LocalDate.of(2027, 2, 1)));
 
-        List<ItemAgenda> r = fontes.faturas(pessoa, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 2, 28));
+        List<ItemAgenda> r = fontes.faturas(7L, LocalDate.of(2027, 2, 6), LocalDate.of(2027, 2, 28));
 
         assertThat(r).singleElement().satisfies(f -> {
+            assertThat(f.titulo()).isEqualTo("Fatura NUBANK");
             assertThat(f.data()).isEqualTo(LocalDate.of(2027, 2, 28));
             assertThat(f.valor()).isEqualByComparingTo("1500.00");
+            assertThat(f.chave()).isEqualTo("fatura:" + nubank + ":2027-02");
             assertThat(f.concluido()).isFalse();
         });
     }
 
     @Test
-    void semDiaDeVencimentoNaoTemFatura() {
-        assertThat(fontes.faturas(pessoa, DE, ATE)).isEmpty();
+    void faturaPagaDoMesMarcaOsCartoesComoConcluidos() {
+        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2026, 12)))
+                .thenReturn(List.of(new TotalDoCartao(UUID.randomUUID(), "NUBANK", 10, new BigDecimal("50.00"))));
+        when(faturas.obter(7L, DE)).thenReturn(FaturaResponse.paga(DE, LocalDate.of(2026, 12, 9)));
+
+        assertThat(fontes.faturas(7L, DE, ATE)).singleElement().satisfies(f -> assertThat(f.concluido()).isTrue());
+    }
+
+    @Test
+    void semCartaoComVencimentoNaoTemFatura() {
+        assertThat(fontes.faturas(7L, DE, ATE)).isEmpty();
+        verifyNoInteractions(faturas);
     }
 
     @Test

@@ -23,7 +23,7 @@ public class MinhaAgendaController {
 
     @GetMapping
     @Operation(summary = "Minha agenda", description = "Itens do período (até 400 dias) do usuário logado: compromissos marcados, "
-            + "vencimentos das contas, fatura do cartão (com o dia de vencimento configurado) e consultas, vacinas e "
+            + "vencimentos das contas, faturas dos cartões (no dia de vencimento do cadastro do cartão) e consultas, vacinas e "
             + "mêsversários das crianças das famílias dele.")
     public List<ItemAgenda> itens(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate) {
@@ -69,13 +69,13 @@ public class MinhaAgendaController {
     }
 
     @GetMapping("/configuracao")
-    @Operation(summary = "Minha configuração", description = "Chat do Telegram e dia de vencimento da fatura do cartão.")
+    @Operation(summary = "Minha configuração", description = "Chat do Telegram para os alertas.")
     public ConfiguracaoAgenda configuracao() {
         return service.configuracao();
     }
 
     @PutMapping("/configuracao")
-    @Operation(summary = "Salvar configuração", description = "telegramChatId e diaVencimentoFatura nulos ou vazios desligam.")
+    @Operation(summary = "Salvar configuração", description = "telegramChatId nulo ou vazio desliga os alertas.")
     public ConfiguracaoAgenda salvarConfiguracao(@RequestBody ConfiguracaoInput dados) {
         return service.salvarConfiguracao(dados);
     }

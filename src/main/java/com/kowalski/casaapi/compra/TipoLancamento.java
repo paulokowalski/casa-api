@@ -20,4 +20,7 @@ public class TipoLancamento {
 
     private String nome;
 
+    @Column(name = "dia_vencimento")
+    private Integer diaVencimento;
+
 }

@@ -139,11 +139,11 @@ class CasaApiE2ETest {
     @Test
     void agendaTrazCompromissoEFaturaComASomaDasParcelasDoMes() {
         String token = token();
-        var config = http.put().uri("/v1/agenda/configuracao").header("Authorization", token)
-                .contentType(MediaType.APPLICATION_JSON).body(Map.of("diaVencimentoFatura", 31))
+        var cartao = http.put().uri("/v1/cartoes/{id}", "00000000-0000-0000-0000-0000000000c1").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("nome", "E2E CARTAO", "diaVencimento", 31))
                 .retrieve().toEntity(MAPA);
-        assertThat(config.getStatusCode().value()).isEqualTo(200);
-        assertThat(config.getBody().get("diaVencimentoFatura")).isEqualTo(31);
+        assertThat(cartao.getStatusCode().value()).isEqualTo(200);
+        assertThat(cartao.getBody().get("diaVencimento")).isEqualTo(31);
 
         var compra = http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("nomeProduto", "Agenda E2E", "valorProduto", 300, "dataCompra", "2030-01-31",
@@ -165,6 +165,7 @@ class CasaApiE2ETest {
         var faturas = agenda.getBody().stream().filter(i -> "FATURA".equals(i.get("tipo"))).toList();
         assertThat(faturas).extracting(i -> i.get("data")).containsExactly("2030-02-28", "2030-03-31", "2030-04-30");
         assertThat(faturas).allSatisfy(f -> assertThat(((Number) f.get("valor")).doubleValue()).isEqualTo(100.0));
+        assertThat(faturas).allSatisfy(f -> assertThat(f.get("titulo")).isEqualTo("Fatura E2E CARTAO"));
         assertThat(agenda.getBody()).anySatisfy(i -> {
             assertThat(i.get("tipo")).isEqualTo("COMPROMISSO");
             assertThat(i.get("titulo")).isEqualTo("Dentista E2E");
@@ -173,6 +174,32 @@ class CasaApiE2ETest {
         String id = (String) marcado.getBody().get("compromissoId");
         assertThat(http.delete().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token)
                 .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
+    void cartaoNovoSoSaiSemComprasECompraExigeCategoria() {
+        String token = token();
+        var novo = http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "E2E CARTAO NOVO", "diaVencimento", 5)).retrieve().toEntity(MAPA);
+        assertThat(novo.getStatusCode().value()).isEqualTo(201);
+        String id = (String) novo.getBody().get("id");
+
+        var lista = http.get().uri("/v1/cartoes").header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(lista.getBody()).anySatisfy(c -> assertThat(c.get("nome")).isEqualTo("E2E CARTAO NOVO"));
+
+        var semCategoria = http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nomeProduto", "Sem categoria E2E", "valorProduto", 10, "dataCompra", "2030-01-10",
+                        "numeroParcelas", 1, "nomePessoaCompra", "ADMIN E2E", "tipoLancamentoId", id))
+                .retrieve().toBodilessEntity();
+        assertThat(semCategoria.getStatusCode().value()).isEqualTo(400);
+
+        var usado = http.get().uri("/v1/cartoes").header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(usado.getBody()).filteredOn(c -> id.equals(c.get("id")))
+                .singleElement().satisfies(c -> assertThat(((Number) c.get("compras")).longValue()).isZero());
+        assertThat(http.delete().uri("/v1/cartoes/{id}", id).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat(http.delete().uri("/v1/cartoes/{id}", "00000000-0000-0000-0000-0000000000c1").header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(400);
     }
 
     @Test

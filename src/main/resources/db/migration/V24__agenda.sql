@@ -1,12 +1,12 @@
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE public.pessoa ADD COLUMN IF NOT EXISTS telegram_chat_id varchar(32);
-ALTER TABLE public.pessoa ADD COLUMN IF NOT EXISTS dia_vencimento_fatura integer;
+ALTER TABLE public.tipo_lancamento ADD COLUMN IF NOT EXISTS dia_vencimento integer;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pessoa_dia_vencimento_fatura_valido') THEN
-        ALTER TABLE public.pessoa ADD CONSTRAINT pessoa_dia_vencimento_fatura_valido CHECK (dia_vencimento_fatura BETWEEN 1 AND 31);
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tipo_lancamento_dia_vencimento_valido') THEN
+        ALTER TABLE public.tipo_lancamento ADD CONSTRAINT tipo_lancamento_dia_vencimento_valido CHECK (dia_vencimento BETWEEN 1 AND 31);
     END IF;
 END
 $$;

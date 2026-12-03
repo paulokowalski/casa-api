@@ -132,6 +132,8 @@ class CompraServiceTest {
         assertThatThrownBy(() -> service.salvar(input(" ", "10", 1))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.salvar(new CompraInput(" ", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, "Ana", tipoId, categoriaId)))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.salvar(new CompraInput("geladeira", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, "Ana", tipoId, null)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("categoria");
         verify(compraRepository, never()).save(any());
     }
 

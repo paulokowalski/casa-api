@@ -34,7 +34,7 @@ class AlertasDaAgendaTest {
     @BeforeEach
     void preparar() {
         pessoa.setId(7L);
-        pessoa.definirAgenda("123456", null);
+        pessoa.definirTelegram("123456");
         when(telegram.disponivel()).thenReturn(true);
         when(telegram.enviar(anyString(), anyString())).thenReturn(true);
         when(pessoas.comTelegram()).thenReturn(List.of(pessoa));

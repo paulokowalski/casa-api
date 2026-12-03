@@ -4,6 +4,7 @@ import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
 import com.kowalski.casaapi.comum.Competencias;
 import com.kowalski.casaapi.compra.CompraService;
+import com.kowalski.casaapi.compra.TotalDoCartao;
 import com.kowalski.casaapi.conta.ContaService;
 import com.kowalski.casaapi.conta.LancamentoResponse;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService;
@@ -13,7 +14,6 @@ import com.kowalski.casaapi.pessoa.Pessoa;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -31,7 +31,7 @@ public class FontesDaAgenda {
     public List<ItemAgenda> automaticos(Pessoa pessoa, LocalDate de, LocalDate ate) {
         List<ItemAgenda> r = new ArrayList<>();
         r.addAll(contas(pessoa.getId(), de, ate));
-        r.addAll(faturas(pessoa, de, ate));
+        r.addAll(faturas(pessoa.getId(), de, ate));
         r.addAll(crescimento(pessoa.getId(), de, ate));
         return r;
     }
@@ -49,20 +49,27 @@ public class FontesDaAgenda {
                 l.paga(), null, null, "/gestao-financeira");
     }
 
-    List<ItemAgenda> faturas(Pessoa pessoa, LocalDate de, LocalDate ate) {
-        Integer dia = pessoa.getDiaVencimentoFatura();
-        if (dia == null) return List.of();
+    List<ItemAgenda> faturas(Long pessoaId, LocalDate de, LocalDate ate) {
         List<ItemAgenda> r = new ArrayList<>();
         for (YearMonth mes = YearMonth.from(de); !mes.isAfter(YearMonth.from(ate)); mes = mes.plusMonths(1)) {
             LocalDate competencia = mes.atDay(1);
-            LocalDate vencimento = Competencias.vencimento(competencia, dia);
-            if (vencimento.isBefore(de) || vencimento.isAfter(ate)) continue;
-            BigDecimal valor = compras.totalDoCartaoNoMes(pessoa.getId(), mes);
-            if (valor.signum() <= 0) continue;
-            r.add(new ItemAgenda("fatura:" + mes, TipoItem.FATURA, vencimento, null, "Fatura do cartão", null, null, valor,
-                    faturas.obter(pessoa.getId(), competencia).paga(), null, null, "/gestao-cartao"));
+            List<ItemAgenda> doMes = new ArrayList<>();
+            for (TotalDoCartao t : compras.totaisDosCartoesComVencimento(pessoaId, mes)) {
+                LocalDate vencimento = Competencias.vencimento(competencia, t.diaVencimento());
+                if (t.total().signum() <= 0 || vencimento.isBefore(de) || vencimento.isAfter(ate)) continue;
+                doMes.add(new ItemAgenda("fatura:" + t.cartaoId() + ":" + mes, TipoItem.FATURA, vencimento, null,
+                        "Fatura " + t.cartao(), null, null, t.total(), false, null, null, "/gestao-cartao"));
+            }
+            if (doMes.isEmpty()) continue;
+            boolean paga = faturas.obter(pessoaId, competencia).paga();
+            doMes.forEach(f -> r.add(paga ? comoPaga(f) : f));
         }
         return r;
+    }
+
+    private static ItemAgenda comoPaga(ItemAgenda f) {
+        return new ItemAgenda(f.chave(), f.tipo(), f.data(), f.hora(), f.titulo(), f.detalhe(), f.local(), f.valor(), true,
+                f.compromissoId(), f.alerta(), f.link());
     }
 
     List<ItemAgenda> crescimento(Long pessoaId, LocalDate de, LocalDate ate) {

@@ -351,8 +351,6 @@ CREATE TABLE public.pessoa (
     renda numeric(12,2),
     orcamento_cartao numeric(12,2),
     telegram_chat_id character varying(32),
-    dia_vencimento_fatura integer,
-    CONSTRAINT pessoa_dia_vencimento_fatura_valido CHECK (((dia_vencimento_fatura >= 1) AND (dia_vencimento_fatura <= 31))),
     CONSTRAINT pessoa_orcamento_cartao_positivo CHECK ((orcamento_cartao > (0)::numeric)),
     CONSTRAINT pessoa_renda_positiva CHECK ((renda > (0)::numeric)),
     CONSTRAINT pessoa_papel_check CHECK (((papel)::text = ANY ((ARRAY['ADMIN'::character varying, 'USUARIO'::character varying])::text[])))
@@ -400,7 +398,9 @@ CREATE TABLE public.renda_mensal (
 
 CREATE TABLE public.tipo_lancamento (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    nome text NOT NULL
+    nome text NOT NULL,
+    dia_vencimento integer,
+    CONSTRAINT tipo_lancamento_dia_vencimento_valido CHECK (((dia_vencimento >= 1) AND (dia_vencimento <= 31)))
 );
 
 CREATE TABLE public.transacao (
@@ -1244,12 +1244,12 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE public.pessoa ADD COLUMN IF NOT EXISTS telegram_chat_id varchar(32);
-ALTER TABLE public.pessoa ADD COLUMN IF NOT EXISTS dia_vencimento_fatura integer;
+ALTER TABLE public.tipo_lancamento ADD COLUMN IF NOT EXISTS dia_vencimento integer;
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pessoa_dia_vencimento_fatura_valido') THEN
-        ALTER TABLE public.pessoa ADD CONSTRAINT pessoa_dia_vencimento_fatura_valido CHECK (dia_vencimento_fatura BETWEEN 1 AND 31);
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'tipo_lancamento_dia_vencimento_valido') THEN
+        ALTER TABLE public.tipo_lancamento ADD CONSTRAINT tipo_lancamento_dia_vencimento_valido CHECK (dia_vencimento BETWEEN 1 AND 31);
     END IF;
 END
 $$;
@@ -1282,4 +1282,27 @@ CREATE TABLE IF NOT EXISTS public.agenda_alerta_enviado (
 CREATE INDEX IF NOT EXISTS ix_agenda_alerta_enviado_em ON public.agenda_alerta_enviado (enviado_em);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.compromisso, public.agenda_alerta_enviado TO casa_app;
+COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+INSERT INTO public.categorias (nome, descricao)
+SELECT 'Outros', 'Compras sem categoria'
+WHERE NOT EXISTS (SELECT 1 FROM public.categorias WHERE upper(trim(nome)) = 'OUTROS');
+
+UPDATE public.compra
+SET categoria_id = (SELECT id FROM public.categorias WHERE upper(trim(nome)) = 'OUTROS' ORDER BY id LIMIT 1)
+WHERE categoria_id IS NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'compra_categoria_id_not_null' AND conrelid = 'public.compra'::regclass) THEN
+        ALTER TABLE public.compra ADD CONSTRAINT compra_categoria_id_not_null NOT NULL categoria_id NOT VALID;
+    END IF;
+END
+$$;
+
+ALTER TABLE public.compra VALIDATE CONSTRAINT compra_categoria_id_not_null;
 COMMIT;

@@ -90,9 +90,9 @@ public class PessoaService {
     }
 
     @Transactional
-    public Pessoa definirAgenda(Long id, String telegramChatId, Integer diaVencimentoFatura) {
+    public Pessoa definirTelegram(Long id, String telegramChatId) {
         Pessoa p = referencia(id);
-        p.definirAgenda(telegramChatId, diaVencimentoFatura);
+        p.definirTelegram(telegramChatId);
         return p;
     }
 

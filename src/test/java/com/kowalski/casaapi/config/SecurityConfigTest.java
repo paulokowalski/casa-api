@@ -56,7 +56,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.precos.PrecosController.class,
         com.kowalski.casaapi.veiculo.VeiculoController.class,
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
-        com.kowalski.casaapi.crescimento.exame.ExameController.class})
+        com.kowalski.casaapi.crescimento.exame.ExameController.class,
+        com.kowalski.casaapi.compra.CartaoController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
         UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class, AdminInicial.class})
 @TestPropertySource(properties = {
@@ -72,6 +73,7 @@ class SecurityConfigTest {
     @Autowired PasswordEncoder passwordEncoder;
 
     @MockitoBean CompraService compraService;
+    @MockitoBean com.kowalski.casaapi.compra.CartaoService cartaoService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean GeracaoService geracaoService;
     @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
@@ -211,6 +213,21 @@ class SecurityConfigTest {
         mvc.perform(delete("/v1/pessoas/2").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
         mvc.perform(post("/v1/pessoas").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isCreated());
+    }
+
+    @Test
+    void soAdminCadastraCartoes() throws Exception {
+        String corpo = "{\"nome\":\"NUBANK\",\"diaVencimento\":10}";
+        mvc.perform(get("/v1/cartoes")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/v1/cartoes").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(post("/v1/cartoes").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isForbidden());
+        mvc.perform(delete("/v1/cartoes/" + java.util.UUID.randomUUID()).header("Authorization", bearer(1L)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/v1/cartoes").header("Authorization", bearer(3L))).andExpect(status().isOk());
+        mvc.perform(post("/v1/cartoes").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isCreated());
+        verify(cartaoService).listar();
     }
 
     @Test

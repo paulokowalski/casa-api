@@ -95,7 +95,7 @@ public class AlertasDaAgenda {
         return switch (item.tipo()) {
             case COMPROMISSO -> "📅 " + quando + ": " + item.titulo() + hora + local;
             case CONTA -> "💸 " + quando + " vence: " + item.titulo() + valor(item.valor());
-            case FATURA -> "💳 " + quando + " vence a fatura do cartão" + valor(item.valor());
+            case FATURA -> "💳 " + quando + " vence: " + item.titulo() + valor(item.valor());
             case CONSULTA -> "🩺 " + quando + ": " + item.titulo();
             case VACINA -> "💉 " + quando + ": " + item.titulo();
             case MESVERSARIO -> "🎂 " + quando + ": " + item.titulo();
