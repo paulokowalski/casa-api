@@ -1,0 +1,132 @@
+package com.kowalski.casaapi.agenda;
+
+import com.kowalski.casaapi.agenda.AgendaDtos.CompromissoInput;
+import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
+import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
+import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
+import com.kowalski.casaapi.pessoa.Papel;
+import com.kowalski.casaapi.pessoa.Pessoa;
+import com.kowalski.casaapi.pessoa.PessoaService;
+import com.kowalski.casaapi.pessoa.UsuarioLogado;
+import com.kowalski.casaapi.support.Login;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class MinhaAgendaServiceTest {
+
+    static final LocalDate HOJE = LocalDate.of(2026, 12, 2);
+    final CompromissoRepository compromissos = mock(CompromissoRepository.class);
+    final FontesDaAgenda fontes = mock(FontesDaAgenda.class);
+    final PessoaService pessoas = mock(PessoaService.class);
+    final Telegram telegram = mock(Telegram.class);
+    final MinhaAgendaService service = new MinhaAgendaService(compromissos, fontes, pessoas, new UsuarioLogado(), telegram,
+            Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+    final Pessoa eu = new Pessoa();
+
+    @BeforeEach
+    void logar() {
+        Login.como(7L, "Paulo", Papel.USUARIO);
+        eu.setId(7L);
+        when(pessoas.referencia(7L)).thenReturn(eu);
+        when(compromissos.save(any())).thenAnswer(i -> {
+            Compromisso c = i.getArgument(0);
+            ReflectionTestUtils.setField(c, "id", UUID.randomUUID());
+            return c;
+        });
+    }
+
+    @AfterEach
+    void sair() {
+        SecurityContextHolder.clearContext();
+    }
+
+    static CompromissoInput input(String titulo, LocalDate data, LocalTime hora, Alerta alerta) {
+        return new CompromissoInput(titulo, data, hora, " Clínica ", null, alerta);
+    }
+
+    Compromisso existente(Long dono) {
+        Compromisso c = Compromisso.novo(dono);
+        ReflectionTestUtils.setField(c, "id", UUID.randomUUID());
+        c.definir("Dentista", HOJE, null, null, null, Alerta.NO_DIA);
+        return c;
+    }
+
+    @Test
+    void criaParaOUsuarioLogado() {
+        ItemAgenda r = service.criar(input(" Dentista ", HOJE.plusDays(3), LocalTime.of(14, 30), Alerta.UMA_HORA_ANTES));
+
+        assertThat(r.titulo()).isEqualTo("Dentista");
+        assertThat(r.local()).isEqualTo("Clínica");
+        assertThat(r.tipo()).isEqualTo(TipoItem.COMPROMISSO);
+        verify(compromissos).save(argThat(c -> c.getPessoaId().equals(7L)));
+    }
+
+    @Test
+    void alertaPadraoENoDia() {
+        assertThat(service.criar(input("Dentista", HOJE, null, null)).alerta()).isEqualTo(Alerta.NO_DIA);
+    }
+
+    @Test
+    void alertaNaHoraExigeHora() {
+        assertThatThrownBy(() -> service.criar(input("Dentista", HOJE, null, Alerta.NA_HORA)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("hora");
+    }
+
+    @Test
+    void exigeTituloEData() {
+        assertThatThrownBy(() -> service.criar(input(" ", HOJE, null, null))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.criar(input("Dentista", null, null, null))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void naoMexeNoCompromissoDeOutraPessoa() {
+        Compromisso alheio = existente(99L);
+        when(compromissos.findById(alheio.getId())).thenReturn(Optional.of(alheio));
+
+        assertThatThrownBy(() -> service.marcarConcluido(alheio.getId(), true)).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.excluir(alheio.getId())).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThat(alheio.isConcluido()).isFalse();
+    }
+
+    @Test
+    void juntaCompromissosEAutomaticosEmOrdem() {
+        Compromisso c = existente(7L);
+        c.definir("Dentista", HOJE.plusDays(2), LocalTime.of(9, 0), null, null, Alerta.NO_DIA);
+        ItemAgenda conta = new ItemAgenda("conta:1", TipoItem.CONTA, HOJE.plusDays(1), null, "Energia", null, null,
+                BigDecimal.TEN, false, null, null, "/gestao-financeira");
+        when(compromissos.findByPessoaIdAndDataBetweenOrderByDataAscHoraAsc(7L, HOJE, HOJE.plusDays(30))).thenReturn(List.of(c));
+        when(fontes.automaticos(eu, HOJE, HOJE.plusDays(30))).thenReturn(List.of(conta));
+
+        assertThat(service.itens(HOJE, HOJE.plusDays(30))).extracting(ItemAgenda::titulo).containsExactly("Energia", "Dentista");
+    }
+
+    @Test
+    void periodoLimitado() {
+        assertThatThrownBy(() -> service.itens(HOJE, HOJE.plusDays(500))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.itens(HOJE, HOJE.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void testeDoTelegramExigeChat() {
+        when(telegram.disponivel()).thenReturn(true);
+
+        assertThatThrownBy(service::testarTelegram).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("chat");
+    }
+}

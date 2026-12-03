@@ -137,6 +137,45 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void agendaTrazCompromissoEFaturaComASomaDasParcelasDoMes() {
+        String token = token();
+        var config = http.put().uri("/v1/agenda/configuracao").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("diaVencimentoFatura", 31))
+                .retrieve().toEntity(MAPA);
+        assertThat(config.getStatusCode().value()).isEqualTo(200);
+        assertThat(config.getBody().get("diaVencimentoFatura")).isEqualTo(31);
+
+        var compra = http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nomeProduto", "Agenda E2E", "valorProduto", 300, "dataCompra", "2030-01-31",
+                        "numeroParcelas", 3, "nomePessoaCompra", "ADMIN E2E",
+                        "tipoLancamentoId", "00000000-0000-0000-0000-0000000000c1",
+                        "categoriaId", "00000000-0000-0000-0000-0000000000a1"))
+                .retrieve().toBodilessEntity();
+        assertThat(compra.getStatusCode().is2xxSuccessful()).isTrue();
+
+        var marcado = http.post().uri("/v1/agenda/compromissos").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("titulo", "Dentista E2E", "data", "2030-03-10", "hora", "07:00", "alerta", "NO_DIA"))
+                .retrieve().toEntity(MAPA);
+        assertThat(marcado.getStatusCode().value()).isEqualTo(201);
+
+        var agenda = http.get().uri("/v1/agenda?de=2030-01-01&ate=2030-06-30").header("Authorization", token)
+                .retrieve().toEntity(LISTA);
+        assertThat(agenda.getStatusCode().value()).isEqualTo(200);
+        var faturas = agenda.getBody().stream().filter(i -> "FATURA".equals(i.get("tipo"))).toList();
+        assertThat(faturas).extracting(i -> i.get("data")).containsExactly("2030-02-28", "2030-03-31", "2030-04-30");
+        assertThat(faturas).allSatisfy(f -> assertThat(((Number) f.get("valor")).doubleValue()).isEqualTo(100.0));
+        assertThat(agenda.getBody()).anySatisfy(i -> {
+            assertThat(i.get("tipo")).isEqualTo("COMPROMISSO");
+            assertThat(i.get("titulo")).isEqualTo("Dentista E2E");
+        });
+
+        String id = (String) marcado.getBody().get("compromissoId");
+        assertThat(http.delete().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
     void criancaDeOutraFamiliaNaoAparece() {
         var r = http.get().uri("/v1/crescimento/criancas/{c}", "00000000-0000-0000-0000-000000000000")
                 .header("Authorization", token()).retrieve().toBodilessEntity();

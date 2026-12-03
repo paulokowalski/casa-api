@@ -111,6 +111,12 @@ crescimento:
     link-validade: ${CRESCIMENTO_LINK_VALIDADE:6h}
     foto-max-megapixels: ${CRESCIMENTO_FOTO_MAX_MEGAPIXELS:16}
 
+telegram:
+    token: ${TELEGRAM_TOKEN:}
+
+agenda:
+    alertas-cron: ${AGENDA_ALERTAS_CRON:0 */5 * * * *}
+
 fipe:
     url: ${FIPE_URL:https://parallelum.com.br/fipe/api/v2}
     token: ${FIPE_TOKEN:}

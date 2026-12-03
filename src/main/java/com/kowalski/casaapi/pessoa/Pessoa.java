@@ -43,6 +43,14 @@ public class Pessoa {
     @Setter(AccessLevel.NONE)
     private BigDecimal orcamentoCartao;
 
+    @Column(name = "telegram_chat_id", length = 32)
+    @Setter(AccessLevel.NONE)
+    private String telegramChatId;
+
+    @Column(name = "dia_vencimento_fatura")
+    @Setter(AccessLevel.NONE)
+    private Integer diaVencimentoFatura;
+
     public boolean isTemAcesso() {
         return senhaHash != null;
     }
@@ -64,6 +72,15 @@ public class Pessoa {
 
     public void definirOrcamentoCartao(BigDecimal valor) {
         this.orcamentoCartao = positivoOuNulo(valor);
+    }
+
+    public void definirAgenda(String telegramChatId, Integer diaVencimentoFatura) {
+        String chat = telegramChatId == null || telegramChatId.isBlank() ? null : telegramChatId.strip();
+        Assert.isTrue(chat == null || chat.matches("-?\\d{1,20}"), "O chat do Telegram é um número (ex.: 123456789)");
+        Assert.isTrue(diaVencimentoFatura == null || (diaVencimentoFatura >= 1 && diaVencimentoFatura <= 31),
+                "O dia de vencimento da fatura vai de 1 a 31");
+        this.telegramChatId = chat;
+        this.diaVencimentoFatura = diaVencimentoFatura;
     }
 
     private static BigDecimal positivoOuNulo(BigDecimal valor) {

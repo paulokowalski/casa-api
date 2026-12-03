@@ -92,6 +92,7 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.crescimento.marco.MarcoService marcoService;
     @MockitoBean com.kowalski.casaapi.crescimento.vacina.VacinaService vacinaService;
     @MockitoBean com.kowalski.casaapi.crescimento.agenda.AgendaService agendaService;
+    @MockitoBean com.kowalski.casaapi.agenda.MinhaAgendaService minhaAgendaService;
     @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
     @MockitoBean com.kowalski.casaapi.orcamento.OrcamentoCartaoService orcamentoCartaoService;
 
