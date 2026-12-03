@@ -67,12 +67,14 @@ public class AlertasDaAgenda {
         String base = item.chave() + ":" + item.data() + ":" + item.hora();
         List<Envio> r = new ArrayList<>();
         switch (item.tipo()) {
-            case COMPROMISSO -> item.alerta().momento(item.data(), item.hora())
+            case COMPROMISSO, GOOGLE -> item.alerta().momento(item.data(), item.hora())
                     .ifPresent(m -> r.add(new Envio(base + ":" + item.alerta(), m, texto(item, quando(item, hoje, item.alerta())))));
             case CONTA, FATURA, CONSULTA -> {
                 r.add(new Envio(base + ":" + Alerta.NA_VESPERA, Alerta.NA_VESPERA.momento(item.data(), null).orElseThrow(),
                         texto(item, "Amanhã")));
                 r.add(new Envio(base + ":" + Alerta.NO_DIA, Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
+            }
+            case FERIADO -> {
             }
             case VACINA, MESVERSARIO -> r.add(new Envio(base + ":" + Alerta.NO_DIA,
                     Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
@@ -99,6 +101,8 @@ public class AlertasDaAgenda {
             case CONSULTA -> "🩺 " + quando + ": " + item.titulo();
             case VACINA -> "💉 " + quando + ": " + item.titulo();
             case MESVERSARIO -> "🎂 " + quando + ": " + item.titulo();
+            case GOOGLE -> "📆 " + quando + ": " + item.titulo() + hora + local;
+            case FERIADO -> "🎉 " + quando + ": " + item.titulo();
         };
     }
 

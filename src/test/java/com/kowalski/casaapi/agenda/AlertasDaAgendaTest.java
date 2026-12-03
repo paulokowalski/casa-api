@@ -132,6 +132,21 @@ class AlertasDaAgendaTest {
     }
 
     @Test
+    void eventoDoGoogleAvisaEFeriadoNao() {
+        ItemAgenda reuniao = new ItemAgenda("google:a", TipoItem.GOOGLE, HOJE, LocalTime.of(15, 0), "Reunião", null, "Escola",
+                null, false, null, Alerta.UMA_HORA_ANTES, "https://calendar.google.com");
+        ItemAgenda natal = new ItemAgenda("google:n", TipoItem.FERIADO, HOJE, null, "Natal", null, null, null, false, null, null,
+                "https://calendar.google.com");
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(reuniao, natal));
+
+        alertas(14, 0).enviarPendentes();
+
+        verify(telegram).enviar("123456", "📆 Daqui a 1 h: Reunião às 15:00 · Escola");
+        assertThat(AlertasDaAgenda.envios(natal, HOJE)).isEmpty();
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+    }
+
+    @Test
     void semBotConfiguradoNaoFazNada() {
         when(telegram.disponivel()).thenReturn(false);
 

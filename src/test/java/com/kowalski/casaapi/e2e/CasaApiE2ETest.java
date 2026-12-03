@@ -203,6 +203,18 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void googleAgendaSemCredencialFicaDesligado() {
+        String token = token();
+        var estado = http.get().uri("/v1/agenda/google").header("Authorization", token).retrieve().toEntity(MAPA);
+        assertThat(estado.getStatusCode().value()).isEqualTo(200);
+        assertThat(estado.getBody()).containsEntry("disponivel", false).containsEntry("conectado", false);
+        assertThat(http.post().uri("/v1/agenda/google/conexao").header("Authorization", token).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(400);
+        assertThat(http.post().uri("/v1/agenda/google/sincronizacao").header("Authorization", token).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
     void criancaDeOutraFamiliaNaoAparece() {
         var r = http.get().uri("/v1/crescimento/criancas/{c}", "00000000-0000-0000-0000-000000000000")
                 .header("Authorization", token()).retrieve().toBodilessEntity();

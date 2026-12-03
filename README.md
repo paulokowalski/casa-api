@@ -88,6 +88,10 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
 | `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda (o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
 | `AGENDA_ALERTAS_CRON` | não | `0 */5 * * * *` | A cada quanto a API procura alertas da agenda para mandar |
+| `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | não | vazio | Credencial OAuth do tipo **App para computador** de um projeto do Google Cloud com a API do Google Agenda ligada (app publicado em produção, senão o Google corta o acesso a cada 7 dias). Vazias desligam o Google Agenda |
+| `GOOGLE_CHAVE_TOKENS` | com o Google | vazio | Chave que cifra o acesso de cada usuário ao Google no banco: 32 bytes em base64 (`openssl rand -base64 32`). Trocar a chave obriga todos a conectar de novo |
+| `GOOGLE_REDIRECT_URI` | não | `http://127.0.0.1` | Para onde o Google volta depois de autorizar (o usuário copia o endereço dessa página e cola na tela) |
+| `AGENDA_GOOGLE_CRON` | não | `0 */10 * * * *` | A cada quanto sincroniza com o Google |
 
 ## Banco de dados e migrations
 
@@ -122,6 +126,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V23__orcamento_cartao.sql` | Acrescenta `pessoa.orcamento_cartao` (orçamento mensal do cartão no cadastro, opcional e maior que zero) e cria `orcamento_cartao_mensal` (valor próprio de um mês na Gestão de Cartão, que vale para os seguintes; zero = volta a usar o do cadastro), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
 | `V24__agenda.sql` | Agenda de cada usuário: acrescenta `pessoa.telegram_chat_id` e `tipo_lancamento.dia_vencimento` (dia de vencimento da fatura do cartão, 1 a 31) e cria `compromisso` (compromissos marcados, com o alerta escolhido) e `agenda_alerta_enviado` (cada alerta do Telegram sai uma vez só), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API. Foi refeita (o dia de vencimento saiu da pessoa e foi para o cartão) antes de ser aplicada em qualquer banco: a primeira versão, do commit 3153656, nunca rodou |
 | `V25__compra_categoria_obrigatoria.sql` | Categoria obrigatória na compra: cria a categoria `Outros` (se não existir), põe essa categoria nas compras que estão sem e torna `compra.categoria_id` obrigatória (`NOT NULL`). Rodar logo antes do deploy da API: a API antiga ainda aceita compra sem categoria e, depois desta migration, essa compra é recusada pelo banco |
+| `V26__agenda_google.sql` | Google Agenda: cria `google_conta` (acesso de cada usuário, cifrado), `google_evento` (eventos trazidos do Google e feriados) e `google_item_enviado` (itens da casa já mandados para a agenda "Casa" no Google), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -316,6 +321,22 @@ alerta sai uma vez só (`agenda_alerta_enviado`, guardado por 60 dias); mudar a 
 novo. Alerta perdido por mais de 6 h (API fora do ar) não é mandado atrasado. As mensagens levam o título, a hora, o
 local e o valor das contas, e o primeiro nome da criança; a observação do compromisso não vai.
 
+**Google Agenda:** cada usuário conecta a própria conta (engrenagem da Agenda). Como o servidor não é acessível de
+fora, o login usa o fluxo de app de computador: depois de autorizar, o Google abre uma página de erro em `127.0.0.1`, e o
+usuário cola o endereço dela na tela (PKCE e `state` conferidos). O acesso fica cifrado (AES-GCM, `GOOGLE_CHAVE_TOKENS`)
+em `google_conta`. A cada 10 minutos (`SincronizacaoGoogle`), de 31 dias atrás a 366 à frente:
+
+- **do Google para a casa:** os eventos das agendas visíveis do usuário (menos a "Casa") e os feriados (a agenda de
+  feriados dele ou, se não tiver, "Feriados no Brasil") viram itens `GOOGLE` e `FERIADO`. Só aparecem: se editam no
+  Google. Evento avisa no Telegram 1 h antes (ou no dia às 8h, se for o dia todo); feriado não avisa;
+- **da casa para o Google:** compromissos, contas, faturas, consultas, vacinas e mêsversários vão para a agenda "Casa",
+  criada pela API na conta do usuário (escopo `calendar.app.created`; o resto é só leitura, `calendar.readonly`). Só o
+  que mudou é reenviado (hash do evento); o que sumiu da casa é apagado lá. Editar ou apagar um desses eventos direto
+  no Google não é percebido: ele só é reescrito (ou recriado) quando o item muda na casa.
+  Os eventos vão sem lembrete do Google (o alerta é o do Telegram).
+
+Desconectar apaga a agenda "Casa" do Google, revoga o acesso e esquece os eventos trazidos.
+
 ## Crescimento das crianças
 
 Módulo `com.kowalski.casaapi.crescimento`: famílias, crianças, medidas com os percentis da OMS e fotos.
@@ -431,6 +452,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/agenda/compromissos` · `GET/PUT/DELETE /v1/agenda/compromissos/{id}` | Compromissos (título, data, hora, local, observação e alerta: `NENHUM`, `NA_HORA`, `UMA_HORA_ANTES`, `NO_DIA` às 8h ou 1 h antes se o compromisso for antes das 9h, `NA_VESPERA` às 19h) |
 | | `POST/DELETE /v1/agenda/compromissos/{id}/concluido` | Marca ou desfaz o compromisso como feito |
 | | `GET/PUT /v1/agenda/configuracao` · `POST /v1/agenda/configuracao/teste-telegram` | Chat do Telegram do usuário; mensagem de teste |
+| | `GET/DELETE /v1/agenda/google` · `POST /v1/agenda/google/conexao` · `POST /v1/agenda/google/conexao/concluir` · `POST /v1/agenda/google/sincronizacao` | Google Agenda do usuário: estado, desconectar, começar e terminar a conexão, sincronizar agora |
 | Compras | `GET /v1/compras?pessoa&cartao` | Compras sem parcelas, filtradas no banco |
 | | `GET /v1/compras/parcelas?de&ate&pessoa&cartao` | Parcelas de um período (até 36 meses) numa chamada |
 | | `GET /v1/compras/parcelas/{ano}/{mes}?pessoa&cartao&ultimaParcela` | Parcelas de um mês |
@@ -550,6 +572,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.1.0 — 03/12/2026
+
+A agenda de cada usuário agora se liga ao Google Agenda: traz os eventos e feriados do Google e envia os itens da casa para uma agenda "Casa" na conta Google.
+
+- Novos endpoints em /v1/agenda/google: GET (estado da conexão), POST /conexao e POST /conexao/concluir (autorização OAuth com PKCE colando o endereço 127.0.0.1), POST /sincronizacao (sincroniza agora) e DELETE (desconecta, apaga a agenda "Casa" e revoga o acesso)
+- Sincronização automática a cada 10 minutos (AGENDA_GOOGLE_CRON), cobrindo 31 dias para trás e 366 para frente, com os eventos dos calendários visíveis aparecendo na agenda como tipo GOOGLE
+- Feriados nacionais do Google mostrados na agenda como tipo FERIADO, sem alerta no Telegram
+- Compromissos, contas, faturas, consultas, vacinas e mesversários enviados para uma agenda "Casa" criada no Google, com cores por tipo e atualização só quando o item muda
+- Alerta no Telegram (📆) também para os eventos trazidos do Google
+- Acesso permanente ao Google guardado cifrado com AES-GCM; novas variáveis opcionais GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_CHAVE_TOKENS (base64 de 32 bytes) e GOOGLE_REDIRECT_URI. Sem elas a integração fica desligada
+- Migração V26__agenda_google cria as tabelas google_conta, google_evento e google_item_enviado e dá permissão ao casa_app; precisa ser aplicada no servidor
+- Testes novos da cifragem, da conexão, da conversão e da sincronização com o Google, além de ajustes nos testes de alertas, fontes, contrato dos endpoints e e2e
 
 ### 7.0.0 — 03/12/2026
 

@@ -12,7 +12,7 @@ public final class AgendaDtos {
     private AgendaDtos() {
     }
 
-    public enum TipoItem { COMPROMISSO, CONTA, FATURA, CONSULTA, VACINA, MESVERSARIO }
+    public enum TipoItem { COMPROMISSO, CONTA, FATURA, CONSULTA, VACINA, MESVERSARIO, GOOGLE, FERIADO }
 
     @Schema(description = "Compromisso marcado pelo usuário")
     public record CompromissoInput(@Schema(example = "Dentista") String titulo,

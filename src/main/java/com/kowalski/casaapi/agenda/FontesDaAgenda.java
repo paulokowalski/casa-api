@@ -27,12 +27,14 @@ public class FontesDaAgenda {
     private final CompraService compras;
     private final FaturaService faturas;
     private final AgendaService crescimento;
+    private final EventoGoogleRepository google;
 
     public List<ItemAgenda> automaticos(Pessoa pessoa, LocalDate de, LocalDate ate) {
         List<ItemAgenda> r = new ArrayList<>();
         r.addAll(contas(pessoa.getId(), de, ate));
         r.addAll(faturas(pessoa.getId(), de, ate));
         r.addAll(crescimento(pessoa.getId(), de, ate));
+        r.addAll(doGoogle(pessoa.getId(), de, ate));
         return r;
     }
 
@@ -70,6 +72,11 @@ public class FontesDaAgenda {
     private static ItemAgenda comoPaga(ItemAgenda f) {
         return new ItemAgenda(f.chave(), f.tipo(), f.data(), f.hora(), f.titulo(), f.detalhe(), f.local(), f.valor(), true,
                 f.compromissoId(), f.alerta(), f.link());
+    }
+
+    List<ItemAgenda> doGoogle(Long pessoaId, LocalDate de, LocalDate ate) {
+        return google.findByIdPessoaIdAndDataBetweenOrderByDataAscHoraAsc(pessoaId, de, ate).stream()
+                .map(ConversaoGoogle::item).toList();
     }
 
     List<ItemAgenda> crescimento(Long pessoaId, LocalDate de, LocalDate ate) {
