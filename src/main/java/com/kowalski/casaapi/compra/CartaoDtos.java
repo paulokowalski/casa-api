@@ -3,6 +3,7 @@ package com.kowalski.casaapi.compra;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,17 +32,44 @@ public final class CartaoDtos {
     public record FaturaDoCartao(@Schema(example = "2026") int ano,
                                  @Schema(description = "1 a 12", example = "12") int mes,
                                  @Schema(example = "1530.40") BigDecimal total,
+                                 @Schema(description = "Fatura marcada como paga", example = "true") boolean paga,
+                                 @Schema(description = "Data do pagamento; vazio se não estiver paga", example = "2026-12-10")
+                                 LocalDate dataPagamento,
                                  List<ParcelaDaFatura> parcelas) {
 
-        public static List<FaturaDoCartao> agrupar(List<ParcelaDaFatura> parcelas) {
+        public static List<FaturaDoCartao> agrupar(List<ParcelaDaFatura> parcelas, Map<YearMonth, LocalDate> pagamentos) {
             Map<YearMonth, List<ParcelaDaFatura>> porMes = new TreeMap<>(Comparator.reverseOrder());
             for (ParcelaDaFatura p : parcelas)
                 porMes.computeIfAbsent(YearMonth.from(p.dataParcela()), _ -> new ArrayList<>()).add(p);
             return porMes.entrySet().stream()
-                    .map(e -> new FaturaDoCartao(e.getKey().getYear(), e.getKey().getMonthValue(),
-                            e.getValue().stream().map(ParcelaDaFatura::valor).reduce(BigDecimal.ZERO, BigDecimal::add),
-                            List.copyOf(e.getValue())))
+                    .map(e -> {
+                        LocalDate pagaEm = pagamentos.get(e.getKey());
+                        return new FaturaDoCartao(e.getKey().getYear(), e.getKey().getMonthValue(),
+                                e.getValue().stream().map(ParcelaDaFatura::valor).reduce(BigDecimal.ZERO, BigDecimal::add),
+                                pagaEm != null, pagaEm, List.copyOf(e.getValue()));
+                    })
                     .toList();
+        }
+    }
+
+    @Schema(description = "Marca a fatura do cartão num mês como paga ou não paga")
+    public record SituacaoDaFaturaInput(@Schema(example = "true") boolean paga,
+                                        @Schema(description = "Data do pagamento (aaaa-mm-dd); vazio = hoje", example = "2026-12-10")
+                                        LocalDate dataPagamento) {
+    }
+
+    @Schema(description = "Situação de pagamento da fatura do cartão num mês")
+    public record SituacaoDaFatura(@Schema(example = "2026") int ano,
+                                   @Schema(description = "1 a 12", example = "12") int mes,
+                                   @Schema(example = "true") boolean paga,
+                                   @Schema(example = "2026-12-10") LocalDate dataPagamento) {
+
+        static SituacaoDaFatura paga(LocalDate competencia, LocalDate dataPagamento) {
+            return new SituacaoDaFatura(competencia.getYear(), competencia.getMonthValue(), true, dataPagamento);
+        }
+
+        static SituacaoDaFatura naoPaga(LocalDate competencia) {
+            return new SituacaoDaFatura(competencia.getYear(), competencia.getMonthValue(), false, null);
         }
     }
 }

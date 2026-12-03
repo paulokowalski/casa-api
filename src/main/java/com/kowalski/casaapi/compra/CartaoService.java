@@ -4,12 +4,20 @@ import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
 import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +28,8 @@ public class CartaoService {
     private final TipoLancamentoRepository cartoes;
     private final CompraRepository compras;
     private final CompraParcelaRepository parcelas;
+    private final FaturaPagaDoCartaoRepository pagamentos;
+    private final Clock relogio;
 
     @Transactional(readOnly = true)
     public List<CartaoResponse> listar() {
@@ -29,7 +39,23 @@ public class CartaoService {
     @Transactional(readOnly = true)
     public List<FaturaDoCartao> faturas(UUID id) {
         buscar(id);
-        return FaturaDoCartao.agrupar(parcelas.parcelasDoCartao(id));
+        Map<YearMonth, LocalDate> pagas = pagamentos.findAllByIdCartaoId(id).stream()
+                .collect(Collectors.toMap(p -> YearMonth.from(p.getId().competencia()), FaturaPagaDoCartao::getDataPagamento));
+        return FaturaDoCartao.agrupar(parcelas.parcelasDoCartao(id), pagas);
+    }
+
+    @Transactional
+    public SituacaoDaFatura marcarFatura(UUID id, LocalDate competencia, SituacaoDaFaturaInput dados) {
+        if (dados == null) throw new IllegalArgumentException("Informe se a fatura está paga");
+        buscar(id);
+        var chave = new FaturaPagaDoCartao.Id(id, competencia);
+        if (!dados.paga()) {
+            pagamentos.deleteById(chave);
+            return SituacaoDaFatura.naoPaga(competencia);
+        }
+        LocalDate pagaEm = Objects.requireNonNullElse(dados.dataPagamento(), LocalDate.now(relogio));
+        pagamentos.save(new FaturaPagaDoCartao(chave, pagaEm));
+        return SituacaoDaFatura.paga(competencia, pagaEm);
     }
 
     @Transactional

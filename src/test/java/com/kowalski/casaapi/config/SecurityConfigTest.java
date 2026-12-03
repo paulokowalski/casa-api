@@ -226,12 +226,19 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas").header("Authorization", bearer(1L)))
                 .andExpect(status().isForbidden());
+        mvc.perform(put("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas/2026/11").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}")).andExpect(status().isForbidden());
         mvc.perform(get("/v1/cartoes").header("Authorization", bearer(3L))).andExpect(status().isOk());
         mvc.perform(get("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas").header("Authorization", bearer(3L)))
                 .andExpect(status().isOk());
         mvc.perform(post("/v1/cartoes").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isCreated());
         verify(cartaoService).listar();
+        java.util.UUID id = java.util.UUID.randomUUID();
+        mvc.perform(put("/v1/cartoes/" + id + "/faturas/2026/11").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}")).andExpect(status().isOk());
+        verify(cartaoService).marcarFatura(org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.eq(java.time.LocalDate.of(2026, 11, 1)), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
