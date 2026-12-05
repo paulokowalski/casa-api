@@ -57,7 +57,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.veiculo.VeiculoController.class,
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class,
-        com.kowalski.casaapi.compra.CartaoController.class})
+        com.kowalski.casaapi.compra.CartaoController.class,
+        com.kowalski.casaapi.pihole.PiholeController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
         UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class, AdminInicial.class})
 @TestPropertySource(properties = {
@@ -80,6 +81,7 @@ class SecurityConfigTest {
     @MockitoBean ServidorService servidorService;
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean VentilacaoService ventilacaoService;
+    @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
     @MockitoBean com.kowalski.casaapi.precos.PrecosService precosService;
@@ -252,6 +254,23 @@ class SecurityConfigTest {
         }
         verify(servidorService).agora();
         verify(processosService).agora();
+    }
+
+    @Test
+    void soAdminVeEControlaOPihole() throws Exception {
+        String rota = "/v1/servidor/pihole/resumo";
+        mvc.perform(get(rota)).andExpect(status().isUnauthorized());
+        mvc.perform(get(rota).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(get(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
+        mvc.perform(get(rota).header("Authorization", bearer(3L))).andExpect(status().isOk());
+
+        String corpo = "{\"ligado\":false}";
+        mvc.perform(put("/v1/servidor/pihole/bloqueio").contentType(MediaType.APPLICATION_JSON).content(corpo)
+                .header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(put("/v1/servidor/pihole/bloqueio").contentType(MediaType.APPLICATION_JSON).content(corpo)
+                .header("Authorization", bearer(3L))).andExpect(status().isOk());
+        verify(piholeService).resumo();
+        verify(piholeService).alterarBloqueio(new com.kowalski.casaapi.pihole.PiholeDtos.PedidoBloqueio(false, null));
     }
 
     @Test

@@ -109,6 +109,17 @@ public class ApiExceptionHandler {
         return erro(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
     }
 
+    @ExceptionHandler(PiholeIndisponivelException.class)
+    public ResponseEntity<ErroResponse> piholeIndisponivel(PiholeIndisponivelException e) {
+        log.warn("{}: {}", e.getMessage(), e.getCause() != null ? e.getCause().getMessage() : "-");
+        return erro(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
+    @ExceptionHandler(PiholeRecusouException.class)
+    public ResponseEntity<ErroResponse> piholeRecusou(PiholeRecusouException e) {
+        return erro(HttpStatus.CONFLICT, e.getMessage());
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ErroResponse> rotaInexistente(NoResourceFoundException e) {
         return erro(HttpStatus.NOT_FOUND, "Endereço não encontrado: /" + e.getResourcePath());
