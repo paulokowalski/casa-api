@@ -86,6 +86,8 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_PROCESSOS_PROC_PATH` | não | vazio | `/proc` do host para a lista de processos (`GET /v1/servidor/processos`); monte `/proc:/host/proc:ro` no container e use `/host/proc`. Vazio desliga (a rota responde 503) |
 | `MONITOR_PROCESSOS_PASSWD_ARQUIVO` | não | vazio | `/etc/passwd` do host, só para mostrar o nome do usuário de cada processo; monte `/etc/passwd:/host/passwd:ro` e use `/host/passwd`. Vazio mostra o número do usuário |
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
+| `PIHOLE_URL` | não | vazio | Endereço do Pi-hole (versão 6), sem `/api`. No servidor, `http://host.docker.internal` (o Pi-hole roda no host, na porta 80; o container precisa de `extra_hosts: host.docker.internal:host-gateway`). Vazio desliga a aba Pi-hole (as rotas respondem 503) |
+| `PIHOLE_SENHA` | com a URL | vazio | Senha de aplicativo do Pi-hole (Settings → Web interface / API → Configure app password), no `.env`. A API entra uma vez, reaproveita a sessão e entra de novo quando ela expira; com a senha recusada, espera 1 minuto antes de tentar de novo |
 | `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda (o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
 | `AGENDA_ALERTAS_CRON` | não | `0 */5 * * * *` | A cada quanto a API procura alertas da agenda para mandar |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | não | vazio | Credencial OAuth do tipo **App para computador** de um projeto do Google Cloud com a API do Google Agenda ligada (app publicado em produção, senão o Google corta o acesso a cada 7 dias). Vazias desligam o Google Agenda |
@@ -490,6 +492,13 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/servidor/internet` | Internet agora (internet.json) e o último teste de velocidade |
 | | `GET /v1/servidor/internet/dia?data` · `GET /v1/servidor/internet/dias?de&ate` | Série do dia e resumo · resumo por dia (até 366 dias) |
 | | `GET /v1/servidor/internet/velocidade?de&ate` | Testes de velocidade do período |
+| Pi-hole (só `ADMIN`) | `GET /v1/servidor/pihole/resumo` | Bloqueio ligado ou pausado, consultas e bloqueios das 24 h, aparelhos, domínios nas listas, servidores DNS, tipos e situações das consultas e o gráfico em blocos de 10 min |
+| | `GET /v1/servidor/pihole/ranking?quantidade` · `GET /v1/servidor/pihole/aparelhos` · `GET /v1/servidor/pihole/sistema` | Mais consultados, bloqueados e aparelhos que mais consultam · aparelhos da rede · versões (e atualização), uso, mensagens e banco |
+| | `GET /v1/servidor/pihole/consultas?dominio&cliente&tipo&situacao&inicio&cursor&quantidade` | Registro de consultas, da mais nova para a mais antiga (até 500 por página; `*` como coringa) |
+| | `PUT /v1/servidor/pihole/bloqueio` · `POST /v1/servidor/pihole/listas/atualizar` · `POST /v1/servidor/pihole/dns/reiniciar` | Liga, desliga ou pausa por um tempo (`{"ligado": false, "segundos": 300}`) · atualiza as listas (gravity; 409 se já está rodando) · reinicia o DNS |
+| | `GET`·`POST /v1/servidor/pihole/dominios` · `PUT`·`DELETE /v1/servidor/pihole/dominios/{id}` | Domínios permitidos e bloqueados (exatos ou regex): lista, adiciona, ativa/desativa e comenta, remove |
+| | `GET`·`POST /v1/servidor/pihole/listas` · `PUT`·`DELETE /v1/servidor/pihole/listas/{id}` | Listas de bloqueio e de permissão (adlists); a lista nova vale depois de atualizar as listas |
+| | `DELETE /v1/servidor/pihole/mensagens/{id}` | Apaga um aviso do Pi-hole. Pi-hole fora do ar, sem configuração ou com a senha recusada responde 503 |
 | Passagens (só `ADMIN`) | `GET /v1/passagens?dias` | Rotas, séries de preço e alertas (padrão: 30 dias; 0 = tudo) |
 | | `POST /v1/passagens/rotas` · `PUT /v1/passagens/rotas/{id}` | Cadastra · edita uma rota (o robô confere a cada 30 s) |
 | | `DELETE /v1/passagens/rotas/{id}?historico` | Remove a rota; `historico=true` apaga também preços e alertas |
@@ -574,6 +583,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.5.0 — 05/12/2026
+
+Nova integração com o Pi-hole do servidor: o administrador pode ver estatísticas, consultas e aparelhos e controlar bloqueio, domínios e listas pela API.
+
+- Novos endpoints de leitura em /v1/servidor/pihole, só para ADMIN: GET /resumo (bloqueio, consultas das últimas 24 h, servidores DNS e gráfico em blocos de 10 minutos), GET /ranking, GET /aparelhos e GET /sistema (versões, uso da máquina, mensagens e banco de consultas)
+- Endpoint GET /v1/servidor/pihole/consultas com o registro de consultas paginado por cursor e filtros por domínio (aceita coringa *), cliente, tipo e situação
+- Endpoint PUT /v1/servidor/pihole/bloqueio para ligar ou desligar o bloqueio, com pausa opcional de até um dia que volta sozinha
+- Endpoints para permitir ou bloquear domínios (exatos ou regex) e para gerenciar listas de bloqueio e de permissão: GET/POST /dominios e /listas, PUT e DELETE /dominios/{id} e /listas/{id}
+- Ações POST /v1/servidor/pihole/listas/atualizar (gravity, devolve as últimas linhas da saída), POST /dns/reiniciar e DELETE /mensagens/{id}
+- Novas variáveis de ambiente PIHOLE_URL e PIHOLE_SENHA, que precisam ser definidas no servidor; sem elas, os endpoints do Pi-hole respondem 503 e o restante da API segue funcionando
+- Erros do Pi-hole convertidos em respostas claras: 503 quando está fora do ar ou recusa a senha (com pausa de 1 minuto antes de tentar de novo), 409 quando recusa a ação e 404 quando o item não existe
+- Novos testes do serviço do Pi-hole, dos contratos dos endpoints e do acesso restrito a ADMIN
 
 ### 7.4.0 — 03/12/2026
 

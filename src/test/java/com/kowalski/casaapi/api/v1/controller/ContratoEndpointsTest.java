@@ -78,6 +78,7 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean InternetService internetService;
     @MockitoBean VentilacaoService ventilacaoService;
+    @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
     @MockitoBean PrecosService precosService;
@@ -539,6 +540,99 @@ class ContratoEndpointsTest {
             mvc.perform(get("/v1/servidor/dia"))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.mensagem").value("O banco do monitoramento (MariaDB) está indisponível"));
+        }
+    }
+
+    @Nested
+    class Pihole {
+
+        private static final String RAIZ = "/v1/servidor/pihole";
+
+        @Test
+        void consultasRepassaOsFiltrosComPadroes() throws Exception {
+            when(piholeService.consultas(any())).thenReturn(new com.kowalski.casaapi.pihole.PiholeDtos.PaginaConsultas(List.of(), 7L, 10, 3));
+
+            mvc.perform(get(RAIZ + "/consultas").param("dominio", "*.exemplo.com").param("situacao", "GRAVITY"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.cursor").value(7))
+                    .andExpect(jsonPath("$.filtradas").value(3));
+            verify(piholeService).consultas(new com.kowalski.casaapi.pihole.PiholeDtos.FiltroConsultas(
+                    "*.exemplo.com", null, null, "GRAVITY", 0, null, 100));
+        }
+
+        @Test
+        void bloqueioExigeLigadoETempoValido() throws Exception {
+            mvc.perform(put(RAIZ + "/bloqueio").contentType(JSON).content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe se o bloqueio fica ligado"));
+            mvc.perform(put(RAIZ + "/bloqueio").contentType(JSON).content("{\"ligado\":false,\"segundos\":0}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(put(RAIZ + "/bloqueio").contentType(JSON).content("{\"ligado\":false,\"segundos\":90000}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Pause por no máximo um dia"));
+            verifyNoInteractions(piholeService);
+        }
+
+        @Test
+        void pausarPorCincoMinutos() throws Exception {
+            when(piholeService.alterarBloqueio(any())).thenReturn(new com.kowalski.casaapi.pihole.PiholeDtos.Bloqueio(
+                    com.kowalski.casaapi.pihole.PiholeDtos.EstadoBloqueio.DESLIGADO, 300L));
+
+            mvc.perform(put(RAIZ + "/bloqueio").contentType(JSON).content("{\"ligado\":false,\"segundos\":300}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.estado").value("DESLIGADO"))
+                    .andExpect(jsonPath("$.segundosRestantes").value(300));
+        }
+
+        @Test
+        void novoDominioValidaOsCampos() throws Exception {
+            mvc.perform(post(RAIZ + "/dominios").contentType(JSON).content("{\"dominio\":\" \",\"tipo\":\"BLOQUEADO\",\"forma\":\"EXATO\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o domínio"));
+            mvc.perform(post(RAIZ + "/dominios").contentType(JSON).content("{\"dominio\":\"x.com\",\"tipo\":\"OUTRO\",\"forma\":\"EXATO\"}"))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(piholeService);
+        }
+
+        @Test
+        void novoDominioCriado() throws Exception {
+            when(piholeService.adicionarDominio(any())).thenReturn(new com.kowalski.casaapi.pihole.PiholeDtos.Dominio(4, "x.com",
+                    com.kowalski.casaapi.pihole.PiholeDtos.TipoDominio.BLOQUEADO, com.kowalski.casaapi.pihole.PiholeDtos.FormaDominio.EXATO,
+                    null, true, List.of(0), null, null));
+
+            mvc.perform(post(RAIZ + "/dominios").contentType(JSON).content("{\"dominio\":\"x.com\",\"tipo\":\"BLOQUEADO\",\"forma\":\"EXATO\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").value(4))
+                    .andExpect(jsonPath("$.tipo").value("BLOQUEADO"));
+        }
+
+        @Test
+        void novaListaPrecisaDeEnderecoHttp() throws Exception {
+            mvc.perform(post(RAIZ + "/listas").contentType(JSON).content("{\"endereco\":\"ftp://x\",\"tipo\":\"BLOQUEIO\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O endereço precisa começar com http:// ou https://"));
+            verifyNoInteractions(piholeService);
+        }
+
+        @Test
+        void removerDevolve204() throws Exception {
+            mvc.perform(delete(RAIZ + "/dominios/4")).andExpect(status().isNoContent());
+            mvc.perform(delete(RAIZ + "/listas/2")).andExpect(status().isNoContent());
+            mvc.perform(delete(RAIZ + "/mensagens/9")).andExpect(status().isNoContent());
+            verify(piholeService).removerDominio(4);
+            verify(piholeService).removerLista(2);
+            verify(piholeService).apagarMensagem(9);
+        }
+
+        @Test
+        void piholeForaDoArDa503EAtualizacaoRodandoDa409() throws Exception {
+            when(piholeService.resumo()).thenThrow(new com.kowalski.casaapi.comum.PiholeIndisponivelException("Pi-hole indisponível no momento", null));
+            when(piholeService.atualizarListas()).thenThrow(new com.kowalski.casaapi.comum.PiholeRecusouException("O Pi-hole recusou: já rodando"));
+
+            mvc.perform(get(RAIZ + "/resumo")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.mensagem").value("Pi-hole indisponível no momento"));
+            mvc.perform(post(RAIZ + "/listas/atualizar")).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.mensagem").value("O Pi-hole recusou: já rodando"));
         }
     }
 
