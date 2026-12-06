@@ -24,14 +24,19 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AuthServiceTest {
 
+    private static final String ORIGEM = "100.64.0.10";
+    private static final String ATACANTE = "100.64.0.99";
     private static final String SEGREDO = "segredo-de-teste-com-mais-de-32-caracteres";
 
-    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
+    private final BCryptPasswordEncoder encoder = spy(new BCryptPasswordEncoder(4));
     private final PessoaService repo = mock(PessoaService.class);
     private final RelogioAjustavel relogio = new RelogioAjustavel(Instant.now().truncatedTo(ChronoUnit.SECONDS));
     private JwtConfig jwtConfig;
@@ -56,7 +61,7 @@ class AuthServiceTest {
 
     @Test
     void loginCertoGeraTokenComOIdDaPessoa() {
-        LoginResponse resp = service.login("ana@exemplo.com", "senha-certa");
+        LoginResponse resp = entrar("ana@exemplo.com", "senha-certa");
 
         Jwt jwt = jwtConfig.jwtDecoder().decode(resp.token());
         assertThat(jwt.getSubject()).isEqualTo("7");
@@ -66,31 +71,79 @@ class AuthServiceTest {
 
     @Test
     void senhaErradaEEmailInexistenteDaoAMesmaMensagem() {
-        assertThatThrownBy(() -> service.login("ana@exemplo.com", "errada"))
+        assertThatThrownBy(() -> entrar("ana@exemplo.com", "errada"))
                 .isInstanceOf(BadCredentialsException.class).hasMessage("E-mail ou senha incorretos.");
-        assertThatThrownBy(() -> service.login("ninguem@exemplo.com", "x"))
+        assertThatThrownBy(() -> entrar("ninguem@exemplo.com", "x"))
                 .isInstanceOf(BadCredentialsException.class).hasMessage("E-mail ou senha incorretos.");
     }
 
     @Test
     void pessoaSemSenhaOuInativaNaoEntra() {
         ana.setAtivo(false);
-        assertThatThrownBy(() -> service.login("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
 
         ana.setAtivo(true);
         ana.setSenhaHash(null);
-        assertThatThrownBy(() -> service.login("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
     }
 
     @Test
     void cincoErrosBloqueiamPorQuinzeMinutos() {
         for (int i = 0; i < AuthService.MAX_TENTATIVAS; i++) {
-            assertThatThrownBy(() -> service.login("ANA@exemplo.com", "errada")).isInstanceOf(BadCredentialsException.class);
+            assertThatThrownBy(() -> entrar("ANA@exemplo.com", "errada")).isInstanceOf(BadCredentialsException.class);
         }
-        assertThatThrownBy(() -> service.login("ana@exemplo.com", "senha-certa")).isInstanceOf(LockedException.class);
+        assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(LockedException.class);
 
         relogio.avancar(AuthService.BLOQUEIO.plusSeconds(1));
-        assertThat(service.login("ana@exemplo.com", "senha-certa").token()).isNotBlank();
+        assertThat(entrar("ana@exemplo.com", "senha-certa").token()).isNotBlank();
+    }
+
+    @Test
+    void emailInexistenteTambemConfereASenhaParaODemorarOMesmo() {
+        assertThatThrownBy(() -> entrar("ninguem@exemplo.com", "qualquer"))
+                .isInstanceOf(BadCredentialsException.class);
+
+        verify(encoder).matches(eq("qualquer"), anyString());
+    }
+
+    @Test
+    void emailOuSenhaGrandesDemaisNemSaoConferidos() {
+        String grande = "a".repeat(AuthService.MAX_TAMANHO_EMAIL + 1);
+        assertThatThrownBy(() -> entrar(grande, "x")).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> entrar("ana@exemplo.com", "s".repeat(AuthService.MAX_TAMANHO_SENHA + 1)))
+                .isInstanceOf(BadCredentialsException.class);
+
+        assertThat(service.emailsComErro()).isZero();
+    }
+
+    @Test
+    void tentativasErradasAntigasSaemDoControle() {
+        for (int i = 0; i < 3; i++) {
+            int n = i;
+            assertThatThrownBy(() -> entrar("pessoa" + n + "@exemplo.com", "x")).isInstanceOf(BadCredentialsException.class);
+        }
+        relogio.avancar(AuthService.BLOQUEIO.plusSeconds(1));
+        assertThatThrownBy(() -> entrar("outra@exemplo.com", "x")).isInstanceOf(BadCredentialsException.class);
+
+        assertThat(service.emailsComErro()).isEqualTo(1);
+    }
+
+    @Test
+    void muitosErrosDaMesmaOrigemBloqueiamSoEssaOrigemPorQuinzeMinutos() {
+        for (int i = 0; i < AuthService.MAX_ERROS_POR_ORIGEM; i++) {
+            int n = i;
+            assertThatThrownBy(() -> service.login("pessoa" + n + "@exemplo.com", "senha-comum", ATACANTE))
+                    .isInstanceOf(BadCredentialsException.class);
+        }
+        assertThatThrownBy(() -> service.login("ana@exemplo.com", "senha-certa", ATACANTE)).isInstanceOf(LockedException.class);
+        assertThat(entrar("ana@exemplo.com", "senha-certa").token()).isNotBlank();
+
+        relogio.avancar(AuthService.BLOQUEIO.plusSeconds(1));
+        assertThat(service.login("ana@exemplo.com", "senha-certa", ATACANTE).token()).isNotBlank();
+    }
+
+    private LoginResponse entrar(String email, String senha) {
+        return service.login(email, senha, ORIGEM);
     }
 
     @Test

@@ -15,4 +15,5 @@ public record CompraRegistroResponse(
         @Schema(description = "Quantidade de parcelas", example = "10") Integer numeroParcelas,
         @Schema(description = "Pessoa", example = "PAULO") String nomePessoaCompra,
         @Schema(description = "Cartão", example = "NUBANK") String nomeCartao,
-        @Schema(description = "Quando foi cadastrada") LocalDateTime dataCadastro) { }
+        @Schema(description = "Quando foi cadastrada") LocalDateTime dataCadastro,
+        @Schema(description = "Quem cadastrou (nulo nas compras de antes desse registro)", example = "PAULO") String cadastradaPor) { }

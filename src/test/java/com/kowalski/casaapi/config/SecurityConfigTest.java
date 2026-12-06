@@ -346,10 +346,10 @@ class SecurityConfigTest {
     }
 
     @Test
-    void documentacaoSwaggerEPublica() throws Exception {
+    void documentacaoSwaggerFicaDesligadaPorPadrao() throws Exception {
         for (String rota : new String[]{"/v3/api-docs", "/swagger-ui.html", "/swagger-ui/index.html"}) {
             int status = mvc.perform(get(rota)).andReturn().getResponse().getStatus();
-            assertThat(status).as(rota).isNotIn(401, 403);
+            assertThat(status).as(rota).isEqualTo(404);
         }
     }
 

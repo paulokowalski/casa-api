@@ -45,6 +45,11 @@ As senhas ficam só no `.env`: `MONITOR_DATASOURCE_PASSWORD` e, da geração sol
 montado, o container não sobe, em vez de gravar as fotos no lugar errado. Depois de remontar o disco, o
 `remontar-discos` reinicia o container.
 
+O container roda sem root, com o usuário `casa` (UID 10001). As pastas em que a API grava precisam ser desse
+usuário: a das fotos do Crescimento (a do parágrafo acima) e a do log de erros das telas (`/var/log/casa-api`), com
+`chown -R 10001:10001 <pasta>`. O resto do que ela lê do host (`/proc`, `/sys`, `/etc/hostname`,
+`/var/lib/casa-monitor`) é legível por qualquer usuário.
+
 ### Desenvolvimento local
 
 1. Copie `config/dev-secrets.example.yaml` para `config/dev-secrets.yaml` (fora do git) e preencha
@@ -69,7 +74,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_SENHA` | não | — | Na subida, se a pessoa com esse e-mail ainda não tem senha, recebe essa senha e o papel `ADMIN` |
 | `API_KEY` | não | vazio | Chave do cabeçalho `X-API-KEY` para integrações; vazio desliga |
 | `CORS_URL` | não | `http://localhost:3000` | Origens permitidas, separadas por vírgula |
-| `SWAGGER_ENABLED` | não | `true` | `false` desliga o Swagger UI e o `/v3/api-docs` |
+| `SWAGGER_ENABLED` | não | `false` | `true` liga o Swagger UI e o `/v3/api-docs` (só no desenvolvimento) |
 | `MONITOR_DATASOURCE_URL` | não | `jdbc:mariadb://mariadb:3306/casa_monitor` | JDBC do MariaDB com o histórico do monitoramento |
 | `MONITOR_DATASOURCE_USERNAME` / `MONITOR_DATASOURCE_PASSWORD` | sim, para o histórico | `casa_monitor` / — | Usuário e senha desse banco |
 | `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos relatórios anuais do inversor importados (`POST /v1/geracao-solar/relatorio-anual`). Vazia, as telas de geração respondem 503 |
@@ -133,6 +138,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V28__compromisso_periodo.sql` | Acrescenta `compromisso.data_fim` (opcional: compromisso de vários dias, como férias, do dia `data` até `data_fim`), com o CHECK de que o fim vem depois do início. Só acrescenta: **antes** do deploy da API |
 | `V29__compromisso_repeticao.sql` | Acrescenta `compromisso.repeticao` (`NAO`, `SEMANAL`, `MENSAL` ou `ANUAL`; padrão `NAO`) e `compromisso.repetir_ate` (opcional: última data em que o compromisso se repete), com os CHECKs dos valores, de que repetição não vale para período (`data_fim`) e de que `repetir_ate` não vem antes de `data`. Só acrescenta: **antes** do deploy da API |
 | `V30__pessoa_tarifa_energia.sql` | Acrescenta `pessoa.tarifa_energia` (R$ por kWh da conta de luz, opcional e maior que zero), usada no Início para calcular a economia da energia solar em qualquer aparelho. Só acrescenta: **antes** do deploy da API |
+| `V31__compra_quem_cadastrou.sql` | Acrescenta `compra.cadastrada_por_id` (quem cadastrou, FK para `pessoa`, nula nas compras antigas) e `compra.divisao_id` (as partes de uma compra dividida entre pessoas), com índices. Quem cadastrou uma compra dividida pode editar as partes e apagar a divisão inteira; quem recebeu uma parte vê quem a lançou. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -423,16 +429,22 @@ pasta das fotos.
 
 - **Login:** `POST /v1/auth/login` com `{ "email", "senha" }` devolve um JWT. Envie em todas as outras
   chamadas como `Authorization: Bearer <token>`. Cinco senhas erradas seguidas bloqueiam o e-mail por
-  15 minutos (resposta 429).
+  15 minutos, e 20 senhas erradas vindas do mesmo endereço bloqueiam esse endereço por 15 minutos (resposta 429,
+  com aviso no log). O endereço é o do cliente: a API só aceita o `X-Forwarded-For` vindo da rede interna do Docker
+  (o nginx do front); quem chama a porta 8080 direto não consegue trocá-lo. E-mail e senha têm no máximo 254 e 128
+  caracteres.
 - **Papéis:**
   - `ADMIN` vê e altera dados de qualquer pessoa, é o único que cria, altera e exclui pessoas e o único
     que acessa o monitoramento do servidor (`/v1/servidor/**`).
   - `USUARIO` só acessa os próprios dados; pedir os de outra pessoa (por `pessoa` ou `pessoaId`) responde 403.
 - **Integrações:** o cabeçalho `X-API-KEY` (variável `API_KEY`) dá o papel `INTEGRACAO`, aceito apenas
   em `POST /v1/servidor/ventilacao` (usado pelo Home Assistant para gravar a ventilação do servidor).
-- **Rotas públicas:** login, `/actuator/health` e a documentação Swagger.
+- **Rotas públicas:** login, `/actuator/health` e a documentação Swagger (desligada por padrão; ver abaixo).
 
 ## Swagger / OpenAPI
+
+Fica desligado por padrão, para não mostrar o mapa da API a quem chega sem login. Para usar, suba com
+`SWAGGER_ENABLED=true` (desenvolvimento).
 
 - UI: `http://<host>:8080/casa-api/swagger-ui.html` (ou `http://<host>:3000/casa-api/swagger-ui.html` pelo front)
 - JSON: `/casa-api/v3/api-docs`
@@ -585,6 +597,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.7.0 — 06/12/2026
+
+Esta versão reforça a segurança do login, das compras e do contêiner, e passa a registrar quem cadastrou cada compra e a qual divisão ela pertence.
+
+- Login em POST /auth/login com bloqueio também por origem: 20 senhas erradas vindas do mesmo endereço bloqueiam esse endereço por 15 minutos, e o bloqueio fica registrado no log.
+- Login reforçado: e-mail com mais de 254 caracteres ou senha com mais de 128 são recusados, a senha é conferida mesmo quando o e-mail não existe (o tempo de resposta fica igual nos dois casos) e tentativas antigas deixam de ser guardadas.
+- Endereço real do cliente lido pelos cabeçalhos do proxy (server.forward-headers-strategy e Tomcat remoteip, aceitando só proxies da rede 172.16.0.0/12).
+- Compras: quem não é admin só cadastra compras das quais faz parte, e uma mesma pessoa não pode aparecer duas vezes na divisão.
+- Compras divididas: quem cadastrou pode editar e apagar todas as partes (apagar uma remove a divisão inteira). Quem recebeu uma parte apaga só a sua.
+- Novo campo cadastradaPor no registro de compras. Migração V31 adiciona as colunas cadastrada_por_id e divisao_id e os índices na tabela compra (sem perda de dados, é aplicada na subida da API).
+- Swagger e /v3/api-docs desligados por padrão: para ligar, defina SWAGGER_ENABLED=true.
+- Contêiner da API passa a rodar com o usuário sem privilégios casa (UID 10001), e não mais como root.
 
 ### 7.6.1 — 06/12/2026
 
