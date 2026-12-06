@@ -351,6 +351,8 @@ CREATE TABLE public.pessoa (
     renda numeric(12,2),
     orcamento_cartao numeric(12,2),
     telegram_chat_id character varying(32),
+    tarifa_energia numeric(6,4),
+    CONSTRAINT pessoa_tarifa_energia_positiva CHECK ((tarifa_energia > (0)::numeric)),
     CONSTRAINT pessoa_orcamento_cartao_positivo CHECK ((orcamento_cartao > (0)::numeric)),
     CONSTRAINT pessoa_renda_positiva CHECK ((renda > (0)::numeric)),
     CONSTRAINT pessoa_papel_check CHECK (((papel)::text = ANY ((ARRAY['ADMIN'::character varying, 'USUARIO'::character varying])::text[])))
@@ -1265,6 +1267,8 @@ CREATE TABLE IF NOT EXISTS public.compromisso (
     observacao    varchar(1000),
     alerta        varchar(15)   NOT NULL DEFAULT 'NO_DIA',
     concluido     boolean       NOT NULL DEFAULT false,
+    repeticao     varchar(10)   NOT NULL DEFAULT 'NAO',
+    repetir_ate   date,
     criado_em     timestamptz   NOT NULL DEFAULT now(),
     atualizado_em timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT compromisso_pkey PRIMARY KEY (id),
@@ -1391,6 +1395,46 @@ DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'compromisso_data_fim_depois_do_inicio') THEN
         ALTER TABLE public.compromisso ADD CONSTRAINT compromisso_data_fim_depois_do_inicio CHECK (data_fim > data);
+    END IF;
+END
+$$;
+COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.compromisso ADD COLUMN IF NOT EXISTS repeticao varchar(10) NOT NULL DEFAULT 'NAO';
+ALTER TABLE public.compromisso ADD COLUMN IF NOT EXISTS repetir_ate date;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'compromisso_repeticao_check') THEN
+        ALTER TABLE public.compromisso
+            ADD CONSTRAINT compromisso_repeticao_check CHECK (repeticao IN ('NAO', 'SEMANAL', 'MENSAL', 'ANUAL'));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'compromisso_repeticao_sem_periodo') THEN
+        ALTER TABLE public.compromisso
+            ADD CONSTRAINT compromisso_repeticao_sem_periodo CHECK (repeticao = 'NAO' OR data_fim IS NULL);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'compromisso_repetir_ate_valido') THEN
+        ALTER TABLE public.compromisso
+            ADD CONSTRAINT compromisso_repetir_ate_valido
+            CHECK (repetir_ate IS NULL OR (repeticao <> 'NAO' AND repetir_ate >= data));
+    END IF;
+END
+$$;
+COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+ALTER TABLE public.pessoa ADD COLUMN IF NOT EXISTS tarifa_energia numeric(6,4);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pessoa_tarifa_energia_positiva') THEN
+        ALTER TABLE public.pessoa
+            ADD CONSTRAINT pessoa_tarifa_energia_positiva CHECK (tarifa_energia IS NULL OR tarifa_energia > 0);
     END IF;
 END
 $$;

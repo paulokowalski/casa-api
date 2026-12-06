@@ -6,6 +6,7 @@ import lombok.Getter;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -44,6 +45,13 @@ public class Compromisso {
     @Column(nullable = false)
     private boolean concluido;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Repeticao repeticao = Repeticao.NAO;
+
+    @Column(name = "repetir_ate")
+    private LocalDate repetirAte;
+
     @Column(name = "criado_em", nullable = false)
     private Instant criadoEm = Instant.now();
 
@@ -61,6 +69,13 @@ public class Compromisso {
 
     public void definir(String titulo, LocalDate data, LocalDate dataFim, LocalTime hora, String local, String observacao,
                         Alerta alerta) {
+        definir(titulo, data, dataFim, hora, local, observacao, alerta, Repeticao.NAO, null);
+    }
+
+    public void definir(String titulo, LocalDate data, LocalDate dataFim, LocalTime hora, String local, String observacao,
+                        Alerta alerta, Repeticao repeticao, LocalDate repetirAte) {
+        this.repeticao = repeticao == null ? Repeticao.NAO : repeticao;
+        this.repetirAte = this.repeticao.repete() ? repetirAte : null;
         this.titulo = titulo;
         this.data = data;
         this.dataFim = dataFim;
@@ -74,6 +89,12 @@ public class Compromisso {
     public void marcarConcluido(boolean concluido) {
         this.concluido = concluido;
         atualizadoEm = Instant.now();
+    }
+
+    public List<LocalDate> ocorrenciasEntre(LocalDate de, LocalDate ate) {
+        if (repeticao.repete()) return repeticao.ocorrencias(data, repetirAte, de, ate);
+        LocalDate fim = dataFim == null ? data : dataFim;
+        return data.isAfter(ate) || fim.isBefore(de) ? List.of() : List.of(data);
     }
 
     public boolean ehDe(Long pessoaId) {

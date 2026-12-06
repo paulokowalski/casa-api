@@ -1,7 +1,11 @@
 package com.kowalski.casaapi.pessoa;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,5 +62,48 @@ class PessoaTest {
 
         assertThat(pessoa.ehAdmin()).isTrue();
         assertThat(pessoa.isAtivo()).isTrue();
+    }
+
+    @Test
+    void tarifaArredondaParaQuatroCasas() {
+        Pessoa pessoa = new Pessoa();
+
+        pessoa.definirTarifaEnergia(new BigDecimal("0.954449"));
+
+        assertThat(pessoa.getTarifaEnergia()).isEqualByComparingTo("0.9544").hasScaleOf(4);
+    }
+
+    @Test
+    void tarifaVaziaOuZeroApaga() {
+        Pessoa pessoa = new Pessoa();
+        pessoa.definirTarifaEnergia(new BigDecimal("0.95"));
+
+        pessoa.definirTarifaEnergia(BigDecimal.ZERO);
+        assertThat(pessoa.getTarifaEnergia()).isNull();
+
+        pessoa.definirTarifaEnergia(new BigDecimal("0.95"));
+        pessoa.definirTarifaEnergia(null);
+        assertThat(pessoa.getTarifaEnergia()).isNull();
+    }
+
+    @Test
+    void tarifaLogoAbaixoDoLimitePode() {
+        Pessoa pessoa = new Pessoa();
+
+        pessoa.definirTarifaEnergia(new BigDecimal("99.99994"));
+
+        assertThat(pessoa.getTarifaEnergia()).isEqualByComparingTo("99.9999");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-0.5", "100", "99.99995", "0.00004"})
+    void tarifaNegativaForaDoLimiteOuQueArredondaParaZeroNaoPode(String valor) {
+        Pessoa pessoa = new Pessoa();
+        pessoa.definirTarifaEnergia(new BigDecimal("0.95"));
+
+        assertThatThrownBy(() -> pessoa.definirTarifaEnergia(new BigDecimal(valor)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A tarifa é o valor de 1 kWh em reais (ex.: 0,95)");
+        assertThat(pessoa.getTarifaEnergia()).isEqualByComparingTo("0.95");
     }
 }

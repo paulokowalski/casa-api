@@ -175,4 +175,53 @@ class MinhaAgendaServiceTest {
             assertThat(i.dataFim()).isEqualTo(HOJE.plusDays(4));
         });
     }
+
+    static CompromissoInput repetindo(LocalDate data, Repeticao repeticao, LocalDate ate) {
+        return new CompromissoInput("Aula", data, LocalTime.of(19, 0), null, null, Alerta.UMA_HORA_ANTES, null, repeticao, ate);
+    }
+
+    @Test
+    void compromissoQueSeRepeteApareceEmCadaDataDoPeriodo() {
+        Compromisso c = existente(7L);
+        c.definir("Aula", HOJE.minusDays(14), null, LocalTime.of(19, 0), null, null, Alerta.NO_DIA, Repeticao.SEMANAL, null);
+        when(compromissos.queTocamOPeriodo(7L, HOJE, HOJE.plusDays(13))).thenReturn(List.of(c));
+        when(fontes.automaticos(eu, HOJE, HOJE.plusDays(13))).thenReturn(List.of());
+
+        List<ItemAgenda> itens = service.itens(HOJE, HOJE.plusDays(13));
+
+        assertThat(itens).extracting(ItemAgenda::data).containsExactly(HOJE, HOJE.plusDays(7));
+        assertThat(itens).extracting(ItemAgenda::chave).doesNotHaveDuplicates()
+                .allMatch(k -> k.startsWith("compromisso:" + c.getId() + ":"));
+        assertThat(itens.getFirst().repeteDesde()).isEqualTo(HOJE.minusDays(14));
+        assertThat(itens.getFirst().repeticao()).isEqualTo(Repeticao.SEMANAL);
+    }
+
+    @Test
+    void guardaARepeticaoEOFim() {
+        ItemAgenda r = service.criar(repetindo(HOJE, Repeticao.MENSAL, HOJE.plusMonths(6)));
+
+        assertThat(r.repeticao()).isEqualTo(Repeticao.MENSAL);
+        assertThat(r.repetirAte()).isEqualTo(HOJE.plusMonths(6));
+        assertThat(r.chave()).endsWith(":" + HOJE);
+    }
+
+    @Test
+    void repeticaoNaoValeParaPeriodoNemTerminaAntesDeComecar() {
+        CompromissoInput periodo = new CompromissoInput("Férias", HOJE, null, null, null, Alerta.NO_DIA, HOJE.plusDays(5),
+                Repeticao.ANUAL, null);
+        assertThatThrownBy(() -> service.criar(periodo)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("período");
+        assertThatThrownBy(() -> service.criar(repetindo(HOJE, Repeticao.SEMANAL, HOJE.minusDays(1))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("termina antes");
+    }
+
+    @Test
+    void compromissoQueSeRepeteNaoEMarcadoComoFeito() {
+        Compromisso c = existente(7L);
+        c.definir("Aula", HOJE, null, null, null, null, Alerta.NO_DIA, Repeticao.SEMANAL, null);
+        when(compromissos.findById(c.getId())).thenReturn(Optional.of(c));
+
+        assertThatThrownBy(() -> service.marcarConcluido(c.getId(), true)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(c.isConcluido()).isFalse();
+    }
 }

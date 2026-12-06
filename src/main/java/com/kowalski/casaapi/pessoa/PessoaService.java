@@ -96,6 +96,13 @@ public class PessoaService {
         return p;
     }
 
+    @Transactional
+    public Pessoa definirTarifaEnergia(Long id, BigDecimal reaisPorKwh) {
+        Pessoa p = referencia(id);
+        p.definirTarifaEnergia(reaisPorKwh);
+        return p;
+    }
+
     @Transactional(readOnly = true)
     public List<Pessoa> comTelegram() {
         return pessoaRepository.findByAtivoTrueAndTelegramChatIdNotNull();
