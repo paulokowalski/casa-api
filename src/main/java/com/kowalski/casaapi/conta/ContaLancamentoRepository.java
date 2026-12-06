@@ -25,6 +25,21 @@ public interface ContaLancamentoRepository extends JpaRepository<ContaLancamento
 
     List<ContaLancamento> findByContaIdOrderByCompetencia(UUID conta);
 
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            insert into conta_lancamento (conta_id, competencia, numero_parcela, vencimento, valor, valor_estimado)
+            values (:conta, :competencia, :numeroParcela, :vencimento, :valor, :valorEstimado)
+            on conflict (conta_id, competencia) do nothing
+            """)
+    int inserirSeNaoExistir(@Param("conta") UUID conta, @Param("competencia") LocalDate competencia,
+                            @Param("numeroParcela") Integer numeroParcela, @Param("vencimento") LocalDate vencimento,
+                            @Param("valor") BigDecimal valor, @Param("valorEstimado") boolean valorEstimado);
+
+    default void inserirSeNaoExistir(ContaLancamento lancamento) {
+        inserirSeNaoExistir(lancamento.getConta().getId(), lancamento.getCompetencia(), lancamento.getNumeroParcela(),
+                lancamento.getVencimento(), lancamento.getValor(), lancamento.isValorEstimado());
+    }
+
     Optional<ContaLancamento> findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(
             UUID conta, LocalDate antes);
 

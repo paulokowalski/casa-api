@@ -111,9 +111,16 @@ public class ContaService {
         List<Conta> contas = contaRepository.ativasNoPeriodo(pessoaId, de, ate);
         if (contas.isEmpty()) return List.of();
 
-        List<ContaLancamento> lancamentos = new ArrayList<>(
-                lancamentoRepository.doPeriodo(contas.stream().map(Conta::getId).toList(), de, ate));
-        lancamentos.addAll(lancamentoRepository.saveAll(lancamentosQueFaltam(contas, lancamentos, de, ate)));
+        List<UUID> ids = contas.stream().map(Conta::getId).toList();
+        List<ContaLancamento> lancamentos = lancamentoRepository.doPeriodo(ids, de, ate);
+        List<ContaLancamento> faltando = lancamentosQueFaltam(contas, lancamentos, de, ate);
+        if (!faltando.isEmpty()) {
+            faltando.stream()
+                    .sorted(Comparator.comparing((ContaLancamento l) -> l.getConta().getId())
+                            .thenComparing(ContaLancamento::getCompetencia))
+                    .forEach(lancamentoRepository::inserirSeNaoExistir);
+            lancamentos = lancamentoRepository.doPeriodo(ids, de, ate);
+        }
 
         LocalDate hoje = LocalDate.now(relogio);
         lancamentos.stream().filter(l -> l.baixaAutomaticaPendenteEm(hoje)).forEach(ContaLancamento::baixarNoVencimento);

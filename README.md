@@ -586,6 +586,16 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.6.1 — 06/12/2026
+
+Corrigida uma falha nas Contas: quando várias telas pediam os lançamentos da mesma conta ao mesmo tempo, a geração dos meses que faltavam podia dar erro ou duplicar registros.
+
+- Corrigida a geração dos lançamentos que faltam em GET /v1/contas/lancamentos: a inserção agora usa "on conflict (conta_id, competencia) do nothing" (restrição uq_lancamento_mes, que já existe), então leituras ao mesmo tempo não dão erro nem criam o mesmo mês duas vezes
+- Os lançamentos que faltam passam a ser inseridos na ordem da conta e do mês e depois relidos do banco; se nada falta, a consulta é feita uma vez só
+- Nova consulta ContaLancamentoRepository.inserirSeNaoExistir no lugar do saveAll
+- Novos testes de unidade da ordem de inserção e da leitura sem nova gravação, e teste e2e com 8 leituras simultâneas de uma conta nova conferindo 12 lançamentos sem duplicatas
+- Sem migração de banco nem configuração nova
+
 ### 7.6.0 — 06/12/2026
 
 Os compromissos da agenda agora podem se repetir toda semana, mês ou ano, e cada usuário pode guardar a tarifa de energia (R$ por kWh) para calcular a economia da energia solar.
