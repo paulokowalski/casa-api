@@ -131,6 +131,8 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V26__agenda_google.sql` | Google Agenda: cria `google_conta` (acesso de cada usuário, cifrado), `google_evento` (eventos trazidos do Google e feriados) e `google_item_enviado` (itens da casa já mandados para a agenda "Casa" no Google), com `GRANT` para o `casa_app`. Só acrescenta: **antes** do deploy da API |
 | `V27__fatura_do_cartao_paga.sql` | Cria `cartao_fatura_paga` (fatura de cada cartão marcada como paga num mês, com a data do pagamento), com `GRANT` para o `casa_app`, e marca como pagas as faturas dos meses anteriores ao mês em que roda (data do pagamento = dia do vencimento do cartão, ou dia 1 se o cartão não tiver vencimento). Só acrescenta: **antes** do deploy da API |
 | `V28__compromisso_periodo.sql` | Acrescenta `compromisso.data_fim` (opcional: compromisso de vários dias, como férias, do dia `data` até `data_fim`), com o CHECK de que o fim vem depois do início. Só acrescenta: **antes** do deploy da API |
+| `V29__compromisso_repeticao.sql` | Acrescenta `compromisso.repeticao` (`NAO`, `SEMANAL`, `MENSAL` ou `ANUAL`; padrão `NAO`) e `compromisso.repetir_ate` (opcional: última data em que o compromisso se repete), com os CHECKs dos valores, de que repetição não vale para período (`data_fim`) e de que `repetir_ate` não vem antes de `data`. Só acrescenta: **antes** do deploy da API |
+| `V30__pessoa_tarifa_energia.sql` | Acrescenta `pessoa.tarifa_energia` (R$ por kWh da conta de luz, opcional e maior que zero), usada no Início para calcular a economia da energia solar em qualquer aparelho. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -583,6 +585,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.6.0 — 06/12/2026
+
+Os compromissos da agenda agora podem se repetir toda semana, mês ou ano, e cada usuário pode guardar a tarifa de energia (R$ por kWh) para calcular a economia da energia solar.
+
+- Novos campos `repeticao` (NAO, SEMANAL, MENSAL ou ANUAL; padrão NAO) e `repetirAte` (vazio = sem fim) no cadastro de compromisso da Agenda.
+- Compromisso que se repete aparece na agenda em cada data do período consultado. Cada ocorrência tem chave própria (`compromisso:<id>:<data>`) e traz `repeticao`, `repeteDesde` e `repetirAte`. A repetição mensal no dia 31 cai no último dia dos meses mais curtos.
+- Novas validações: um período de vários dias não pode se repetir, a repetição não pode terminar antes da primeira data e um compromisso que se repete não pode ser marcado como feito.
+- Novo endpoint GET /v1/geracao-solar/tarifa para ver a tarifa de energia do usuário (só ADMIN).
+- Novo endpoint PUT /v1/geracao-solar/tarifa para gravar a tarifa (só ADMIN). Vazio ou zero apaga. O valor é arredondado para 4 casas e precisa ser maior que 0 e menor que 100.
+- Migration V29__compromisso_repeticao: colunas `repeticao` e `repetir_ate` e checks na tabela `compromisso`. Precisa ser aplicada no servidor.
+- Migration V30__pessoa_tarifa_energia: coluna `tarifa_energia numeric(6,4)` com check de valor positivo na tabela `pessoa`. Precisa ser aplicada no servidor.
+- Testes novos da repetição, da tarifa e do acesso só de ADMIN. Estrutura do banco dos testes e2e atualizada.
 
 ### 7.5.0 — 05/12/2026
 

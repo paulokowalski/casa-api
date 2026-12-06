@@ -58,7 +58,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class,
         com.kowalski.casaapi.compra.CartaoController.class,
-        com.kowalski.casaapi.pihole.PiholeController.class})
+        com.kowalski.casaapi.pihole.PiholeController.class,
+        com.kowalski.casaapi.geracao.TarifaEnergiaController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
         UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class, AdminInicial.class})
 @TestPropertySource(properties = {
@@ -77,6 +78,7 @@ class SecurityConfigTest {
     @MockitoBean com.kowalski.casaapi.compra.CartaoService cartaoService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean GeracaoService geracaoService;
+    @MockitoBean com.kowalski.casaapi.geracao.TarifaEnergiaService tarifaEnergiaService;
     @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
     @MockitoBean ServidorService servidorService;
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
@@ -193,6 +195,22 @@ class SecurityConfigTest {
         }
         mvc.perform(get("/v1/geracao-solar/2025").header("Authorization", bearer(3L))).andExpect(status().isOk());
         verify(geracaoService).doAno(2025);
+    }
+
+    @Test
+    void soAdminVeEGravaATarifaDeEnergia() throws Exception {
+        String rota = "/v1/geracao-solar/tarifa";
+        String corpo = "{\"reaisPorKwh\":0.95}";
+        mvc.perform(get(rota).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(put(rota).contentType(MediaType.APPLICATION_JSON).content(corpo).header("Authorization", bearer(1L)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(rota).header("Authorization", bearer(3L))).andExpect(status().isOk());
+        mvc.perform(put(rota).contentType(MediaType.APPLICATION_JSON).content(corpo).header("Authorization", bearer(3L)))
+                .andExpect(status().isOk());
+        verify(tarifaEnergiaService).doUsuario();
+        verify(tarifaEnergiaService).salvar(new com.kowalski.casaapi.geracao.TarifaEnergiaService.TarifaEnergia(
+                new java.math.BigDecimal("0.95")));
+        verify(geracaoService, never()).doAno(org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test

@@ -9,10 +9,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 @Entity
 @Getter @Setter
 public class Pessoa {
+
+    private static final BigDecimal TARIFA_MAXIMA = new BigDecimal("100");
 
     public static final int TAMANHO_MINIMO_SENHA = 8;
 
@@ -47,6 +50,10 @@ public class Pessoa {
     @Setter(AccessLevel.NONE)
     private String telegramChatId;
 
+    @Column(name = "tarifa_energia", precision = 6, scale = 4)
+    @Setter(AccessLevel.NONE)
+    private BigDecimal tarifaEnergia;
+
     public boolean isTemAcesso() {
         return senhaHash != null;
     }
@@ -74,6 +81,19 @@ public class Pessoa {
         String chat = telegramChatId == null || telegramChatId.isBlank() ? null : telegramChatId.strip();
         Assert.isTrue(chat == null || chat.matches("-?\\d{1,20}"), "O chat do Telegram é um número (ex.: 123456789)");
         this.telegramChatId = chat;
+    }
+
+    /** Vazio ou zero apaga; o resto é arredondado para 4 casas e precisa ficar entre 0 e 100 (exclusive). */
+    public void definirTarifaEnergia(BigDecimal reaisPorKwh) {
+        if (reaisPorKwh == null || reaisPorKwh.signum() == 0) {
+            this.tarifaEnergia = null;
+            return;
+        }
+        // confere depois de arredondar: 99,99995 vira 100,0000 e não cabe no numeric(6,4)
+        BigDecimal tarifa = reaisPorKwh.setScale(4, RoundingMode.HALF_UP);
+        Assert.isTrue(tarifa.signum() > 0 && tarifa.compareTo(TARIFA_MAXIMA) < 0,
+                "A tarifa é o valor de 1 kWh em reais (ex.: 0,95)");
+        this.tarifaEnergia = tarifa;
     }
 
     private static BigDecimal positivoOuNulo(BigDecimal valor) {

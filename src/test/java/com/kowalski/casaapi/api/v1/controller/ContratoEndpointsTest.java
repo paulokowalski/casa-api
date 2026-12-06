@@ -70,6 +70,7 @@ class ContratoEndpointsTest {
     @MockitoBean FaturaService faturaService;
     @MockitoBean RendaService rendaService;
     @MockitoBean GeracaoService geracaoService;
+    @MockitoBean com.kowalski.casaapi.geracao.TarifaEnergiaService tarifaEnergiaService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean ContaService contaService;
     @MockitoBean CarroService carroService;

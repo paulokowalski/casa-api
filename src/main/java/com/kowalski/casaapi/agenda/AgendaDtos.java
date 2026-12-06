@@ -21,10 +21,18 @@ public final class AgendaDtos {
                                    String local, String observacao,
                                    @Schema(description = "Quando avisar no Telegram (padrão NO_DIA, às 8h)") Alerta alerta,
                                    @Schema(description = "Último dia, para um compromisso de vários dias (férias); vazio = um dia só",
-                                           example = "2027-01-10") LocalDate dataFim) {
+                                           example = "2027-01-10") LocalDate dataFim,
+                                   @Schema(description = "Repete toda semana, mês ou ano a partir da data (padrão NAO)") Repeticao repeticao,
+                                   @Schema(description = "Última data da repetição; vazio = sem fim", example = "2027-12-31")
+                                   LocalDate repetirAte) {
 
         public CompromissoInput(String titulo, LocalDate data, LocalTime hora, String local, String observacao, Alerta alerta) {
-            this(titulo, data, hora, local, observacao, alerta, null);
+            this(titulo, data, hora, local, observacao, alerta, null, null, null);
+        }
+
+        public CompromissoInput(String titulo, LocalDate data, LocalTime hora, String local, String observacao, Alerta alerta,
+                                LocalDate dataFim) {
+            this(titulo, data, hora, local, observacao, alerta, dataFim, null, null);
         }
     }
 
@@ -36,11 +44,20 @@ public final class AgendaDtos {
                              @Schema(description = "Só em COMPROMISSO") UUID compromissoId,
                              @Schema(description = "Só em COMPROMISSO") Alerta alerta,
                              @Schema(description = "Tela onde ver ou resolver") String link,
-                             @Schema(description = "Último dia, se o item dura vários dias (data é o primeiro)") LocalDate dataFim) {
+                             @Schema(description = "Último dia, se o item dura vários dias (data é o primeiro)") LocalDate dataFim,
+                             @Schema(description = "Só em COMPROMISSO: se repete (data é a desta ocorrência)") Repeticao repeticao,
+                             @Schema(description = "Só em COMPROMISSO que se repete: a primeira data") LocalDate repeteDesde,
+                             @Schema(description = "Só em COMPROMISSO que se repete: a última data, se tiver") LocalDate repetirAte) {
 
         public ItemAgenda(String chave, TipoItem tipo, LocalDate data, LocalTime hora, String titulo, String detalhe, String local,
                           BigDecimal valor, boolean concluido, UUID compromissoId, Alerta alerta, String link) {
             this(chave, tipo, data, hora, titulo, detalhe, local, valor, concluido, compromissoId, alerta, link, null);
+        }
+
+        public ItemAgenda(String chave, TipoItem tipo, LocalDate data, LocalTime hora, String titulo, String detalhe, String local,
+                          BigDecimal valor, boolean concluido, UUID compromissoId, Alerta alerta, String link, LocalDate dataFim) {
+            this(chave, tipo, data, hora, titulo, detalhe, local, valor, concluido, compromissoId, alerta, link, dataFim,
+                    null, null, null);
         }
     }
 

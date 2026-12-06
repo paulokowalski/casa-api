@@ -44,8 +44,8 @@ public class MinhaAgendaService {
 
     @Transactional
     public List<ItemAgenda> itensDa(Pessoa pessoa, LocalDate de, LocalDate ate) {
-        List<ItemAgenda> r = new ArrayList<>(compromissos.queTocamOPeriodo(pessoa.getId(), de, ate)
-                .stream().map(MinhaAgendaService::item).toList());
+        List<ItemAgenda> r = new ArrayList<>(compromissos.queTocamOPeriodo(pessoa.getId(), de, ate).stream()
+                .flatMap(c -> c.ocorrenciasEntre(de, ate).stream().map(d -> item(c, d))).toList());
         r.addAll(fontes.automaticos(pessoa, de, ate));
         r.sort(Comparator.comparing(ItemAgenda::data)
                 .thenComparing(ItemAgenda::hora, Comparator.nullsFirst(Comparator.naturalOrder()))
@@ -54,8 +54,15 @@ public class MinhaAgendaService {
     }
 
     static ItemAgenda item(Compromisso c) {
-        return new ItemAgenda("compromisso:" + c.getId(), TipoItem.COMPROMISSO, c.getData(), c.getHora(), c.getTitulo(),
-                c.getObservacao(), c.getLocal(), null, c.isConcluido(), c.getId(), c.getAlerta(), "/agenda", c.getDataFim());
+        return item(c, c.getData());
+    }
+
+    static ItemAgenda item(Compromisso c, LocalDate ocorrencia) {
+        boolean repete = c.getRepeticao().repete();
+        String chave = "compromisso:" + c.getId() + (repete ? ":" + ocorrencia : "");
+        return new ItemAgenda(chave, TipoItem.COMPROMISSO, ocorrencia, c.getHora(), c.getTitulo(), c.getObservacao(),
+                c.getLocal(), null, !repete && c.isConcluido(), c.getId(), c.getAlerta(), "/agenda", c.getDataFim(),
+                c.getRepeticao(), repete ? c.getData() : null, c.getRepetirAte());
     }
 
     @Transactional(readOnly = true)
@@ -80,6 +87,8 @@ public class MinhaAgendaService {
     @Transactional
     public ItemAgenda marcarConcluido(UUID id, boolean concluido) {
         Compromisso c = meu(id);
+        if (c.getRepeticao().repete())
+            throw new IllegalArgumentException("Um compromisso que se repete não é marcado como feito; ele volta na próxima data");
         c.marcarConcluido(concluido);
         return item(c);
     }
@@ -125,8 +134,14 @@ public class MinhaAgendaService {
             throw new IllegalArgumentException("Um período não tem hora: escolha o alerta no dia ou na véspera");
         if (hora == null && alertaComHora)
             throw new IllegalArgumentException("Para avisar na hora ou 1 h antes, informe a hora");
+        Repeticao repeticao = d.repeticao() == null ? Repeticao.NAO : d.repeticao();
+        if (repeticao.repete() && dataFim != null)
+            throw new IllegalArgumentException("Um período de vários dias não se repete: marque um dia só");
+        if (repeticao.repete() && d.repetirAte() != null && d.repetirAte().isBefore(d.data()))
+            throw new IllegalArgumentException("A repetição termina antes da primeira data");
         c.definir(titulo, d.data(), dataFim, hora, limpo(d.local(), 120, "O local pode ter até 120 caracteres"),
-                limpo(d.observacao(), 1000, "A observação pode ter até 1000 caracteres"), d.alerta());
+                limpo(d.observacao(), 1000, "A observação pode ter até 1000 caracteres"), d.alerta(), repeticao,
+                d.repetirAte());
     }
 
     private static LocalDate fimDoPeriodo(CompromissoInput d) {
