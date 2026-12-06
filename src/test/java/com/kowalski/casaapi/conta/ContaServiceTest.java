@@ -42,6 +42,7 @@ class ContaServiceTest {
 
     private final Pessoa ana = Login.pessoa(Login.ANA_ID, "ANA");
     private final Pessoa bruno = Login.pessoa(Login.BRUNO_ID, "BRUNO");
+    private final List<ContaLancamento> gravados = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -53,9 +54,9 @@ class ContaServiceTest {
             if (c.getId() == null) c.setId(UUID.randomUUID());
             return c;
         });
-        when(lancamentoRepository.saveAll(anyCollection())).thenAnswer(i -> new ArrayList<>(i.getArgument(0)));
         when(lancamentoRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-        when(lancamentoRepository.doPeriodo(anyCollection(), any(), any())).thenReturn(List.of());
+        doAnswer(i -> gravados.add(i.getArgument(0))).when(lancamentoRepository).inserirSeNaoExistir(any(ContaLancamento.class));
+        when(lancamentoRepository.doPeriodo(anyCollection(), any(), any())).thenAnswer(i -> new ArrayList<>(gravados));
         when(lancamentoRepository.findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(any(), any()))
                 .thenReturn(Optional.empty());
     }
@@ -208,11 +209,40 @@ class ContaServiceTest {
         existente.setVencimento(LocalDate.of(2025, 1, 31));
         existente.setValor(new BigDecimal("77.00"));
         when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(c));
-        when(lancamentoRepository.doPeriodo(anyCollection(), any(), any())).thenReturn(List.of(existente));
+        gravados.add(existente);
 
         List<LancamentoResponse> r = service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 1));
 
         assertThat(r).extracting(l -> l.valor().toPlainString()).containsExactly("77.00", "100.00");
+    }
+
+    @Test
+    void lancamentosQueFaltamSaoInseridosNaOrdemDaContaEDoMes() {
+        Conta primeira = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
+        Conta segunda = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
+        primeira.setId(new UUID(0, 1));
+        segunda.setId(new UUID(0, 2));
+        when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(segunda, primeira));
+
+        service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 1));
+
+        assertThat(gravados).extracting(l -> l.getConta().getId() + " " + l.getCompetencia()).containsExactly(
+                primeira.getId() + " 2025-01-01", primeira.getId() + " 2025-02-01",
+                segunda.getId() + " 2025-01-01", segunda.getId() + " 2025-02-01");
+    }
+
+    @Test
+    void lancamentosQueJaExistemNaoSaoInseridosDeNovoNemRelidos() {
+        Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
+        when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(c));
+        service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 1));
+        clearInvocations(lancamentoRepository);
+
+        List<LancamentoResponse> r = service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 1));
+
+        assertThat(r).hasSize(2);
+        verify(lancamentoRepository, never()).inserirSeNaoExistir(any(ContaLancamento.class));
+        verify(lancamentoRepository, times(1)).doPeriodo(anyCollection(), any(), any());
     }
 
     @Test
@@ -346,7 +376,7 @@ class ContaServiceTest {
 
         assertThat(extrato.parcelas()).hasSize(24);
         assertThat(extrato.resumo().atrasadas()).isEqualTo(10);
-        verify(lancamentoRepository, never()).saveAll(anyCollection());
+        verify(lancamentoRepository, never()).inserirSeNaoExistir(any(ContaLancamento.class));
     }
 
     @Test

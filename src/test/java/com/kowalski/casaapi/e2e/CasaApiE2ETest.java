@@ -10,6 +10,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
 import com.sun.net.httpserver.HttpServer;
@@ -19,8 +20,13 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.kowalski.casaapi.comum.RelogioConfig.FUSO_DA_CASA;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -693,6 +699,44 @@ class CasaApiE2ETest {
                 .retrieve().body(MAPA);
         assertThat(desfeita).containsEntry("paga", false);
         assertThat(desfeita.get("dataPagamento")).isNull();
+
+        assertThat(http.delete().uri("/v1/contas/{id}", conta.getBody().get("id")).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(http.delete().uri("/v1/pessoas/" + dono).header("Authorization", token).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
+    void leiturasAoMesmoTempoDeUmaContaNovaGeramCadaLancamentoUmaVezSo() throws Exception {
+        String token = token();
+        Number dono = (Number) criarPessoa(token, "FABIO E2E " + System.nanoTime(), "fabio-" + System.nanoTime() + "@e2e.local").get("id");
+        var conta = http.post().uri("/v1/contas").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("pessoaId", dono, "descricao", "Conta paralela E2E", "tipo", "RECORRENTE", "valor", 80,
+                        "diaVencimento", 5, "competenciaInicio", "2034-01"))
+                .retrieve().toEntity(MAPA);
+        assertThat(conta.getStatusCode().value()).isEqualTo(201);
+
+        int leituras = 8;
+        var largada = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<ResponseEntity<String>>> respostas = new ArrayList<>();
+            for (int i = 0; i < leituras; i++) {
+                respostas.add(executor.submit(() -> {
+                    largada.await();
+                    return http.get().uri("/v1/contas/lancamentos?pessoaId={p}&de=2034-01&ate=2034-12", dono)
+                            .header("Authorization", token).retrieve().toEntity(String.class);
+                }));
+            }
+            largada.countDown();
+            for (var resposta : respostas) {
+                var r = resposta.get(30, TimeUnit.SECONDS);
+                assertThat(r.getStatusCode().value()).as(r.getBody()).isEqualTo(200);
+            }
+        }
+
+        var depois = http.get().uri("/v1/contas/lancamentos?pessoaId={p}&de=2034-01&ate=2034-12", dono)
+                .header("Authorization", token).retrieve().body(LISTA);
+        assertThat(depois).extracting(l -> l.get("id")).hasSize(12).doesNotHaveDuplicates();
 
         assertThat(http.delete().uri("/v1/contas/{id}", conta.getBody().get("id")).header("Authorization", token)
                 .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
