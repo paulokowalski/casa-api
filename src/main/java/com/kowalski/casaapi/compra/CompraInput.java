@@ -11,6 +11,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Schema(description = "Dados para cadastrar ou editar uma compra")
@@ -50,6 +51,9 @@ public record CompraInput(
                         .map(String::trim)
                         .filter(pessoa -> !pessoa.isBlank())
                         .toList();
+                if (pessoas.stream().map(pessoa -> pessoa.toUpperCase(Locale.ROOT)).distinct().count() < pessoas.size()) {
+                        throw new IllegalArgumentException("A mesma pessoa aparece mais de uma vez na compra");
+                }
                 BigDecimal valorPorPessoa = valorProduto.divide(BigDecimal.valueOf(pessoas.size()), 2, RoundingMode.HALF_UP);
                 return pessoas.stream().map(pessoa -> comNomePessoaEValor(pessoa, valorPorPessoa)).toList();
         }

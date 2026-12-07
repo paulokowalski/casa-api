@@ -21,7 +21,7 @@ class CompraTest {
 
     @Test
     void parcelasComecamNoMesSeguinteEArredondamParaBaixo() {
-        Compra compra = Compra.nova(dados("100.00", 3), AGORA);
+        Compra compra = Compra.nova(dados("100.00", 3), AGORA, null, null);
 
         assertThat(compra.getNomeProduto()).isEqualTo("TV");
         assertThat(compra.nomeDaPessoa()).isEqualTo("ANA");
@@ -34,7 +34,7 @@ class CompraTest {
 
     @Test
     void alterarRefazAsParcelas() {
-        Compra compra = Compra.nova(dados("100.00", 3), AGORA);
+        Compra compra = Compra.nova(dados("100.00", 3), AGORA, null, null);
 
         compra.alterar(dados("50.00", 2));
 
@@ -44,7 +44,7 @@ class CompraTest {
 
     @Test
     void valorQueFaltaDepoisDeCadaParcela() {
-        Compra compra = Compra.nova(dados("300.00", 3), AGORA);
+        Compra compra = Compra.nova(dados("300.00", 3), AGORA, null, null);
 
         assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).containsExactly(200.0, 100.0, 0.0);
         assertThat(compra.getParcelas().getLast().isUltimaParcela()).isTrue();

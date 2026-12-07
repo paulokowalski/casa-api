@@ -1,11 +1,13 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import com.kowalski.casaapi.categoria.CategoriaService;
 import com.kowalski.casaapi.comum.Competencias;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
@@ -74,15 +76,24 @@ public class CompraService {
     @Transactional
     public void salvar(CompraInput input) {
         validar(input);
-        List<DadosDaCompra> compras = input.dividirEntrePessoas().stream().map(this::dadosDe).toList();
-        compras.forEach(dados -> compraRepository.save(Compra.nova(dados, LocalDateTime.now(relogio))));
+        List<CompraInput> porPessoa = input.dividirEntrePessoas();
+        if (porPessoa.stream().noneMatch(parte -> usuarioLogado.podeAcessarNome(parte.nomePessoaCompra()))) {
+            throw new AccessDeniedException("Você só pode cadastrar compras das quais faz parte");
+        }
+        Pessoa cadastradaPor = pessoaService.porId(usuarioLogado.atual().getPessoaId())
+                .orElseThrow(() -> new AccessDeniedException("Faça login para continuar"));
+        UUID divisaoId = porPessoa.size() > 1 ? UUID.randomUUID() : null;
+        List<DadosDaCompra> compras = porPessoa.stream().map(this::dadosDe).toList();
+        compras.forEach(dados -> compraRepository.save(Compra.nova(dados, LocalDateTime.now(relogio), cadastradaPor, divisaoId)));
     }
 
     @Transactional
     public void editar(UUID id, CompraInput input) {
         validar(input);
         Compra compra = buscarDoUsuario(id);
-        usuarioLogado.nomePessoa(input.nomePessoaCompra());
+        if (!UsuarioLogado.mesmoNome(input.nomePessoaCompra(), compra.getPessoa().getNome())) {
+            usuarioLogado.nomePessoa(input.nomePessoaCompra());
+        }
         DadosDaCompra dados = dadosDe(input);
 
         compraParcelaRepository.apagarParcelasDaCompra(compra.getId());
@@ -93,7 +104,12 @@ public class CompraService {
     @Transactional
     public void remover(UUID id) {
         Assert.notNull(id, "O ID da compra é obrigatório");
-        compraRepository.delete(buscarDoUsuario(id));
+        Compra compra = buscarDoUsuario(id);
+        if (compra.getDivisaoId() != null && compra.foiCadastradaPor(usuarioLogado.atual().getPessoaId())) {
+            compraRepository.deleteAll(compraRepository.findByDivisaoId(compra.getDivisaoId()));
+            return;
+        }
+        compraRepository.delete(compra);
     }
 
     private static void validar(CompraInput input) {
@@ -112,7 +128,8 @@ public class CompraService {
 
     private Compra buscarDoUsuario(UUID id) {
         return compraRepository.findById(id)
-                .filter(c -> usuarioLogado.podeAcessar(c.getPessoa().getId()))
+                .filter(c -> usuarioLogado.podeAcessar(c.getPessoa().getId())
+                        || c.foiCadastradaPor(usuarioLogado.atual().getPessoaId()))
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Compra não encontrada"));
     }
 

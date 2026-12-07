@@ -42,7 +42,7 @@ public class UsuarioLogado {
         return u.getPapel() == Papel.ADMIN || mesmoNome(nomeDono, u.getNome());
     }
 
-    static boolean mesmoNome(String a, String b) {
+    public static boolean mesmoNome(String a, String b) {
         return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 }

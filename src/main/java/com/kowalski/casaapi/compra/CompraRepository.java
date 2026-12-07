@@ -12,12 +12,14 @@ public interface CompraRepository extends JpaRepository<Compra, UUID> {
 
     long countByTipoLancamentoId(UUID cartaoId);
 
+    List<Compra> findByDivisaoId(UUID divisaoId);
+
 
     String REGISTRO = """
             SELECT new com.kowalski.casaapi.compra.CompraRegistroResponse(
                 c.id, c.nomeProduto, c.valorProduto, c.dataCompra, c.numeroParcelas,
-                upper(p.nome), t.nome, c.dataCadastro)
-            FROM Compra c JOIN c.pessoa p JOIN c.tipoLancamento t
+                upper(p.nome), t.nome, c.dataCadastro, upper(cp.nome))
+            FROM Compra c JOIN c.pessoa p JOIN c.tipoLancamento t LEFT JOIN c.cadastradaPor cp
             """;
 
     @Query(REGISTRO)

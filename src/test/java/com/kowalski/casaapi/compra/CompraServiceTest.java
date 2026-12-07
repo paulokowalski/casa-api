@@ -4,6 +4,7 @@ import com.kowalski.casaapi.comum.RelogioConfig;
 import java.time.Clock;
 import java.time.Instant;
 
+import com.kowalski.casaapi.pessoa.Papel;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
@@ -52,6 +53,7 @@ class CompraServiceTest {
         when(tipoRepository.findById(tipoId)).thenReturn(Optional.of(TipoLancamento.builder().id(tipoId).nome("NUBANK").build()));
         when(categoriaService.buscar(categoriaId)).thenReturn(Categorias.builder().id(categoriaId).nome("MERCADO").build());
         when(pessoaService.buscarPorNome(anyString())).thenAnswer(i -> pessoaDe(i.getArgument(0)));
+        when(pessoaService.porId(any())).thenAnswer(i -> Optional.of(Login.pessoa(i.getArgument(0), "QUEM-CADASTROU")));
     }
 
     @AfterEach
@@ -106,6 +108,31 @@ class CompraServiceTest {
             assertThat(c.getParcelas()).hasSize(2)
                     .allSatisfy(p -> assertThat(p.getValorParcela()).isEqualByComparingTo("25.00"));
         });
+    }
+
+    @Test
+    void usuarioNaoCadastraCompraSoDeOutraPessoa() {
+        Login.comoAna();
+        assertThatThrownBy(() -> service.salvar(input("Bruno", "100.00", 1)))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void mesmaPessoaRepetidaNaDivisaoNaoESalva() {
+        Login.comoAna();
+        assertThatThrownBy(() -> service.salvar(input("Ana, Bruno, bruno", "100.00", 1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A mesma pessoa aparece mais de uma vez na compra");
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void adminCadastraCompraDeOutraPessoa() {
+        Login.comoAdmin();
+        service.salvar(input("Bruno", "100.00", 1));
+
+        assertThat(salvas(1)).extracting(Compra::nomeDaPessoa).containsExactly("BRUNO");
     }
 
     @Test
@@ -198,6 +225,78 @@ class CompraServiceTest {
 
         assertThatThrownBy(() -> service.remover(outra.getId())).isInstanceOf(RecursoNaoEncontradoException.class);
         verify(compraRepository, never()).delete(outra);
+    }
+
+    private Compra parteDaDivisao(String pessoa, long cadastradaPor, UUID divisaoId) {
+        Compra c = compraDe(pessoa);
+        c.setCadastradaPor(Login.pessoa(cadastradaPor, "QUEM-CADASTROU"));
+        c.setDivisaoId(divisaoId);
+        return c;
+    }
+
+    @Test
+    void compraDivididaGuardaQuemCadastrouEADivisao() {
+        Login.comoAna();
+        service.salvar(input("Ana, Bruno", "100.00", 1));
+
+        List<Compra> compras = salvas(2);
+        assertThat(compras).allSatisfy(c -> assertThat(c.foiCadastradaPor(Login.ANA_ID)).isTrue());
+        assertThat(compras.get(0).getDivisaoId()).isNotNull().isEqualTo(compras.get(1).getDivisaoId());
+    }
+
+    @Test
+    void compraDeUmaPessoaSoNaoTemDivisao() {
+        Login.comoAna();
+        service.salvar(input("Ana", "100.00", 1));
+
+        assertThat(salvas(1).get(0).getDivisaoId()).isNull();
+    }
+
+    @Test
+    void quemCadastrouApagaADivisaoInteira() {
+        Login.comoAna();
+        UUID divisao = UUID.randomUUID();
+        Compra daAna = parteDaDivisao("ANA", Login.ANA_ID, divisao);
+        Compra doBruno = parteDaDivisao("BRUNO", Login.ANA_ID, divisao);
+        when(compraRepository.findByDivisaoId(divisao)).thenReturn(List.of(daAna, doBruno));
+
+        service.remover(daAna.getId());
+
+        verify(compraRepository).deleteAll(List.of(daAna, doBruno));
+    }
+
+    @Test
+    void quemCadastrouEditaAParteDeOutraPessoa() {
+        Login.comoAna();
+        Compra doBruno = parteDaDivisao("BRUNO", Login.ANA_ID, UUID.randomUUID());
+
+        service.editar(doBruno.getId(), input("Bruno", "40.00", 1));
+
+        assertThat(doBruno.getValorProduto()).isEqualByComparingTo("40.00");
+    }
+
+    @Test
+    void quemCadastrouNaoPassaAParteParaOutraPessoa() {
+        Login.comoAna();
+        Compra minha = parteDaDivisao("ANA", Login.ANA_ID, null);
+        Compra doBruno = parteDaDivisao("BRUNO", Login.ANA_ID, UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.editar(minha.getId(), input("Bruno", "10", 1)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.editar(doBruno.getId(), input("Carla", "10", 1)))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void quemRecebeuAParteApagaSoAParteDela() {
+        Login.como(Login.BRUNO_ID, "BRUNO", Papel.USUARIO);
+        Compra doBruno = parteDaDivisao("BRUNO", Login.ANA_ID, UUID.randomUUID());
+
+        service.remover(doBruno.getId());
+
+        verify(compraRepository).delete(doBruno);
+        verify(compraRepository, never()).findByDivisaoId(any());
     }
 
     @Test
@@ -294,6 +393,6 @@ class CompraServiceTest {
     }
 
     private static CompraRegistroResponse registro(String pessoa) {
-        return new CompraRegistroResponse(UUID.randomUUID(), "TV", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, pessoa, "NUBANK", LocalDateTime.now(RELOGIO));
+        return new CompraRegistroResponse(UUID.randomUUID(), "TV", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, pessoa, "NUBANK", LocalDateTime.now(RELOGIO), null);
     }
 }

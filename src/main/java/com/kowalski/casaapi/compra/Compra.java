@@ -48,6 +48,14 @@ public class Compra {
     private LocalDateTime dataCadastro;
 
     @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cadastrada_por_id")
+    private Pessoa cadastradaPor;
+
+    @Column(name = "divisao_id")
+    private UUID divisaoId;
+
+    @JsonIgnore
     @OneToMany(mappedBy = "compra", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     private List<CompraParcela> parcelas;
 
@@ -65,13 +73,19 @@ public class Compra {
         return tipoLancamento.getNome();
     }
 
+    public boolean foiCadastradaPor(Long pessoaId) {
+        return cadastradaPor != null && cadastradaPor.getId().equals(pessoaId);
+    }
+
     public String nomeDaPessoa() {
         return pessoa.getNome().toUpperCase();
     }
 
-    public static Compra nova(DadosDaCompra dados, LocalDateTime agora) {
+    public static Compra nova(DadosDaCompra dados, LocalDateTime agora, Pessoa cadastradaPor, UUID divisaoId) {
         Compra compra = new Compra();
         compra.dataCadastro = agora;
+        compra.cadastradaPor = cadastradaPor;
+        compra.divisaoId = divisaoId;
         compra.alterar(dados);
         return compra;
     }
