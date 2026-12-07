@@ -39,6 +39,8 @@ public class CompraParcela {
 
     public double valorQueFalta() {
         if (isUltimaParcela()) return 0;
-        return valorParcela.doubleValue() * (compra.getNumeroParcelas() - numeroParcela);
+        return compra.valorDaParcelaSemSobra()
+                .multiply(BigDecimal.valueOf(compra.getNumeroParcelas() - numeroParcela))
+                .doubleValue();
     }
 }

@@ -599,6 +599,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.4 — 07/12/2026
+
+Os centavos das compras parceladas e das compras divididas entre pessoas agora fecham com o valor total, e foram adicionados testes de regras e de acesso.
+
+- Corrigida a divisão das parcelas: os centavos que sobram ficam na primeira parcela, e a soma das parcelas passa a fechar o valor da compra
+- Corrigida a divisão de uma compra entre várias pessoas: o valor de cada uma é arredondado para baixo, a sobra fica com a primeira pessoa e a soma bate com o total (antes o arredondamento podia passar do total)
+- Corrigido o valor restante da parcela, que agora é calculado pelo valor das parcelas seguintes, sem a sobra de centavos da primeira
+- Validação da compra: o número de parcelas passa a ser obrigatório, e um nome de pessoa vazio ou só com vírgulas é recusado com mensagem clara
+- Novos testes de acesso: um usuário comum recebe 403 ao usar o pessoaId de outra pessoa em /v1/contas, /v1/contas/lancamentos, /v1/faturas, /v1/rendas e /v1/orcamentos-cartao, e o admin tem acesso
+- Novos testes das regras de cartões (limites do nome e do dia de vencimento, exclusão, pagamento de fatura, estorno e virada do ano), de compras, de faturas e do acesso à família no Crescimento
+
 ### 7.7.3 — 07/12/2026
 
 Testes automatizados novos para o cadastro de crianças e as medições do Crescimento, sem mudança no funcionamento do sistema.
