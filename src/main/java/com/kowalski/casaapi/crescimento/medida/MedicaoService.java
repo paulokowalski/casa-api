@@ -12,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -41,7 +40,7 @@ public class MedicaoService {
             m.setCriancaId(c.getId());
             m.setCriadoPor(acesso.usuarioId());
         } else {
-            m.setAtualizadoEm(Instant.now());
+            m.setAtualizadoEm(relogio.instant());
         }
         aplicar(c, m, new MedicaoInput(data, pesoKg, comprimentoCm, perimetroCm, m.getObservacao()));
         return medicoes.save(m);
@@ -79,7 +78,7 @@ public class MedicaoService {
         Crianca c = criancas.carregar(criancaId, true);
         Medicao m = daCrianca(criancaId, id);
         aplicar(c, m, dados);
-        m.setAtualizadoEm(Instant.now());
+        m.setAtualizadoEm(relogio.instant());
         return avaliacao.resposta(c, medicoes.save(m));
     }
 

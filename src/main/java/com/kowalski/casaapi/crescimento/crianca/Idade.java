@@ -45,11 +45,14 @@ public final class Idade {
 
     public static String texto(LocalDate nascimento, LocalDate data) {
         if (data.isBefore(nascimento)) return "antes do nascimento";
-        Period p = Period.between(nascimento, data);
+        int meses = mesesCompletos(nascimento, data);
+        int anos = meses / 12;
+        int mesesDoAno = meses % 12;
+        int diasDoMes = dias(nascimento.plusMonths(meses), data);
         List<String> partes = new ArrayList<>();
-        if (p.getYears() > 0) partes.add(p.getYears() + (p.getYears() == 1 ? " ano" : " anos"));
-        if (p.getMonths() > 0) partes.add(p.getMonths() + (p.getMonths() == 1 ? " mês" : " meses"));
-        if (p.getDays() > 0 || partes.isEmpty()) partes.add(p.getDays() + (p.getDays() == 1 ? " dia" : " dias"));
+        if (anos > 0) partes.add(anos + (anos == 1 ? " ano" : " anos"));
+        if (mesesDoAno > 0) partes.add(mesesDoAno + (mesesDoAno == 1 ? " mês" : " meses"));
+        if (diasDoMes > 0 || partes.isEmpty()) partes.add(diasDoMes + (diasDoMes == 1 ? " dia" : " dias"));
         if (partes.size() == 1) return partes.getFirst();
         return String.join(", ", partes.subList(0, partes.size() - 1)) + " e " + partes.getLast();
     }

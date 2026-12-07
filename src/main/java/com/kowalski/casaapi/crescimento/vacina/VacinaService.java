@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -81,7 +80,7 @@ public class VacinaService {
         v.setAplicadaEm(data);
         v.setLote(limpo(lote, 40, "O lote pode ter até 40 caracteres"));
         v.setLocal(limpo(local, 80, "O local pode ter até 80 caracteres"));
-        v.setAtualizadoEm(Instant.now());
+        v.setAtualizadoEm(relogio.instant());
         return repositorio.save(v);
     }
 

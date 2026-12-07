@@ -599,6 +599,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.5 — 07/12/2026
+
+Corrige a edição de contas parceladas já encerradas e o texto da idade da criança no Crescimento, além de ampliar os testes automatizados.
+
+- Corrigida a edição de conta parcelada encerrada antes do fim: o encerramento é mantido mesmo ao aumentar as parcelas, e o primeiro mês não pode ficar depois do mês de encerramento (mensagem "Esta conta foi encerrada em MM/AAAA…")
+- Corrigido o texto da idade no Crescimento (ex.: "1 ano, 2 meses e 3 dias"): agora segue a mesma contagem de meses completos usada no resto do sistema, inclusive no fim do mês e para quem nasceu em 29 de fevereiro
+- Data de atualização de criança, registros do diário, marcos, medições e vacinas passa a vir do relógio da aplicação, como as demais datas
+- Novos testes de lançamentos de contas (pagamento, débito automático e valor real) e de contas parceladas encerradas
+- Novos testes do Crescimento: idade e prematuridade, validação dos registros do diário e linha do tempo, álbum de mesversários, fotos do registro, marcos e vacinas
+- Novos testes dos valores FIPE do Carro e das métricas da Saúde do Servidor (CPU, rede, discos, memória e período de consulta)
+
 ### 7.7.4 — 07/12/2026
 
 Os centavos das compras parceladas e das compras divididas entre pessoas agora fecham com o valor total, e foram adicionados testes de regras e de acesso.

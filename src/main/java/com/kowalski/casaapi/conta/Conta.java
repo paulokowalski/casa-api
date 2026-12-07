@@ -10,6 +10,7 @@ import org.springframework.util.Assert;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -24,6 +25,7 @@ import static com.kowalski.casaapi.comum.Competencias.vencimento;
 public class Conta {
 
     static final int TAMANHO_MAXIMO_DESCRICAO = 120;
+    private static final DateTimeFormatter MES_ANO = DateTimeFormatter.ofPattern("MM/yyyy");
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -96,7 +98,7 @@ public class Conta {
         Assert.notNull(dados.inicio(), "O primeiro mês é obrigatório");
 
         Periodo periodo = switch (dados.tipo()) {
-            case PARCELADA -> periodoParcelado(dados, parcelasAntecipadas);
+            case PARCELADA -> manterEncerramento(periodoParcelado(dados, parcelasAntecipadas), dados.inicio());
             case UNICA -> new Periodo(dados.inicio(), null, null);
             case RECORRENTE -> periodoRecorrente(dados);
         };
@@ -215,6 +217,14 @@ public class Conta {
         Assert.isTrue(total - inicial >= antecipadas,
                 "Esta conta tem " + antecipadas + " parcelas antecipadas: desfaça a antecipação antes de diminuir as parcelas");
         return new Periodo(dados.inicio().plusMonths((long) total - inicial - antecipadas), inicial, total);
+    }
+
+    private Periodo manterEncerramento(Periodo novo, LocalDate novoInicio) {
+        if (tipo != TipoConta.PARCELADA || competenciaFim == null || !foiEncerradaAntesDoFim()) return novo;
+        if (!competenciaFim.isBefore(novo.fim())) return novo;
+        Assert.isTrue(!competenciaFim.isBefore(novoInicio),
+                "Esta conta foi encerrada em " + MES_ANO.format(competenciaFim) + ": o primeiro mês não pode ser depois disso");
+        return new Periodo(competenciaFim, novo.parcelaInicial(), novo.totalParcelas());
     }
 
     private static Periodo periodoRecorrente(DadosDaConta dados) {

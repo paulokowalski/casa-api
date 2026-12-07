@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -56,7 +55,7 @@ public class MarcoService {
         });
         m.setAtingidoEm(data);
         m.setNota(nota);
-        m.setAtualizadoEm(Instant.now());
+        m.setAtualizadoEm(relogio.instant());
         repositorio.save(m);
         return new MarcoResponse(marco.id(), marco.area(), marco.texto(), SituacaoMarco.ATINGIDO, data,
                 Idade.texto(c.getNascimento(), data), nota);
