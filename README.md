@@ -599,6 +599,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.3 — 07/12/2026
+
+Testes automatizados novos para o cadastro de crianças e as medições do Crescimento, sem mudança no funcionamento do sistema.
+
+- Novos testes de unidade do CriancaService: cadastro com nome limpo, exigência de nome, nascimento e sexo, faixas das medidas ao nascer e foto de perfil só depois do cadastro
+- Testes das permissões no CriancaService: escrita exigida para criar, atualizar e excluir, e só leitura exigida para consultar
+- Teste da ordem de exclusão da criança: foto de perfil retirada antes de apagar fotos, exames e o cadastro
+- Novos testes de unidade do MedicaoService: data entre o nascimento e hoje, pelo menos uma medida, unidades (kg/cm) e limites das faixas
+- Testes da observação da medição: espaços removidos, texto vazio vira nulo e limite de 1000 caracteres
+- Testes que impedem atualizar ou excluir medição de outra criança, inclusive quando a medição vem do registro do diário
+
 ### 7.7.2 — 07/12/2026
 
 A imagem Docker passa a criar a pasta de log da API com permissão para o usuário sem privilégios que roda a aplicação.
