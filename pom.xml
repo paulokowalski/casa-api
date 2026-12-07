@@ -12,11 +12,12 @@
 
 	<groupId>com.kowalski</groupId>
 	<artifactId>casa-api</artifactId>
-	<version>7.7.0</version>
+	<version>7.7.1</version>
 	<name>casa-api</name>
 
 	<properties>
 		<java.version>25</java.version>
+		<mariadb.version>3.5.11</mariadb.version>
 	</properties>
 
 	<dependencies>
