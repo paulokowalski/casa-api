@@ -169,7 +169,7 @@ public class RegistroService {
             r.setCriancaId(c.getId());
             r.setCriadoPor(acesso.usuarioId());
         } else {
-            r.setAtualizadoEm(Instant.now());
+            r.setAtualizadoEm(relogio.instant());
         }
         Medicao m = medicoes.gravarDoRegistro(c, r.getMedicaoId(), d.data(), d.pesoKg(), d.comprimentoCm(), d.perimetroCm());
         r.setMedicaoId(m == null ? null : m.getId());

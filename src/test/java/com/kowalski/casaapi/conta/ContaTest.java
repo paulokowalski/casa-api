@@ -150,6 +150,76 @@ class ContaTest {
         assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
     }
 
+    private static DadosDaConta financiamento(String descricao, LocalDate inicio, int total) {
+        return new DadosDaConta(descricao, TipoConta.PARCELADA, CEM, 10, inicio, null, 1, total, null, false, false);
+    }
+
+    @Test
+    void editarContaParceladaEncerradaMantemOEncerramento() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        conta.alterar(financiamento("Financiamento do carro", LocalDate.of(2026, 1, 1), 12));
+
+        assertThat(conta.getDescricao()).isEqualTo("Financiamento do carro");
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+        assertThat(conta.ativaEm(LocalDate.of(2026, 8, 1))).isFalse();
+        assertThat(conta.ultimaParcelaCobrada()).isEqualTo(7);
+    }
+
+    @Test
+    void aumentarAsParcelasDeContaEncerradaNaoReabre() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        conta.alterar(financiamento("Internet", LocalDate.of(2026, 1, 1), 24));
+
+        assertThat(conta.getTotalParcelas()).isEqualTo(24);
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+    }
+
+    @Test
+    void diminuirAsParcelasAntesDoEncerramentoUsaONovoFim() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        conta.alterar(financiamento("Internet", LocalDate.of(2026, 1, 1), 5));
+
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 5, 1));
+    }
+
+    @Test
+    void contaEncerradaNaoComecaDepoisDoEncerramento() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        assertThatThrownBy(() -> conta.alterar(financiamento("Internet", LocalDate.of(2026, 9, 1), 12)))
+                .hasMessage("Esta conta foi encerrada em 07/2026: o primeiro mês não pode ser depois disso");
+        assertThat(conta.getCompetenciaInicio()).isEqualTo(LocalDate.of(2026, 1, 1));
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+    }
+
+    @Test
+    void editarContaParceladaNaoEncerradaRecalculaOFim() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+
+        conta.alterar(financiamento("Internet", LocalDate.of(2026, 1, 1), 24));
+
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2027, 12, 1));
+    }
+
+    @Test
+    void editarContaEncerradaComAntecipacaoMantemOEncerramento() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.anteciparUltimas(3, LocalDate.of(2026, 6, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        conta.alterar(financiamento("Internet", LocalDate.of(2026, 1, 1), 12));
+
+        assertThat(conta.getCompetenciaFim()).isEqualTo(LocalDate.of(2026, 7, 1));
+        assertThat(conta.getParcelasAntecipadas()).isEqualTo(3);
+    }
+
     @Test
     void naoAntecipaContaEncerradaAntesDoFim() {
         Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));

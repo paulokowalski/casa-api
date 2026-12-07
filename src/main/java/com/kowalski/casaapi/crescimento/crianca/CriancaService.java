@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -68,7 +67,7 @@ public class CriancaService {
         aplicar(c, dados);
         if (dados.fotoId() != null) fotos.exigirDaCrianca(dados.fotoId(), c.getId());
         c.setFotoId(dados.fotoId());
-        c.setAtualizadoEm(Instant.now());
+        c.setAtualizadoEm(relogio.instant());
         return resposta(criancas.save(c), true);
     }
 
