@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 @Schema(description = "Dados para cadastrar ou editar uma compra")
 public record CompraInput(
@@ -40,22 +41,36 @@ public record CompraInput(
                 Assert.hasText(nomeProduto, "O nome do produto é obrigatório");
                 Assert.notNull(tipoLancamentoId, "O tipo de lançamento é obrigatório");
                 Assert.notNull(categoriaId, "Escolha a categoria da compra");
-                Assert.hasText(nomePessoaCompra, "O nome da pessoa é obrigatório");
+                Assert.isTrue(!pessoas().isEmpty(), "O nome da pessoa é obrigatório");
                 Assert.notNull(valorProduto, "O valor do produto é obrigatório");
                 Assert.notNull(dataCompra, "A data da compra é obrigatória");
+                Assert.notNull(numeroParcelas, "O número de parcelas é obrigatório");
                 Assert.isTrue(numeroParcelas > 0, "O número de parcelas deve ser maior que zero");
         }
 
+        /** Divide o valor entre as pessoas; os centavos que sobram ficam com a primeira, e a soma fecha o total. */
         public List<CompraInput> dividirEntrePessoas() {
-                List<String> pessoas = Arrays.stream(nomePessoaCompra.split(","))
-                        .map(String::trim)
-                        .filter(pessoa -> !pessoa.isBlank())
-                        .toList();
+                List<String> pessoas = pessoas();
+                Assert.isTrue(!pessoas.isEmpty(), "O nome da pessoa é obrigatório");
                 if (pessoas.stream().map(pessoa -> pessoa.toUpperCase(Locale.ROOT)).distinct().count() < pessoas.size()) {
                         throw new IllegalArgumentException("A mesma pessoa aparece mais de uma vez na compra");
                 }
-                BigDecimal valorPorPessoa = valorProduto.divide(BigDecimal.valueOf(pessoas.size()), 2, RoundingMode.HALF_UP);
-                return pessoas.stream().map(pessoa -> comNomePessoaEValor(pessoa, valorPorPessoa)).toList();
+                BigDecimal quantidade = BigDecimal.valueOf(pessoas.size());
+                BigDecimal valorPorPessoa = valorProduto.divide(quantidade, 2, RoundingMode.DOWN);
+                BigDecimal valorDaPrimeira = valorProduto.subtract(valorPorPessoa.multiply(quantidade)).add(valorPorPessoa);
+                return IntStream.range(0, pessoas.size())
+                        .mapToObj(i -> comNomePessoaEValor(pessoas.get(i), i == 0 ? valorDaPrimeira : valorPorPessoa))
+                        .toList();
+        }
+
+        private List<String> pessoas() {
+                if (nomePessoaCompra == null) {
+                        return List.of();
+                }
+                return Arrays.stream(nomePessoaCompra.split(","))
+                        .map(String::trim)
+                        .filter(pessoa -> !pessoa.isBlank())
+                        .toList();
         }
 
         public DadosDaCompra paraDados(Pessoa pessoa, TipoLancamento cartao, Categorias categoria) {

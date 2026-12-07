@@ -104,14 +104,20 @@ public class Compra {
     private void gerarParcelas() {
         if (parcelas == null) parcelas = new ArrayList<>();
         parcelas.clear();
-        BigDecimal valorParcela = valorProduto.divide(BigDecimal.valueOf(numeroParcelas), ESCALA_DECIMAL, RoundingMode.DOWN);
+        BigDecimal valorParcela = valorDaParcelaSemSobra();
+        BigDecimal valorDaPrimeira = valorProduto.subtract(valorParcela.multiply(BigDecimal.valueOf(numeroParcelas))).add(valorParcela);
         for (int numero = 1; numero <= numeroParcelas; numero++) {
             parcelas.add(CompraParcela.builder()
                     .compra(this)
                     .numeroParcela(numero)
-                    .valorParcela(valorParcela)
+                    .valorParcela(numero == 1 ? valorDaPrimeira : valorParcela)
                     .dataParcela(dataCompra.plusMonths(numero))
                     .build());
         }
+    }
+
+    /** Valor de cada parcela a partir da segunda; os centavos que sobram da divisão ficam na primeira. */
+    BigDecimal valorDaParcelaSemSobra() {
+        return valorProduto.divide(BigDecimal.valueOf(numeroParcelas), ESCALA_DECIMAL, RoundingMode.DOWN);
     }
 }

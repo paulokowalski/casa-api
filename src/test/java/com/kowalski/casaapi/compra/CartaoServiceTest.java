@@ -188,4 +188,138 @@ class CartaoServiceTest {
                 .isInstanceOf(RecursoNaoEncontradoException.class);
         verify(pagamentos, never()).save(any());
     }
+
+    @Test
+    void diaDeVencimento1E31SaoAceitos() {
+        when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.criar(new CartaoInput("INTER", 1)).diaVencimento()).isEqualTo(1);
+        assertThat(service.criar(new CartaoInput("C6", 31)).diaVencimento()).isEqualTo(31);
+    }
+
+    @Test
+    void nomeComAte60CaracteresEAceitoEComMaisERecusado() {
+        when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.criar(new CartaoInput("A".repeat(60), 5)).nome()).hasSize(60);
+        assertThatThrownBy(() -> service.criar(new CartaoInput("A".repeat(61), 5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O nome pode ter até 60 caracteres");
+    }
+
+    @Test
+    void espacosEmVoltaNaoContamNoLimiteDoNome() {
+        when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(service.criar(new CartaoInput("  " + "A".repeat(60) + "  ", 5)).nome()).hasSize(60);
+    }
+
+    @Test
+    void criarSemDadosERecusado() {
+        assertThatThrownBy(() -> service.criar(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Informe o nome do cartão");
+        assertThatThrownBy(() -> service.criar(new CartaoInput(null, 5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Informe o nome do cartão");
+        verify(cartoes, never()).save(any());
+    }
+
+    @Test
+    void atualizarLimpaONomeEAceitaOProprioNome() {
+        TipoLancamento c = cartao("NUBANK", 5);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+
+        var r = service.atualizar(c.getId(), new CartaoInput("  NuBank ", null));
+
+        assertThat(r.nome()).isEqualTo("NuBank");
+        assertThat(c.getDiaVencimento()).isNull();
+        verify(cartoes).existsByNomeIgnoreCaseAndIdNot("NuBank", c.getId());
+    }
+
+    @Test
+    void atualizarNaoRepeteNomeDeOutroCartao() {
+        TipoLancamento c = cartao("NUBANK", 5);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+        when(cartoes.existsByNomeIgnoreCaseAndIdNot("C6", c.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.atualizar(c.getId(), new CartaoInput("C6", 5)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Já existe um cartão com esse nome");
+        assertThat(c.getNome()).isEqualTo("NUBANK");
+    }
+
+    @Test
+    void atualizarComDiaInvalidoNaoMudaOCartao() {
+        TipoLancamento c = cartao("NUBANK", 5);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+
+        assertThatThrownBy(() -> service.atualizar(c.getId(), new CartaoInput("NUBANK", 32)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O dia de vencimento vai de 1 a 31");
+        assertThat(c.getDiaVencimento()).isEqualTo(5);
+    }
+
+    @Test
+    void atualizarCartaoInexistente() {
+        assertThatThrownBy(() -> service.atualizar(UUID.randomUUID(), new CartaoInput("C6", 5)))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+    }
+
+    @Test
+    void naoExcluiCartaoComUmaCompraEAMensagemFicaNoSingular() {
+        TipoLancamento c = cartao("NUBANK", 5);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+        when(compras.countByTipoLancamentoId(c.getId())).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.excluir(c.getId()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O cartão tem 1 compra e não pode ser excluído");
+        verify(cartoes, never()).delete(any());
+    }
+
+    @Test
+    void marcarComoPagaComDataInformadaUsaEssaData() {
+        TipoLancamento c = cartao("C6", 10);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+
+        var r = service.marcarFatura(c.getId(), LocalDate.of(2026, 11, 1), new SituacaoDaFaturaInput(true, LocalDate.of(2026, 11, 10)));
+
+        assertThat(r.ano()).isEqualTo(2026);
+        assertThat(r.mes()).isEqualTo(11);
+        assertThat(r.dataPagamento()).isEqualTo(LocalDate.of(2026, 11, 10));
+        verify(pagamentos).save(argThat(p -> p.getDataPagamento().equals(LocalDate.of(2026, 11, 10))));
+    }
+
+    @Test
+    void marcarFaturaSemDadosERecusado() {
+        assertThatThrownBy(() -> service.marcarFatura(UUID.randomUUID(), LocalDate.of(2026, 12, 1), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Informe se a fatura está paga");
+        verifyNoInteractions(pagamentos);
+    }
+
+    @Test
+    void estornoDiminuiOTotalDaFatura() {
+        TipoLancamento c = cartao("C6", 10);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+        when(parcelas.parcelasDoCartao(c.getId())).thenReturn(List.of(
+                parcela("TV", "2026-12-15", "100.00"),
+                parcela("ESTORNO TV", "2026-12-20", "-30.00")));
+
+        assertThat(service.faturas(c.getId())).singleElement()
+                .satisfies(f -> assertThat(f.total()).isEqualByComparingTo("70.00"));
+    }
+
+    @Test
+    void faturasDeDezembroEJaneiroFicamSeparadasNaViradaDoAno() {
+        TipoLancamento c = cartao("C6", 10);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+        when(parcelas.parcelasDoCartao(c.getId())).thenReturn(List.of(
+                parcela("TV", "2027-01-01", "10.00"),
+                parcela("SOFA", "2026-12-31", "20.00")));
+
+        assertThat(service.faturas(c.getId())).extracting(f -> f.ano() + "-" + f.mes() + "=" + f.total())
+                .containsExactly("2027-1=10.00", "2026-12=20.00");
+    }
 }

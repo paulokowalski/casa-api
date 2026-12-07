@@ -22,6 +22,7 @@ import org.springframework.security.access.AccessDeniedException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -93,7 +94,9 @@ class CompraServiceTest {
         assertThat(compra.getParcelas()).extracting(CompraParcela::getNumeroParcela).containsExactly(1, 2, 3);
         assertThat(compra.getParcelas()).extracting(CompraParcela::getDataParcela).containsExactly(
                 LocalDate.of(2026, 2, 15), LocalDate.of(2026, 3, 15), LocalDate.of(2026, 4, 15));
-        assertThat(compra.getParcelas()).allSatisfy(p -> assertThat(p.getValorParcela()).isEqualByComparingTo("33.33"));
+        assertThat(compra.getParcelas()).extracting(CompraParcela::getValorParcela)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("33.34"), new BigDecimal("33.33"), new BigDecimal("33.33"));
     }
 
     @Test
@@ -136,11 +139,13 @@ class CompraServiceTest {
     }
 
     @Test
-    void rateioArredondaMetadeParaCima() {
-        assertThat(input("A,B,C", "100.00", 1).dividirEntrePessoas())
-                .allSatisfy(i -> assertThat(i.valorProduto()).isEqualByComparingTo("33.33"));
-        assertThat(input("A,B", "0.05", 1).dividirEntrePessoas())
-                .allSatisfy(i -> assertThat(i.valorProduto()).isEqualByComparingTo("0.03"));
+    void rateioDeixaOsCentavosQueSobramComAPrimeiraPessoa() {
+        assertThat(input("A,B,C", "100.00", 1).dividirEntrePessoas()).extracting(CompraInput::valorProduto)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("33.34"), new BigDecimal("33.33"), new BigDecimal("33.33"));
+        assertThat(input("A,B", "0.05", 1).dividirEntrePessoas()).extracting(CompraInput::valorProduto)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("0.03"), new BigDecimal("0.02"));
     }
 
     @Test
@@ -390,6 +395,213 @@ class CompraServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.buscarPorPeriodo("2026/01", "2026-02", "ANA", "TODOS"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void salvarGravaADataDeCadastroNoFusoDaCasa() {
+        Login.comoAna();
+        service.salvar(input("Ana", "100.00", 1));
+
+        assertThat(salvas(1).get(0).getDataCadastro()).isEqualTo(LocalDateTime.of(2026, 11, 23, 12, 0));
+    }
+
+    @Test
+    void salvarSemDadosERecusado() {
+        Login.comoAna();
+        assertThatThrownBy(() -> service.salvar(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Os dados da compra são obrigatórios");
+    }
+
+    @Test
+    void usuarioCadastraDivisaoEmQueNaoEOPrimeiroEOsCentavosFicamComOPrimeiro() {
+        Login.comoAna();
+        service.salvar(input("Bruno, Ana", "0.05", 1));
+
+        List<Compra> compras = salvas(2);
+        assertThat(compras).extracting(Compra::nomeDaPessoa).containsExactly("BRUNO", "ANA");
+        assertThat(compras).extracting(Compra::getValorProduto)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("0.03"), new BigDecimal("0.02"));
+    }
+
+    @Test
+    void cartaoInexistenteNaoSalvaNada() {
+        Login.comoAna();
+        UUID outroCartao = UUID.randomUUID();
+        when(tipoRepository.findById(outroCartao)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.salvar(new CompraInput("geladeira", BigDecimal.TEN, LocalDate.of(2026, 1, 15), 1,
+                "Ana", outroCartao, categoriaId)))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void loginSemPessoaCadastradaNaoSalva() {
+        Login.comoAna();
+        when(pessoaService.porId(Login.ANA_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.salvar(input("Ana", "100.00", 1)))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void editarCompraInexistenteDa404() {
+        Login.comoAdmin();
+        assertThatThrownBy(() -> service.editar(UUID.randomUUID(), input("Ana", "10", 1)))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void editarSemDadosERecusado() {
+        Login.comoAna();
+        Compra c = compraDe("ANA");
+
+        assertThatThrownBy(() -> service.editar(c.getId(), null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Os dados da compra são obrigatórios");
+        verify(parcelaRepository, never()).apagarParcelasDaCompra(any());
+    }
+
+    @Test
+    void editarMantemQuemCadastrouEADivisao() {
+        Login.comoAna();
+        UUID divisao = UUID.randomUUID();
+        Compra doBruno = parteDaDivisao("BRUNO", Login.ANA_ID, divisao);
+
+        service.editar(doBruno.getId(), input(" bruno ", "40.00", 2));
+
+        assertThat(doBruno.getDivisaoId()).isEqualTo(divisao);
+        assertThat(doBruno.foiCadastradaPor(Login.ANA_ID)).isTrue();
+        assertThat(doBruno.nomeDaPessoa()).isEqualTo("BRUNO");
+    }
+
+    @Test
+    void removerSemIdERecusado() {
+        Login.comoAna();
+        assertThatThrownBy(() -> service.remover(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O ID da compra é obrigatório");
+    }
+
+    @Test
+    void adminRemoveParteDeDivisaoQueNaoCadastrouApagaSoEla() {
+        Login.comoAdmin();
+        Compra doBruno = parteDaDivisao("BRUNO", Login.ANA_ID, UUID.randomUUID());
+
+        service.remover(doBruno.getId());
+
+        verify(compraRepository).delete(doBruno);
+        verify(compraRepository, never()).deleteAll(any());
+    }
+
+    @Test
+    void usuarioFiltraPorCartaoSoNasPropriasCompras() {
+        Login.comoAna();
+        service.buscarTodos(null, " nubank ");
+
+        verify(compraRepository).listarRegistrosDaPessoaECartao("ANA", "nubank");
+    }
+
+    @Test
+    void cartaoTodosEmMinusculasNaoFiltra() {
+        Login.comoAdmin();
+        service.buscarTodos(null, " todos ");
+
+        verify(compraRepository).listarRegistros();
+    }
+
+    @Test
+    void parcelasDoMesExigemAnoMesPessoaECartao() {
+        assertThatThrownBy(() -> service.buscarPorMesENome(" ", "11", "ANA", "TODOS", "TODOS"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("O ano é obrigatório");
+        assertThatThrownBy(() -> service.buscarPorMesENome("2026", null, "ANA", "TODOS", "TODOS"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("O mês é obrigatório");
+        assertThatThrownBy(() -> service.buscarPorMesENome("2026", "11", "", "TODOS", "TODOS"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("A pessoa é obrigatória");
+        assertThatThrownBy(() -> service.buscarPorMesENome("2026", "11", "ANA", null, "TODOS"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("O cartão é obrigatório");
+        verifyNoInteractions(parcelaRepository);
+    }
+
+    @Test
+    void parcelasDoMesComCartaoTodosEmMinusculasNaoFiltramPorCartao() {
+        when(parcelaRepository.buscarPorPeriodo(any(), any(), any())).thenReturn(List.of());
+
+        service.buscarPorMesENome("2026", "11", "ANA", "todos", "TODOS");
+
+        verify(parcelaRepository).buscarPorPeriodo(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1), "ANA");
+        verify(parcelaRepository, never()).buscarPorPeriodoECartao(any(), any(), any(), any());
+    }
+
+    private List<CompraParcela> parcelasDeUmaCompraEm3Vezes() {
+        Compra compra = Compra.nova(new DadosDaCompra("tv", new BigDecimal("300.00"), LocalDate.of(2026, 8, 10), 3,
+                pessoaDe("ANA"), TipoLancamento.builder().id(tipoId).nome("NUBANK").build(), null), LocalDateTime.now(RELOGIO), null, null);
+        compra.setId(UUID.randomUUID());
+        return compra.getParcelas();
+    }
+
+    @Test
+    void parcelasDoMesFiltramSoAsUltimasParcelas() {
+        when(parcelaRepository.buscarPorPeriodo(any(), any(), any())).thenReturn(parcelasDeUmaCompraEm3Vezes());
+
+        CompraResponse r = service.buscarPorMesENome("2026", "11", "ANA", "TODOS", "SIM");
+
+        assertThat(r.compras()).singleElement().satisfies(p -> assertThat(p.numeroParcela()).isEqualTo(3));
+    }
+
+    @Test
+    void periodoNaoFiltraUltimaParcela() {
+        when(parcelaRepository.buscarPorPeriodo(any(), any(), any())).thenReturn(parcelasDeUmaCompraEm3Vezes());
+
+        CompraResponse r = service.buscarPorPeriodo("2026-09", "2026-11", "ANA", "TODOS");
+
+        assertThat(r.compras()).extracting(CompraParcelaResponse::numeroParcela).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    void periodoDe36MesesContandoOsDoisExtremosEAceito() {
+        when(parcelaRepository.buscarPorPeriodo(any(), any(), any())).thenReturn(List.of());
+
+        service.buscarPorPeriodo("2026-01", "2028-12", "ANA", "TODOS");
+
+        verify(parcelaRepository).buscarPorPeriodo(LocalDate.of(2026, 1, 1), LocalDate.of(2029, 1, 1), "ANA");
+    }
+
+    @Test
+    void periodoDe37MesesERecusado() {
+        assertThatThrownBy(() -> service.buscarPorPeriodo("2026-01", "2029-01", "ANA", "TODOS"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O período pode ter no máximo 36 meses");
+        verifyNoInteractions(parcelaRepository);
+    }
+
+    @Test
+    void periodoExigePessoa() {
+        assertThatThrownBy(() -> service.buscarPorPeriodo("2026-01", "2026-02", " ", "TODOS"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("A pessoa é obrigatória");
+    }
+
+    @Test
+    void periodoSemCartaoNaoFiltraPorCartao() {
+        when(parcelaRepository.buscarPorPeriodo(any(), any(), any())).thenReturn(List.of());
+
+        service.buscarPorPeriodo("2026-01", "2026-01", "ANA", null);
+
+        verify(parcelaRepository).buscarPorPeriodo(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 2, 1), "ANA");
+    }
+
+    @Test
+    void totaisDosCartoesDeDezembroVaoAtePrimeiroDeJaneiro() {
+        List<TotalDoCartao> totais = List.of(new TotalDoCartao(tipoId, "NUBANK", 10, new BigDecimal("150.00")));
+        when(parcelaRepository.totaisPorCartaoComVencimento(Login.ANA_ID, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1)))
+                .thenReturn(totais);
+
+        assertThat(service.totaisDosCartoesComVencimento(Login.ANA_ID, YearMonth.of(2026, 12))).isSameAs(totais);
     }
 
     private static CompraRegistroResponse registro(String pessoa) {
