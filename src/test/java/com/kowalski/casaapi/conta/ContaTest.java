@@ -221,6 +221,26 @@ class ContaTest {
     }
 
     @Test
+    void contaEncerradaNaoContaAsParcelasQueNaoSeraoCobradas() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        assertThat(conta.situacaoEm(LocalDate.of(2026, 4, 1))).isEqualTo(new SituacaoDasParcelas(4, 3, new BigDecimal("300.00")));
+        assertThat(conta.situacaoEm(LocalDate.of(2026, 7, 1))).isEqualTo(new SituacaoDasParcelas(7, 0, new BigDecimal("0.00")));
+        assertThat(conta.situacaoEm(LocalDate.of(2025, 12, 1))).isEqualTo(new SituacaoDasParcelas(null, 7, new BigDecimal("700.00")));
+        assertThat(conta.situacaoEm(LocalDate.of(2026, 8, 1))).isEqualTo(new SituacaoDasParcelas(null, 0, new BigDecimal("0.00")));
+    }
+
+    @Test
+    void contaEncerradaComAntecipacaoContaAteOEncerramento() {
+        Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
+        conta.anteciparUltimas(3, LocalDate.of(2026, 6, 1));
+        conta.encerrarAntesDe(LocalDate.of(2026, 8, 1));
+
+        assertThat(conta.situacaoEm(LocalDate.of(2026, 6, 1))).isEqualTo(new SituacaoDasParcelas(6, 1, CEM));
+    }
+
+    @Test
     void naoAntecipaContaEncerradaAntesDoFim() {
         Conta conta = financiamentoDe12(LocalDate.of(2026, 1, 1));
         conta.encerrarAntesDe(LocalDate.of(2026, 9, 1));

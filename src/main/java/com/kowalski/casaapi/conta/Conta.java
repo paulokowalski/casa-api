@@ -148,11 +148,11 @@ public class Conta {
     public SituacaoDasParcelas situacaoEm(LocalDate mesAtual) {
         if (tipo != TipoConta.PARCELADA) return SituacaoDasParcelas.NAO_PARCELADA;
         if (mesAtual.isBefore(competenciaInicio)) {
-            return SituacaoDasParcelas.de(null, totalParcelas - parcelaInicial + 1 - parcelasAntecipadas, valor);
+            return SituacaoDasParcelas.de(null, ultimaParcelaCobrada() - parcelaInicial + 1, valor);
         }
         if (ativaEm(mesAtual)) {
             int atual = parcelaNoMes(mesAtual);
-            return SituacaoDasParcelas.de(atual, totalParcelas - atual - parcelasAntecipadas, valor);
+            return SituacaoDasParcelas.de(atual, ultimaParcelaCobrada() - atual, valor);
         }
         return SituacaoDasParcelas.de(null, 0, valor);
     }
