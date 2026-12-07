@@ -5,7 +5,8 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp clean package -DskipTests
 
 FROM eclipse-temurin:25-jre-noble
-RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin casa
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin casa \
+    && install -d -o casa -g casa /var/log/casa-api
 WORKDIR /app
 
 ARG JAR_FILE=/build/target/*.jar
