@@ -48,7 +48,8 @@ montado, o container não sobe, em vez de gravar as fotos no lugar errado. Depoi
 O container roda sem root, com o usuário `casa` (UID 10001). As pastas em que a API grava precisam ser desse
 usuário: a das fotos do Crescimento (a do parágrafo acima) e a do log de erros das telas (`/var/log/casa-api`), com
 `chown -R 10001:10001 <pasta>`. O resto do que ela lê do host (`/proc`, `/sys`, `/etc/hostname`,
-`/var/lib/casa-monitor`) é legível por qualquer usuário.
+`/var/lib/casa-monitor`) é legível por qualquer usuário. A imagem já traz `/var/log/casa-api` criada com dono `casa`:
+sem a pasta montada (e2e, testes locais), o log de erros das telas fica dentro do container e a API sobe normalmente.
 
 ### Desenvolvimento local
 
@@ -597,6 +598,12 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.7.2 — 07/12/2026
+
+A imagem Docker passa a criar a pasta de log da API com permissão para o usuário sem privilégios que roda a aplicação.
+
+- Pasta /var/log/casa-api criada na imagem Docker, com dono e grupo casa (uid 10001), para que a API consiga gravar os logs sem rodar como root
 
 ### 7.7.1 — 06/12/2026
 
