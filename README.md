@@ -599,6 +599,14 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.6 — 07/12/2026
+
+Contas parceladas encerradas antes do fim passam a mostrar só as parcelas restantes que ainda serão cobradas, e o valor restante acompanha essa contagem.
+
+- Corrigido o cálculo de parcelas restantes e do valor restante de contas parceladas encerradas antes do fim: as parcelas depois do encerramento deixam de ser contadas.
+- Contagem de parcelas restantes agora usa a última parcela cobrada, inclusive antes do início da conta e em contas com parcelas antecipadas.
+- Novos testes em ContaTest para conta encerrada, com e sem antecipação.
+
 ### 7.7.5 — 07/12/2026
 
 Corrige a edição de contas parceladas já encerradas e o texto da idade da criança no Crescimento, além de ampliar os testes automatizados.
