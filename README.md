@@ -598,6 +598,12 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.1 — 06/12/2026
+
+Versão do driver JDBC do MariaDB, usado no monitoramento, fixada em 3.5.11.
+
+- Propriedade mariadb.version (3.5.11) adicionada ao pom.xml. Ela substitui a versão do mariadb-java-client definida pelo Spring Boot.
+
 ### 7.7.0 — 06/12/2026
 
 Esta versão reforça a segurança do login, das compras e do contêiner, e passa a registrar quem cadastrou cada compra e a qual divisão ela pertence.
