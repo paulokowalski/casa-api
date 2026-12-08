@@ -100,6 +100,7 @@ class MarcoServiceTest {
         assertThat(m.getAtingidoEm()).isEqualTo(HOJE);
         assertThat(m.getNota()).isEqualTo("rolou no tapete");
         assertThat(m.getAtualizadoEm()).isEqualTo(Instant.parse("2026-11-23T15:00:00Z"));
+        assertThat(m.getCriadoEm()).isEqualTo(Instant.parse("2026-11-23T15:00:00Z"));
         assertThat(r.situacao()).isEqualTo(SituacaoMarco.ATINGIDO);
         assertThat(r.idadeAoAtingir()).isEqualTo("6 meses e 22 dias");
     }

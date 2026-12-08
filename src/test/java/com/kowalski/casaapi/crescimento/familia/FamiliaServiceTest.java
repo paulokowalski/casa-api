@@ -33,7 +33,7 @@ class FamiliaServiceTest {
     final DiretorioUsuarios usuarios = mock(DiretorioUsuarios.class);
     final long[] logado = {ANA};
     final AcessoFamilia acesso = new AcessoFamilia(membros, () -> logado[0]);
-    final FamiliaService service = new FamiliaService(familias, membros, acesso, usuarios);
+    final FamiliaService service = new FamiliaService(familias, membros, acesso, usuarios, java.time.Clock.systemUTC());
 
     final Familia familia = new Familia();
     final List<FamiliaMembro> doGrupo = new ArrayList<>();

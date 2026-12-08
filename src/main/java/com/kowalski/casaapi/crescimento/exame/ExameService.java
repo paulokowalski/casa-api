@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -39,17 +41,17 @@ public class ExameService {
     private final FotoStorage storage;
     private final ProcessadorImagem processador;
     private final Clock relogio;
+    private final TransactionTemplate tx;
 
-    @Transactional
     public ExameResponse enviar(UUID criancaId, byte[] dados, String nomeArquivo, ExameInput d) {
-        Crianca c = crianca(criancaId, true);
+        Crianca c = Objects.requireNonNull(tx.execute(_ -> crianca(criancaId, true)));
         if (dados == null || dados.length == 0) throw new IllegalArgumentException("Escolha o arquivo do exame");
         if (dados.length > TAMANHO_MAXIMO) throw new IllegalArgumentException("O arquivo é grande demais. O limite é de 25 MB.");
         Exame e = new Exame();
         aplicar(e, c, d);
         String sha = sha256(dados);
-        var existente = exames.findByCriancaIdAndSha256(criancaId, sha);
-        if (existente.isPresent()) return resposta(existente.get(), true);
+        var existente = tx.execute(_ -> exames.findByCriancaIdAndSha256(criancaId, sha).map(x -> resposta(x, true)));
+        if (existente != null && existente.isPresent()) return existente.get();
 
         TipoExame tipo = detectar(dados);
         byte[] gravar = tipo == TipoExame.PDF ? dados : processador.processarOriginal(dados);
@@ -64,9 +66,11 @@ public class ExameService {
             e.setBytes((long) gravar.length);
             e.setSha256(sha);
             e.setEnviadoPor(acesso.usuarioId());
-            e = exames.saveAndFlush(e);
-            apagarSeDesfizer(chave);
-            return resposta(e, false);
+            e.setCriadoEm(relogio.instant());
+            return tx.execute(_ -> {
+                apagarSeDesfizer(chave);
+                return resposta(exames.saveAndFlush(e), false);
+            });
         } catch (RuntimeException ex) {
             apagarArquivo(chave);
             throw ex;

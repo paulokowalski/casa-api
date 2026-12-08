@@ -37,10 +37,9 @@ public class CompraParcela {
         return this.getCompra().getNumeroParcelas().equals(this.getNumeroParcela());
     }
 
-    public double valorQueFalta() {
-        if (isUltimaParcela()) return 0;
+    public BigDecimal valorQueFalta() {
+        if (isUltimaParcela()) return BigDecimal.ZERO.setScale(2);
         return compra.valorDaParcelaSemSobra()
-                .multiply(BigDecimal.valueOf(compra.getNumeroParcelas() - numeroParcela))
-                .doubleValue();
+                .multiply(BigDecimal.valueOf(compra.getNumeroParcelas() - numeroParcela));
     }
 }

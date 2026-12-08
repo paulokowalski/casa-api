@@ -49,8 +49,8 @@ public class Registro {
     private Long criadoPor;
 
     @Column(nullable = false)
-    private Instant criadoEm = Instant.now();
+    private Instant criadoEm;
 
     @Column(nullable = false)
-    private Instant atualizadoEm = Instant.now();
+    private Instant atualizadoEm;
 }

@@ -48,6 +48,7 @@ public class InternetService {
     private volatile boolean tabelasProntas;
     private String ultimoLidoEm;
     private LocalDateTime ultimoTesteGravado;
+    private final Object preparoDasTabelas = new Object();
     private String ip;
     private boolean ipCarregado;
     private int minutosComPerda;
@@ -71,6 +72,7 @@ public class InternetService {
 
     synchronized void coletar(LocalDateTime agora, Instant instante) {
         if (!props.habilitado() || !leitor.habilitado() || !prepararTabelas()) return;
+        carregarUltimoIp();
         try {
             List<EventosHost.Evento> eventos = new ArrayList<>();
             Map<String, Object> i = leitor.internet();
@@ -218,16 +220,25 @@ public class InternetService {
 
     private boolean prepararTabelas() {
         if (tabelasProntas) return true;
-        try {
-            repository.criarTabelas();
-            if (!ipCarregado) {
-                ip = repository.ultimoIp();
-                ipCarregado = true;
+        synchronized (preparoDasTabelas) {
+            if (tabelasProntas) return true;
+            try {
+                repository.criarTabelas();
+                tabelasProntas = true;
+            } catch (DataAccessException e) {
+                log.warn("Monitoramento: MariaDB indisponível (internet): {}", e.getMostSpecificCause().getMessage());
             }
-            tabelasProntas = true;
-        } catch (DataAccessException e) {
-            log.warn("Monitoramento: MariaDB indisponível (internet): {}", e.getMostSpecificCause().getMessage());
+            return tabelasProntas;
         }
-        return tabelasProntas;
+    }
+
+    private void carregarUltimoIp() {
+        if (ipCarregado) return;
+        try {
+            ip = repository.ultimoIp();
+            ipCarregado = true;
+        } catch (DataAccessException e) {
+            log.warn("Monitoramento: não foi possível ler o último IP: {}", e.getMostSpecificCause().getMessage());
+        }
     }
 }

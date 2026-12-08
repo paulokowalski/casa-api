@@ -56,7 +56,7 @@ class PessoaTest {
     @Test
     void tornarAdminTambemAtiva() {
         Pessoa pessoa = new Pessoa();
-        pessoa.setAtivo(false);
+        pessoa.desativar();
 
         pessoa.tornarAdmin();
 

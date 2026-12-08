@@ -12,10 +12,15 @@ import java.util.UUID;
 @Repository
 public interface ContaRepository extends JpaRepository<Conta, UUID> {
 
-    List<Conta> findByPessoaIdOrderByDescricaoAsc(Long pessoaId);
+    @Query("""
+            select c from Conta c join fetch c.pessoa left join fetch c.categoria
+            where c.pessoa.id = :pessoaId
+            order by c.descricao
+            """)
+    List<Conta> findByPessoaIdOrderByDescricaoAsc(@Param("pessoaId") Long pessoaId);
 
     @Query("""
-            select c from Conta c
+            select c from Conta c join fetch c.pessoa left join fetch c.categoria
             where c.pessoa.id = :pessoaId
               and c.competenciaInicio <= :ate
               and (c.competenciaFim is null or c.competenciaFim >= :de)

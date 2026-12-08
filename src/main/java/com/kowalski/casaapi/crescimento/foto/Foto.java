@@ -47,5 +47,5 @@ public class Foto {
     private Short ordem;
 
     @Column(name = "criado_em", nullable = false)
-    private Instant criadaEm = Instant.now();
+    private Instant criadaEm;
 }

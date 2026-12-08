@@ -42,6 +42,18 @@ class ApiExceptionHandlerValidacaoTest {
         void excluirPessoaComRegistros() {
             throw new DataIntegrityViolationException("violates foreign key constraint compra_pessoa_id_fkey");
         }
+
+        @PostMapping("/cartao")
+        void cartaoRepetido() {
+            throw new DataIntegrityViolationException("duplicate key", new org.hibernate.exception.ConstraintViolationException(
+                    "duplicate key", new java.sql.SQLException("duplicate key", "23505"), "uq_tipo_lancamento_nome"));
+        }
+
+        @PostMapping("/repetido")
+        void outroRepetido() {
+            throw new DataIntegrityViolationException("duplicate key", new org.hibernate.exception.ConstraintViolationException(
+                    "duplicate key", new java.sql.SQLException("duplicate key", "23505"), "uq_outra_coisa"));
+        }
     }
 
     private final MockMvc mvc = mvc();
@@ -67,6 +79,16 @@ class ApiExceptionHandlerValidacaoTest {
         mvc.perform(delete("/pessoa"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.mensagem").value("Não foi possível concluir: o registro está ligado a outros dados."));
+    }
+
+    @Test
+    void nomeDeCartaoRepetidoRespondeAMensagemDoCartao() throws Exception {
+        mvc.perform(post("/cartao"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensagem").value("Já existe um cartão com esse nome"));
+        mvc.perform(post("/repetido"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensagem").value("Não foi possível concluir: já existe um registro com esses dados."));
     }
 
     @Test

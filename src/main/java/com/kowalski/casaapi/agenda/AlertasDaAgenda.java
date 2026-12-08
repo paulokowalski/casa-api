@@ -18,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Slf4j
 @Component
@@ -36,17 +37,22 @@ public class AlertasDaAgenda {
     private final AlertaEnviadoRepository enviados;
     private final Telegram telegram;
     private final Clock relogio;
+    private final ReentrantLock enviando = new ReentrantLock();
 
     @Scheduled(cron = "${agenda.alertas-cron:0 */5 * * * *}", zone = "America/Sao_Paulo")
     public void enviarPendentes() {
-        if (!telegram.disponivel()) return;
-        LocalDateTime agora = LocalDateTime.now(relogio);
-        for (Pessoa p : pessoas.comTelegram()) {
-            try {
-                enviarDa(p, agora);
-            } catch (RuntimeException e) {
-                log.warn("Agenda: falha ao montar os alertas da pessoa {} ({})", p.getId(), e.getClass().getSimpleName());
+        if (!telegram.disponivel() || !enviando.tryLock()) return;
+        try {
+            LocalDateTime agora = LocalDateTime.now(relogio);
+            for (Pessoa p : pessoas.comTelegram()) {
+                try {
+                    enviarDa(p, agora);
+                } catch (RuntimeException e) {
+                    log.warn("Agenda: falha ao montar os alertas da pessoa {} ({})", p.getId(), e.getClass().getSimpleName());
+                }
             }
+        } finally {
+            enviando.unlock();
         }
     }
 

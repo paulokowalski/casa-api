@@ -53,7 +53,7 @@ class AuthServiceTest {
         ana.setId(7L);
         ana.setNome("Ana");
         ana.setEmail("ana@exemplo.com");
-        ana.setPapel(Papel.USUARIO);
+        ana.definirPapel(Papel.USUARIO);
         ana.setSenhaHash(encoder.encode("senha-certa"));
         when(repo.porEmail(anyString())).thenReturn(Optional.empty());
         when(repo.porEmail("ana@exemplo.com")).thenReturn(Optional.of(ana));
@@ -79,10 +79,10 @@ class AuthServiceTest {
 
     @Test
     void pessoaSemSenhaOuInativaNaoEntra() {
-        ana.setAtivo(false);
+        ana.desativar();
         assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
 
-        ana.setAtivo(true);
+        ana.ativar();
         ana.setSenhaHash(null);
         assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
     }

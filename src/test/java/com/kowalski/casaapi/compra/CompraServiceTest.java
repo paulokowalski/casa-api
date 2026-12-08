@@ -596,12 +596,17 @@ class CompraServiceTest {
     }
 
     @Test
-    void totaisDosCartoesDeDezembroVaoAtePrimeiroDeJaneiro() {
-        List<TotalDoCartao> totais = List.of(new TotalDoCartao(tipoId, "NUBANK", 10, new BigDecimal("150.00")));
-        when(parcelaRepository.totaisPorCartaoComVencimento(Login.ANA_ID, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1)))
-                .thenReturn(totais);
+    void totaisDosCartoesDeDezembroAJaneiroSeparadosPorMesNumaConsultaSo() {
+        when(parcelaRepository.totaisPorCartaoEMesComVencimento(Login.ANA_ID, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 1)))
+                .thenReturn(List.of(
+                        new TotalDoCartaoNoMes(2027, 1, tipoId, "NUBANK", 10, new BigDecimal("80.00")),
+                        new TotalDoCartaoNoMes(2026, 12, tipoId, "NUBANK", 10, new BigDecimal("150.00"))));
 
-        assertThat(service.totaisDosCartoesComVencimento(Login.ANA_ID, YearMonth.of(2026, 12))).isSameAs(totais);
+        var r = service.totaisDosCartoesComVencimento(Login.ANA_ID, YearMonth.of(2026, 12), YearMonth.of(2027, 1));
+
+        assertThat(r.keySet()).containsExactly(YearMonth.of(2026, 12), YearMonth.of(2027, 1));
+        assertThat(r.get(YearMonth.of(2026, 12))).singleElement()
+                .satisfies(t -> assertThat(t.total()).isEqualByComparingTo("150.00"));
     }
 
     private static CompraRegistroResponse registro(String pessoa) {

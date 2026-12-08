@@ -74,6 +74,7 @@ public class VacinaService {
             n.setCriancaId(c.getId());
             n.setVacinaId(vacinaId);
             n.setRegistradoPor(acesso.usuarioId());
+            n.setCriadoEm(relogio.instant());
             return n;
         });
         v.setNome(nome);

@@ -18,6 +18,8 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -53,17 +55,23 @@ public class FontesDaAgenda {
 
     List<ItemAgenda> faturas(Long pessoaId, LocalDate de, LocalDate ate) {
         List<ItemAgenda> r = new ArrayList<>();
-        for (YearMonth mes = YearMonth.from(de); !mes.isAfter(YearMonth.from(ate)); mes = mes.plusMonths(1)) {
+        YearMonth primeiro = YearMonth.from(de);
+        YearMonth ultimo = YearMonth.from(ate);
+        Map<YearMonth, List<TotalDoCartao>> totais = compras.totaisDosCartoesComVencimento(pessoaId, primeiro, ultimo);
+        if (totais.isEmpty()) return r;
+        Set<YearMonth> pagos = faturas.mesesPagos(pessoaId, primeiro, ultimo);
+        for (var doCartao : totais.entrySet()) {
+            YearMonth mes = doCartao.getKey();
             LocalDate competencia = mes.atDay(1);
             List<ItemAgenda> doMes = new ArrayList<>();
-            for (TotalDoCartao t : compras.totaisDosCartoesComVencimento(pessoaId, mes)) {
+            for (TotalDoCartao t : doCartao.getValue()) {
                 LocalDate vencimento = Competencias.vencimento(competencia, t.diaVencimento());
                 if (t.total().signum() <= 0 || vencimento.isBefore(de) || vencimento.isAfter(ate)) continue;
                 doMes.add(new ItemAgenda("fatura:" + t.cartaoId() + ":" + mes, TipoItem.FATURA, vencimento, null,
                         "Fatura " + t.cartao(), null, null, t.total(), false, null, null, "/gestao-cartao"));
             }
             if (doMes.isEmpty()) continue;
-            boolean paga = faturas.obter(pessoaId, competencia).paga();
+            boolean paga = pagos.contains(mes);
             doMes.forEach(f -> r.add(paga ? comoPaga(f) : f));
         }
         return r;

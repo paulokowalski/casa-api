@@ -51,6 +51,7 @@ public class MarcoService {
             novo.setCriancaId(criancaId);
             novo.setMarcoId(marcoId);
             novo.setMarcadoPor(acesso.usuarioId());
+            novo.setCriadoEm(relogio.instant());
             return novo;
         });
         m.setAtingidoEm(data);

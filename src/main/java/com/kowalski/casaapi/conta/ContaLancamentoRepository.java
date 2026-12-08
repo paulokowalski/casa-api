@@ -10,14 +10,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface ContaLancamentoRepository extends JpaRepository<ContaLancamento, UUID> {
 
     @Query("""
-            select l from ContaLancamento l
+            select l from ContaLancamento l join fetch l.conta
             where l.conta.id in :contas and l.competencia between :de and :ate
             order by l.competencia, l.vencimento, l.conta.descricao
             """)
@@ -40,12 +39,25 @@ public interface ContaLancamentoRepository extends JpaRepository<ContaLancamento
                 lancamento.getVencimento(), lancamento.getValor(), lancamento.isValorEstimado());
     }
 
-    Optional<ContaLancamento> findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(
-            UUID conta, LocalDate antes);
+    @Query("""
+            select new com.kowalski.casaapi.conta.ValorReal(l.conta.id, l.competencia, l.valor)
+            from ContaLancamento l
+            where l.conta.id in :contas and l.competencia < :antes and l.valorEstimado = false
+            """)
+    List<ValorReal> valoresReais(@Param("contas") Collection<UUID> contas, @Param("antes") LocalDate antes);
 
     @Modifying
     @Query("delete from ContaLancamento l where l.conta.id = :conta and l.paga = false and l.competencia >= :aPartirDe")
     int removerNaoPagosAPartirDe(@Param("conta") UUID conta, @Param("aPartirDe") LocalDate aPartirDe);
+
+    @Modifying
+    @Query("""
+            delete from ContaLancamento l
+            where l.conta.id = :conta and l.paga = false and l.baixaManual = false and l.competencia >= :aPartirDe
+              and (l.valorEstimado = true or :manterValorInformado = false)
+            """)
+    int removerGeradosAPartirDe(@Param("conta") UUID conta, @Param("aPartirDe") LocalDate aPartirDe,
+                                @Param("manterValorInformado") boolean manterValorInformado);
 
     @Modifying
     @Query("""

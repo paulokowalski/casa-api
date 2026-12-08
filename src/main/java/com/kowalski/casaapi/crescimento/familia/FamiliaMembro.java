@@ -27,5 +27,5 @@ public class FamiliaMembro {
     private PapelFamilia papel;
 
     @Column(nullable = false)
-    private Instant criadoEm = Instant.now();
+    private Instant criadoEm;
 }

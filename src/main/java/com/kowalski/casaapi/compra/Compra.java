@@ -2,9 +2,9 @@ package com.kowalski.casaapi.compra;
 
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
+import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -15,13 +15,15 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Builder
-@Getter @Setter
-@AllArgsConstructor
-@RequiredArgsConstructor
+@Builder(access = AccessLevel.PACKAGE)
+@Getter
+@Setter(AccessLevel.PACKAGE)
+@AllArgsConstructor(access = AccessLevel.PACKAGE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Compra {
 
     private static final int ESCALA_DECIMAL = 2;
+    public static final int MAXIMO_DE_PARCELAS = 120;
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -39,7 +41,6 @@ public class Compra {
     @Column(name = "numero_parcelas")
     private Integer numeroParcelas;
 
-    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "pessoa_id", nullable = false)
     private Pessoa pessoa;
@@ -47,7 +48,6 @@ public class Compra {
     @Column(name = "criado_em")
     private LocalDateTime dataCadastro;
 
-    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cadastrada_por_id")
     private Pessoa cadastradaPor;
@@ -55,17 +55,14 @@ public class Compra {
     @Column(name = "divisao_id")
     private UUID divisaoId;
 
-    @JsonIgnore
     @OneToMany(mappedBy = "compra", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
     private List<CompraParcela> parcelas;
 
-    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cartao_id", nullable = false)
     private TipoLancamento tipoLancamento;
 
-    @JsonIgnore
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categorias categoria;
 
@@ -91,6 +88,8 @@ public class Compra {
     }
 
     public void alterar(DadosDaCompra dados) {
+        Assert.isTrue(dados.numeroParcelas() != null && dados.numeroParcelas() >= 1 && dados.numeroParcelas() <= MAXIMO_DE_PARCELAS,
+                "O número de parcelas deve ser de 1 a " + MAXIMO_DE_PARCELAS);
         this.nomeProduto = dados.nomeProduto().toUpperCase();
         this.tipoLancamento = dados.cartao();
         this.categoria = dados.categoria();

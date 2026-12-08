@@ -1460,3 +1460,35 @@ $$;
 CREATE INDEX IF NOT EXISTS compra_cadastrada_por_id_idx ON public.compra (cadastrada_por_id);
 CREATE INDEX IF NOT EXISTS compra_divisao_id_idx ON public.compra (divisao_id) WHERE divisao_id IS NOT NULL;
 COMMIT;
+
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'ck_compra_numero_parcelas_maximo' AND conrelid = 'public.compra'::regclass) THEN
+        ALTER TABLE public.compra ADD CONSTRAINT ck_compra_numero_parcelas_maximo CHECK (numero_parcelas <= 120) NOT VALID;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                   WHERE conname = 'ck_conta_total_parcelas_maximo' AND conrelid = 'public.conta'::regclass) THEN
+        ALTER TABLE public.conta ADD CONSTRAINT ck_conta_total_parcelas_maximo CHECK (total_parcelas IS NULL OR total_parcelas <= 600) NOT VALID;
+    END IF;
+END
+$$;
+
+ALTER TABLE public.compra VALIDATE CONSTRAINT ck_compra_numero_parcelas_maximo;
+ALTER TABLE public.conta VALIDATE CONSTRAINT ck_conta_total_parcelas_maximo;
+COMMIT;
+
+SET lock_timeout = '5s';
+
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS uq_tipo_lancamento_nome ON public.tipo_lancamento (upper(btrim(nome)));
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+               WHERE NOT i.indisvalid AND c.relname = 'uq_tipo_lancamento_nome') THEN
+        RAISE EXCEPTION 'O índice uq_tipo_lancamento_nome ficou inválido (há cartões com o mesmo nome). Junte os cartões repetidos, apague o índice com DROP INDEX CONCURRENTLY e rode o script de novo';
+    END IF;
+END $$;

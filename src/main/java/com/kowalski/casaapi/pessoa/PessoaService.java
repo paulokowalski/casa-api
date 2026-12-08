@@ -148,8 +148,9 @@ public class PessoaService {
                     throw new IllegalArgumentException("Já existe uma pessoa com este nome.");
                 });
         pessoa.alterarDados(in.nome(), in.email());
-        if (in.papel() != null) pessoa.setPapel(in.papel());
-        if (in.ativo() != null) pessoa.setAtivo(in.ativo());
+        if (in.papel() != null) pessoa.definirPapel(in.papel());
+        if (Boolean.TRUE.equals(in.ativo())) pessoa.ativar();
+        if (Boolean.FALSE.equals(in.ativo())) pessoa.desativar();
         if (in.renda() != null) pessoa.definirRenda(in.renda());
         if (in.orcamentoCartao() != null) pessoa.definirOrcamentoCartao(in.orcamentoCartao());
         if (in.senha() != null && !in.senha().isEmpty()) pessoa.definirSenha(in.senha(), passwordEncoder);

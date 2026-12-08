@@ -72,7 +72,7 @@ public class MinhaAgendaService {
 
     @Transactional
     public ItemAgenda criar(CompromissoInput dados) {
-        Compromisso c = Compromisso.novo(usuarioLogado.atual().getPessoaId());
+        Compromisso c = Compromisso.novo(usuarioLogado.atual().getPessoaId(), relogio.instant());
         aplicar(c, dados);
         return item(compromissos.save(c));
     }
@@ -90,6 +90,7 @@ public class MinhaAgendaService {
         if (c.getRepeticao().repete())
             throw new IllegalArgumentException("Um compromisso que se repete não é marcado como feito; ele volta na próxima data");
         c.marcarConcluido(concluido);
+        c.alteradoEm(relogio.instant());
         return item(c);
     }
 
@@ -142,6 +143,7 @@ public class MinhaAgendaService {
         c.definir(titulo, d.data(), dataFim, hora, limpo(d.local(), 120, "O local pode ter até 120 caracteres"),
                 limpo(d.observacao(), 1000, "A observação pode ter até 1000 caracteres"), d.alerta(), repeticao,
                 d.repetirAte());
+        c.alteradoEm(relogio.instant());
     }
 
     private static LocalDate fimDoPeriodo(CompromissoInput d) {

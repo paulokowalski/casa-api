@@ -56,6 +56,8 @@ public class CriancaService {
         acesso.exigirEscrita(familiaId);
         Crianca c = new Crianca();
         c.setFamiliaId(familiaId);
+        c.setCriadoEm(relogio.instant());
+        c.setAtualizadoEm(c.getCriadoEm());
         aplicar(c, dados);
         if (dados.fotoId() != null) throw new IllegalArgumentException("Envie a foto de perfil depois de cadastrar a criança");
         return resposta(criancas.save(c), true);

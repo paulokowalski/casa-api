@@ -53,18 +53,24 @@ public class Compromisso {
     private LocalDate repetirAte;
 
     @Column(name = "criado_em", nullable = false)
-    private Instant criadoEm = Instant.now();
+    private Instant criadoEm;
 
     @Column(name = "atualizado_em", nullable = false)
-    private Instant atualizadoEm = Instant.now();
+    private Instant atualizadoEm;
 
     protected Compromisso() {
     }
 
-    public static Compromisso novo(Long pessoaId) {
+    public static Compromisso novo(Long pessoaId, Instant agora) {
         Compromisso c = new Compromisso();
         c.pessoaId = pessoaId;
+        c.criadoEm = agora;
+        c.atualizadoEm = agora;
         return c;
+    }
+
+    public void alteradoEm(Instant agora) {
+        atualizadoEm = agora;
     }
 
     public void definir(String titulo, LocalDate data, LocalDate dataFim, LocalTime hora, String local, String observacao,
@@ -83,12 +89,10 @@ public class Compromisso {
         this.local = local;
         this.observacao = observacao;
         this.alerta = alerta == null ? Alerta.NO_DIA : alerta;
-        atualizadoEm = Instant.now();
     }
 
     public void marcarConcluido(boolean concluido) {
         this.concluido = concluido;
-        atualizadoEm = Instant.now();
     }
 
     public List<LocalDate> ocorrenciasEntre(LocalDate de, LocalDate ate) {

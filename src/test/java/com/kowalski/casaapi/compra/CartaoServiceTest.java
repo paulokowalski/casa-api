@@ -2,6 +2,7 @@ package com.kowalski.casaapi.compra;
 
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
+import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import org.junit.jupiter.api.Test;
@@ -98,10 +99,12 @@ class CartaoServiceTest {
     @Test
     void listaComAQuantidadeDeCompras() {
         TipoLancamento c = cartao("NUBANK", 5);
-        when(cartoes.findAllByOrderByNomeAsc()).thenReturn(List.of(c));
-        when(compras.countByTipoLancamentoId(c.getId())).thenReturn(2L);
+        TipoLancamento semCompras = cartao("INTER", 10);
+        when(cartoes.findAllByOrderByNomeAsc()).thenReturn(List.of(semCompras, c));
+        when(compras.quantidadePorCartao()).thenReturn(List.of(new ComprasDoCartao(c.getId(), 2)));
 
-        assertThat(service.listar()).singleElement().satisfies(x -> assertThat(x.compras()).isEqualTo(2));
+        assertThat(service.listar()).extracting(CartaoResponse::compras).containsExactly(0L, 2L);
+        verify(compras, never()).countByTipoLancamentoId(any());
     }
 
     static ParcelaDaFatura parcela(String produto, String vencimento, String valor) {

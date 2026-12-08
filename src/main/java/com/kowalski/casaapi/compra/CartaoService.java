@@ -33,7 +33,11 @@ public class CartaoService {
 
     @Transactional(readOnly = true)
     public List<CartaoResponse> listar() {
-        return cartoes.findAllByOrderByNomeAsc().stream().map(this::resposta).toList();
+        Map<UUID, Long> quantidades = compras.quantidadePorCartao().stream()
+                .collect(Collectors.toMap(ComprasDoCartao::cartao, ComprasDoCartao::quantidade));
+        return cartoes.findAllByOrderByNomeAsc().stream()
+                .map(c -> new CartaoResponse(c.getId(), c.getNome(), c.getDiaVencimento(), quantidades.getOrDefault(c.getId(), 0L)))
+                .toList();
     }
 
     @Transactional(readOnly = true)

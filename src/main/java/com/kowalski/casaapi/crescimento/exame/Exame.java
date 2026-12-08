@@ -51,5 +51,5 @@ public class Exame {
     private Long enviadoPor;
 
     @Column(nullable = false)
-    private Instant criadoEm = Instant.now();
+    private Instant criadoEm;
 }

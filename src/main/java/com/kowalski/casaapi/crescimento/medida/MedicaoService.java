@@ -39,6 +39,8 @@ public class MedicaoService {
             m = new Medicao();
             m.setCriancaId(c.getId());
             m.setCriadoPor(acesso.usuarioId());
+            m.setCriadoEm(relogio.instant());
+            m.setAtualizadoEm(m.getCriadoEm());
         } else {
             m.setAtualizadoEm(relogio.instant());
         }
@@ -69,6 +71,8 @@ public class MedicaoService {
         Medicao m = new Medicao();
         m.setCriancaId(criancaId);
         m.setCriadoPor(acesso.usuarioId());
+        m.setCriadoEm(relogio.instant());
+        m.setAtualizadoEm(m.getCriadoEm());
         aplicar(c, m, dados);
         return avaliacao.resposta(c, medicoes.save(m));
     }

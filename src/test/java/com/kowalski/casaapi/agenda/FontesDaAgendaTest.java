@@ -11,7 +11,6 @@ import com.kowalski.casaapi.crescimento.agenda.AgendaService;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.Compromisso;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.CompromissoDaCrianca;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.TipoCompromisso;
-import com.kowalski.casaapi.fatura.FaturaResponse;
 import com.kowalski.casaapi.fatura.FaturaService;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +20,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +45,7 @@ class FontesDaAgendaTest {
     @BeforeEach
     void preparar() {
         pessoa.setId(7L);
-        when(compras.totaisDosCartoesComVencimento(anyLong(), any())).thenReturn(List.of());
+        when(compras.totaisDosCartoesComVencimento(anyLong(), any(), any())).thenReturn(Map.of());
     }
 
     static LancamentoResponse lancamento(String descricao, LocalDate vencimento, boolean paga) {
@@ -71,11 +72,12 @@ class FontesDaAgendaTest {
         UUID nubank = UUID.randomUUID();
         UUID inter = UUID.randomUUID();
         UUID zerado = UUID.randomUUID();
-        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2027, 2))).thenReturn(List.of(
-                new TotalDoCartao(inter, "INTER", 5, new BigDecimal("80.00")),
-                new TotalDoCartao(nubank, "NUBANK", 31, new BigDecimal("1500.00")),
-                new TotalDoCartao(zerado, "ESTORNADO", 10, BigDecimal.ZERO)));
-        when(faturas.obter(7L, LocalDate.of(2027, 2, 1))).thenReturn(FaturaResponse.naoPaga(LocalDate.of(2027, 2, 1)));
+        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2027, 2), YearMonth.of(2027, 2))).thenReturn(Map.of(
+                YearMonth.of(2027, 2), List.of(
+                        new TotalDoCartao(inter, "INTER", 5, new BigDecimal("80.00")),
+                        new TotalDoCartao(nubank, "NUBANK", 31, new BigDecimal("1500.00")),
+                        new TotalDoCartao(zerado, "ESTORNADO", 10, BigDecimal.ZERO))));
+        when(faturas.mesesPagos(7L, YearMonth.of(2027, 2), YearMonth.of(2027, 2))).thenReturn(Set.of());
 
         List<ItemAgenda> r = fontes.faturas(7L, LocalDate.of(2027, 2, 6), LocalDate.of(2027, 2, 28));
 
@@ -90,11 +92,26 @@ class FontesDaAgendaTest {
 
     @Test
     void faturaPagaDoMesMarcaOsCartoesComoConcluidos() {
-        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2026, 12)))
-                .thenReturn(List.of(new TotalDoCartao(UUID.randomUUID(), "NUBANK", 10, new BigDecimal("50.00"))));
-        when(faturas.obter(7L, DE)).thenReturn(FaturaResponse.paga(DE, LocalDate.of(2026, 12, 9)));
+        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2026, 12), YearMonth.of(2026, 12))).thenReturn(Map.of(
+                YearMonth.of(2026, 12), List.of(new TotalDoCartao(UUID.randomUUID(), "NUBANK", 10, new BigDecimal("50.00")))));
+        when(faturas.mesesPagos(7L, YearMonth.of(2026, 12), YearMonth.of(2026, 12))).thenReturn(Set.of(YearMonth.of(2026, 12)));
 
         assertThat(fontes.faturas(7L, DE, ATE)).singleElement().satisfies(f -> assertThat(f.concluido()).isTrue());
+    }
+
+    @Test
+    void variosMesesSaoLidosNumaConsultaSoESoOMesPagoFicaConcluido() {
+        UUID nubank = UUID.randomUUID();
+        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2026, 12), YearMonth.of(2027, 1))).thenReturn(new java.util.TreeMap<>(Map.of(
+                YearMonth.of(2026, 12), List.of(new TotalDoCartao(nubank, "NUBANK", 10, new BigDecimal("50.00"))),
+                YearMonth.of(2027, 1), List.of(new TotalDoCartao(nubank, "NUBANK", 10, new BigDecimal("70.00"))))));
+        when(faturas.mesesPagos(7L, YearMonth.of(2026, 12), YearMonth.of(2027, 1))).thenReturn(Set.of(YearMonth.of(2026, 12)));
+
+        assertThat(fontes.faturas(7L, DE, LocalDate.of(2027, 1, 31)))
+                .extracting(ItemAgenda::data, ItemAgenda::concluido)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 12, 10), true),
+                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2027, 1, 10), false));
+        verify(compras, times(1)).totaisDosCartoesComVencimento(anyLong(), any(), any());
     }
 
     @Test

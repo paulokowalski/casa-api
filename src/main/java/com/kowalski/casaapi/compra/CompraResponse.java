@@ -23,7 +23,7 @@ public record CompraResponse(
         return new CompraParcelaResponse(
                 cp.getCompra().getId().toString(),
                 cp.getCompra().getNomeProduto().toUpperCase(),
-                cp.getValorParcela().doubleValue(),
+                cp.getValorParcela(),
                 cp.getDataParcela(),
                 cp.getCompra().getDataCompra(),
                 cp.getCompra().getNumeroParcelas(),
@@ -32,7 +32,7 @@ public record CompraResponse(
                 cp.getCompra().nomeDoCartao().toUpperCase(),
                 cp.valorQueFalta(),
                 cp.getCompra().nomeDaPessoa(),
-                cp.getCompra().getValorProduto().doubleValue(),
+                cp.getCompra().getValorProduto(),
                 Objects.nonNull(cp.getCompra().getCategoria()) ? cp.getCompra().getCategoria().getNome().toUpperCase() : "");
     }
 
