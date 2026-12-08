@@ -62,7 +62,7 @@ class MinhaAgendaServiceTest {
     }
 
     Compromisso existente(Long dono) {
-        Compromisso c = Compromisso.novo(dono);
+        Compromisso c = Compromisso.novo(dono, java.time.Instant.parse("2026-12-01T12:00:00Z"));
         ReflectionTestUtils.setField(c, "id", UUID.randomUUID());
         c.definir("Dentista", HOJE, null, null, null, null, Alerta.NO_DIA);
         return c;
@@ -75,7 +75,9 @@ class MinhaAgendaServiceTest {
         assertThat(r.titulo()).isEqualTo("Dentista");
         assertThat(r.local()).isEqualTo("Clínica");
         assertThat(r.tipo()).isEqualTo(TipoItem.COMPROMISSO);
-        verify(compromissos).save(argThat(c -> c.getPessoaId().equals(7L)));
+        verify(compromissos).save(argThat(c -> c.getPessoaId().equals(7L)
+                && c.getCriadoEm().equals(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC))
+                && c.getAtualizadoEm().equals(c.getCriadoEm())));
     }
 
     @Test

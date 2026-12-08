@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
 import java.time.Clock;
+import java.util.concurrent.locks.ReentrantLock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -31,6 +32,7 @@ public class ServidorService {
     private final LeitorHost leitorHost;
     private final ServidorRepository repository;
     private final EventosHost.Estado estadoHost = new EventosHost.Estado();
+    private final ReentrantLock coletando = new ReentrantLock();
     private static final int MAX_EVENTOS_DIA = 500;
     private final MonitorProperties props;
     private final Clock relogio;
@@ -65,9 +67,17 @@ public class ServidorService {
     @Scheduled(cron = "${monitor.coleta-cron:0 * * * * *}")
     public void coletar() {
         if (!props.habilitado()) return;
-        LocalDateTime agora = LocalDateTime.now(relogio).truncatedTo(ChronoUnit.MINUTES);
-        coletarServidor(agora);
-        coletarHost(agora);
+        if (!coletando.tryLock()) {
+            log.warn("Monitoramento: a coleta anterior ainda não terminou; esta rodada foi pulada");
+            return;
+        }
+        try {
+            LocalDateTime agora = LocalDateTime.now(relogio).truncatedTo(ChronoUnit.MINUTES);
+            coletarServidor(agora);
+            coletarHost(agora);
+        } finally {
+            coletando.unlock();
+        }
     }
 
     private void coletarHost(LocalDateTime agora) {

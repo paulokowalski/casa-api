@@ -44,7 +44,8 @@ public class ContaController {
     @PutMapping("/{id}")
     @Operation(summary = "Editar conta",
             description = "Altera a conta e recalcula os lançamentos **não pagos** a partir de `aPartirDe` "
-                    + "(padrão: mês atual). Lançamentos já pagos não mudam.")
+                    + "(padrão: mês atual). Lançamentos já pagos, os marcados à mão como pagos ou não pagos e, nas contas de valor variável, "
+                    + "os com o valor real já informado não mudam.")
     @ApiResponse(responseCode = "200", description = "Conta editada")
     @ApiResponse(responseCode = "404", description = "Conta não encontrada (ou de outra pessoa)")
     public ContaResponse editar(@Parameter(description = "Id da conta") @PathVariable UUID id,

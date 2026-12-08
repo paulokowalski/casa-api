@@ -6,6 +6,7 @@ import com.kowalski.casaapi.servidor.LeitorSistema.DiscoContadores;
 import com.kowalski.casaapi.servidor.LeitorSistema.Instantaneo;
 import com.kowalski.casaapi.servidor.LeitorSistema.Temperatura;
 import com.kowalski.casaapi.servidor.LeitorSistema.Trafego;
+import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -140,5 +141,28 @@ class ServidorServiceTest {
         assertThatThrownBy(() -> service.eventos(de, de.plusDays(366))).hasMessage("Consulte no máximo 366 dias por vez");
         assertThatThrownBy(() -> service.eventos(de, de.minusDays(1))).hasMessage("A data inicial deve ser anterior ou igual à final");
         verify(repositorio, times(2)).porDia(any(), any());
+    }
+
+    @Test
+    void coletaQueComecaEnquantoAAnteriorRodaEPulada() throws Exception {
+        LeitorSistema leitor = mock(LeitorSistema.class);
+        var props = new MonitorProperties(true, null, null, null, null, null, null, null, null);
+        var lento = new ServidorService(leitor, mock(LeitorHost.class), repositorio, props,
+                Clock.fixed(Instant.parse("2026-12-07T13:00:00Z"), ZoneId.of("America/Sao_Paulo")));
+        var dentro = new java.util.concurrent.CountDownLatch(1);
+        var liberar = new java.util.concurrent.CountDownLatch(1);
+        when(leitor.contadores()).thenAnswer(_ -> {
+            dentro.countDown();
+            liberar.await();
+            throw new IllegalStateException("sem leitura");
+        });
+
+        Thread primeira = Thread.ofVirtual().start(lento::coletar);
+        assertThat(dentro.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        lento.coletar();
+        liberar.countDown();
+        primeira.join();
+
+        verify(leitor, times(1)).contadores();
     }
 }

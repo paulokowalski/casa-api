@@ -339,8 +339,8 @@ class SecurityConfigTest {
         p.setId(id);
         p.setNome(nome);
         p.setEmail(nome.toLowerCase() + "@exemplo.com");
-        p.setPapel(papel);
-        p.setAtivo(ativo);
+        p.definirPapel(papel);
+        if (ativo) p.ativar(); else p.desativar();
         p.setSenhaHash("hash");
         return p;
     }

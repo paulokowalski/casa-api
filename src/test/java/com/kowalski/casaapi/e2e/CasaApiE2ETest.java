@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -495,6 +496,13 @@ class CasaApiE2ETest {
         assertThat(((Number) fevereiro.get("comprasParceladas")).doubleValue()).isEqualTo(100.0);
         assertThat(((Number) fevereiro.get("gastosNoCartao")).doubleValue()).isEqualTo(50.0);
         assertThat(((Number) mapa(porMes, "04").get("valorMes")).doubleValue()).isEqualTo(100.0);
+        assertThat(porMes).doesNotContainKeys("01", "05", "12");
+    }
+
+    @Test
+    void despesasDeUmAnoSemComprasDao404() {
+        assertThat(http.get().uri("/v1/despesas/2040?pessoa=E2E COMPRADOR").header("Authorization", token())
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(404);
     }
 
     @Test
@@ -704,6 +712,56 @@ class CasaApiE2ETest {
                 .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(http.delete().uri("/v1/pessoas/" + dono).header("Authorization", token).retrieve()
                 .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
+    void editarAContaMantemOValorInformadoEABaixaFeitaAMao() {
+        String token = token();
+        Number dono = (Number) criarPessoa(token, "GIL E2E " + System.nanoTime(), "gil-" + System.nanoTime() + "@e2e.local").get("id");
+        Map<String, Object> dados = new HashMap<>(Map.of("pessoaId", dono, "descricao", "Luz E2E", "tipo", "RECORRENTE",
+                "valor", 100, "diaVencimento", 5, "competenciaInicio", "2035-01", "valorVariavel", true));
+        var conta = http.post().uri("/v1/contas").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(dados).retrieve().toEntity(MAPA);
+        assertThat(conta.getStatusCode().value()).isEqualTo(201);
+        Object id = conta.getBody().get("id");
+
+        var antes = http.get().uri("/v1/contas/lancamentos?pessoaId={p}&de=2035-01&ate=2035-04", dono)
+                .header("Authorization", token).retrieve().body(LISTA);
+        Object marco = antes.get(2).get("id");
+        Object abril = antes.get(3).get("id");
+        http.patch().uri("/v1/contas/lancamentos/{id}", marco).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("valor", 150)).retrieve().toBodilessEntity();
+        http.patch().uri("/v1/contas/lancamentos/{id}", abril).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", false)).retrieve().toBodilessEntity();
+
+        dados.put("descricao", "Luz E2E editada");
+        assertThat(http.put().uri("/v1/contas/{id}?aPartirDe=2035-01", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(dados).retrieve().toBodilessEntity()
+                .getStatusCode().value()).isEqualTo(200);
+
+        var depois = http.get().uri("/v1/contas/lancamentos?pessoaId={p}&de=2035-01&ate=2035-04", dono)
+                .header("Authorization", token).retrieve().body(LISTA);
+        assertThat(depois).hasSize(4);
+        assertThat(depois.get(2)).containsEntry("id", marco);
+        assertThat(((Number) depois.get(2).get("valor")).doubleValue()).isEqualTo(150.0);
+        assertThat(depois.get(3)).containsEntry("id", abril).containsEntry("paga", false);
+        assertThat(depois.get(0).get("id")).isNotEqualTo(antes.get(0).get("id"));
+
+        assertThat(http.delete().uri("/v1/contas/{id}", id).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().is2xxSuccessful()).isTrue();
+        assertThat(http.delete().uri("/v1/pessoas/" + dono).header("Authorization", token).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
+    void parcelasAcimaDoLimiteSaoRecusadas() {
+        var r = http.post().uri("/v1/compras").header("Authorization", token()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nomeProduto", "COMPRA E2E", "valorProduto", 90.00, "dataCompra", "2033-05-10",
+                        "numeroParcelas", 50_000_000, "nomePessoaCompra", "E2E COMPRADOR",
+                        "tipoLancamentoId", "00000000-0000-0000-0000-0000000000c1",
+                        "categoriaId", "00000000-0000-0000-0000-0000000000a1"))
+                .retrieve().toBodilessEntity();
+        assertThat(r.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test

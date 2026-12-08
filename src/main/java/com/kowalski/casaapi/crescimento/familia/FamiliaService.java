@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -19,6 +21,7 @@ public class FamiliaService {
     private final FamiliaMembroRepository membros;
     private final AcessoFamilia acesso;
     private final DiretorioUsuarios usuarios;
+    private final Clock relogio;
 
     @Transactional(readOnly = true)
     public List<UUID> idsDoUsuarioSemVerificarAcesso(long usuarioId) {
@@ -35,13 +38,16 @@ public class FamiliaService {
         String nome = dados == null || dados.nome() == null ? "" : dados.nome().trim();
         if (nome.isEmpty()) throw new IllegalArgumentException("Informe o nome da família");
         if (nome.length() > 80) throw new IllegalArgumentException("O nome da família pode ter até 80 caracteres");
+        Instant agora = relogio.instant();
         Familia f = new Familia();
         f.setNome(nome);
+        f.setCriadoEm(agora);
         f = familias.save(f);
         FamiliaMembro m = new FamiliaMembro();
         m.setFamiliaId(f.getId());
         m.setUsuarioId(acesso.usuarioId());
         m.setPapel(PapelFamilia.RESPONSAVEL);
+        m.setCriadoEm(agora);
         membros.save(m);
         return resposta(f);
     }
@@ -56,6 +62,7 @@ public class FamiliaService {
             FamiliaMembro novo = new FamiliaMembro();
             novo.setFamiliaId(familiaId);
             novo.setUsuarioId(dados.usuarioId());
+            novo.setCriadoEm(relogio.instant());
             return novo;
         });
         if (m.getPapel() == PapelFamilia.RESPONSAVEL && dados.papel() != PapelFamilia.RESPONSAVEL) garantirOutroResponsavel(familiaId);

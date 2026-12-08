@@ -28,6 +28,8 @@ import java.sql.SQLException;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    private static final String VIOLACAO_DE_UNICIDADE = "23505";
+
     private static ResponseEntity<ErroResponse> erro(HttpStatus status, String mensagem) {
         return ResponseEntity.status(status).body(new ErroResponse(mensagem));
     }
@@ -141,6 +143,8 @@ public class ApiExceptionHandler {
         String restricao = e.getCause() instanceof ConstraintViolationException violacao ? violacao.getConstraintName() : null;
         String sqlState = e.getMostSpecificCause() instanceof SQLException sql ? sql.getSQLState() : null;
         log.warn("Operação recusada pelo banco: restrição {}, SQLState {}", restricao, sqlState);
+        if ("uq_tipo_lancamento_nome".equals(restricao)) return erro(HttpStatus.CONFLICT, "Já existe um cartão com esse nome");
+        if (VIOLACAO_DE_UNICIDADE.equals(sqlState)) return erro(HttpStatus.CONFLICT, "Não foi possível concluir: já existe um registro com esses dados.");
         return erro(HttpStatus.CONFLICT, "Não foi possível concluir: o registro está ligado a outros dados.");
     }
 

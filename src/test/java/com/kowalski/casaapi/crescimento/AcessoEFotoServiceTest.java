@@ -35,7 +35,8 @@ class AcessoEFotoServiceTest {
     final FotoStorage storage = mock(FotoStorage.class);
     final ProcessadorImagem processador = spy(new ProcessadorImagem(FotosTest.props(null)));
     final LinkAssinado links = new LinkAssinado(FotosTest.props(null), Clock.systemUTC());
-    final FotoService fotoService = new FotoService(fotos, criancas, acesso, storage, processador, links, Clock.systemUTC());
+    final FotoService fotoService = new FotoService(fotos, criancas, acesso, storage, processador, links, Clock.systemUTC(),
+            new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
     final Crianca crianca = new Crianca();
 
     @BeforeEach
@@ -71,7 +72,7 @@ class AcessoEFotoServiceTest {
         FamiliaRepository familias = mock(FamiliaRepository.class);
         DiretorioUsuarios usuarios = mock(DiretorioUsuarios.class);
         when(membros.countByFamiliaIdAndPapel(familia, PapelFamilia.RESPONSAVEL)).thenReturn(1L);
-        FamiliaService service = new FamiliaService(familias, membros, acesso, usuarios);
+        FamiliaService service = new FamiliaService(familias, membros, acesso, usuarios, java.time.Clock.systemUTC());
         assertThatThrownBy(() -> service.removerMembro(familia, PAI)).hasMessageContaining("pelo menos um responsável");
         verify(membros, never()).delete(any());
     }

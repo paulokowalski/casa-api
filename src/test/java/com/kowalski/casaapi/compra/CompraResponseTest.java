@@ -34,12 +34,12 @@ class CompraResponseTest {
         assertThat(r.nomeCartao()).isEqualTo("NUBANK");
         assertThat(r.nomePessoa()).isEqualTo("ANA");
         assertThat(r.categoria()).isEqualTo("MERCADO");
-        assertThat(r.valorParcela()).isEqualTo(100.0);
-        assertThat(r.valorTotal()).isEqualTo(500.0);
+        assertThat(r.valorParcela()).isEqualByComparingTo("100");
+        assertThat(r.valorTotal()).isEqualByComparingTo("500");
         assertThat(r.numeroParcela()).isEqualTo(2);
         assertThat(r.numeroTotalParcela()).isEqualTo(5);
         assertThat(r.ultimaParcela()).isEqualTo("NÃO");
-        assertThat(r.valorFaltante()).isEqualTo(300.0);
+        assertThat(r.valorFaltante()).isEqualByComparingTo("300");
     }
 
     @Test
@@ -48,7 +48,7 @@ class CompraResponseTest {
                 List.of(parcela("tv", "nubank", 3, 3, "10.00", null)), "TODOS").compras().get(0);
 
         assertThat(r.ultimaParcela()).isEqualTo("SIM");
-        assertThat(r.valorFaltante()).isZero();
+        assertThat(r.valorFaltante()).isEqualByComparingTo("0");
         assertThat(r.categoria()).isEmpty();
     }
 

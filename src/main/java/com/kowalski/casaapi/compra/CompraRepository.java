@@ -12,6 +12,9 @@ public interface CompraRepository extends JpaRepository<Compra, UUID> {
 
     long countByTipoLancamentoId(UUID cartaoId);
 
+    @Query("select new com.kowalski.casaapi.compra.ComprasDoCartao(c.tipoLancamento.id, count(c)) from Compra c group by c.tipoLancamento.id")
+    List<ComprasDoCartao> quantidadePorCartao();
+
     List<Compra> findByDivisaoId(UUID divisaoId);
 
 

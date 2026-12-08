@@ -140,6 +140,8 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V29__compromisso_repeticao.sql` | Acrescenta `compromisso.repeticao` (`NAO`, `SEMANAL`, `MENSAL` ou `ANUAL`; padrão `NAO`) e `compromisso.repetir_ate` (opcional: última data em que o compromisso se repete), com os CHECKs dos valores, de que repetição não vale para período (`data_fim`) e de que `repetir_ate` não vem antes de `data`. Só acrescenta: **antes** do deploy da API |
 | `V30__pessoa_tarifa_energia.sql` | Acrescenta `pessoa.tarifa_energia` (R$ por kWh da conta de luz, opcional e maior que zero), usada no Início para calcular a economia da energia solar em qualquer aparelho. Só acrescenta: **antes** do deploy da API |
 | `V31__compra_quem_cadastrou.sql` | Acrescenta `compra.cadastrada_por_id` (quem cadastrou, FK para `pessoa`, nula nas compras antigas) e `compra.divisao_id` (as partes de uma compra dividida entre pessoas), com índices. Quem cadastrou uma compra dividida pode editar as partes e apagar a divisão inteira; quem recebeu uma parte vê quem a lançou. Só acrescenta: **antes** do deploy da API |
+| `V32__limite_de_parcelas.sql` | Limite de parcelas no banco: compra com no máximo 120 parcelas (`ck_compra_numero_parcelas_maximo`) e conta parcelada com no máximo 600 (`ck_conta_total_parcelas_maximo`), as mesmas regras que a API passa a conferir. Só acrescenta regras: roda a qualquer momento, antes ou depois do deploy. Se recusar, há uma compra ou conta acima do limite: corrija pela tela e rode de novo |
+| `V33__cartao_nome_unico.sql` | Nome do cartão (`tipo_lancamento.nome`) único, sem diferença de maiúsculas nem espaços nas pontas (`uq_tipo_lancamento_nome`, criado com `CONCURRENTLY`, fora de transação). Antes só a API conferia, e dois cadastros ao mesmo tempo podiam repetir o nome. Roda a qualquer momento, sem deploy. Se falhar por nome repetido (`could not create unique index` ou o aviso de índice inválido), renomeie ou junte os cartões pela tela e rode `migrar` de novo: o script já apaga o índice que ficou pela metade. Se o Flyway disser `Detected failed migration`, rode `migrar repair` antes |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -163,6 +165,7 @@ estrutura.
 ```bash
 cd /opt/projetos/casa-api
 docker compose run --rm migrar info       # o que já foi aplicado e o que falta
+docker compose run --rm migrar repair     # depois de uma migration que falhou: tira a falha do histórico
 docker compose run --rm migrar            # aplica o que falta (antes ou depois do deploy, conforme a tabela acima)
 ```
 
@@ -598,6 +601,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 7.7.7 — 07/12/2026
+
+Versão de correções da revisão: limite de parcelas, nome de cartão único, edição de contas que mantém o que foi informado à mão e menos consultas ao banco na agenda, nas despesas e nos cartões.
+
+- Limite de parcelas: compras aceitam no máximo 120 e contas parceladas no máximo 600. Acima disso a API responde 400. Migração V32__limite_de_parcelas.sql cria as restrições ck_compra_numero_parcelas_maximo e ck_conta_total_parcelas_maximo
+- Nome de cartão único, sem diferença entre maiúsculas e minúsculas nem espaços nas pontas: migração V33__cartao_nome_unico.sql (roda fora de transação) cria o índice uq_tipo_lancamento_nome e falha se já houver cartões com o mesmo nome, que precisam ser renomeados ou juntados antes. Nome repetido agora dá 409 com a mensagem "Já existe um cartão com esse nome"
+- Corrigida a edição de conta (PUT /v1/contas/{id}): os lançamentos marcados à mão como pagos ou não pagos e, nas contas de valor variável, os que já têm o valor real informado deixam de ser recalculados
+- Corrigido o filtro de compras por cartão, que agora compara o nome exato em vez de usar LIKE. Os valores das parcelas de compra (valorParcela, valorFaltante, valorTotal) passam a ser calculados com BigDecimal, sem arredondamento de double
+- Menos consultas ao banco: faturas da agenda, despesas anuais (GET /v1/despesas/{ano}, que agora exige ano com 4 dígitos), lista de cartões com a quantidade de compras e valores reais das contas variáveis são lidos numa consulta só. Associações de Conta e Compra passaram a ser carregadas sob demanda (LAZY)
+- Datas de criação e atualização da Agenda e do Crescimento (criança, diário, exame, família, foto, marco, medida, vacina) passam a vir do relógio da aplicação. No envio de fotos e exames, o processamento do arquivo fica fora da transação do banco
+- Alertas da agenda e coleta do monitoramento do servidor não rodam mais duas vezes ao mesmo tempo: se a rodada anterior ainda não terminou, a nova é pulada. Corrigido também o preparo das tabelas e a leitura do último IP no monitoramento de internet
+- Script config/flyway/migrar.sh ganhou a ação repair, que tira do histórico as migrações que falharam, e passou a usar -postgresql.transactional.lock=false. Com isso a V33 pode rodar sem transação
 
 ### 7.7.6 — 07/12/2026
 

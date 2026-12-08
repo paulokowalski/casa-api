@@ -32,7 +32,8 @@ class CompraTest {
         assertThat(compra.getParcelas()).extracting(CompraParcela::getValorParcela)
                 .usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("33.34"), new BigDecimal("33.33"), new BigDecimal("33.33"));
-        assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).containsExactly(66.66, 33.33, 0.0);
+        assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("66.66"), new BigDecimal("33.33"), BigDecimal.ZERO);
     }
 
     @Test
@@ -51,7 +52,7 @@ class CompraTest {
         assertThat(compra.getParcelas()).hasSize(1);
         assertThat(compra.getParcelas().getFirst().getValorParcela()).isEqualByComparingTo("99.99");
         assertThat(compra.getParcelas().getFirst().getDataParcela()).isEqualTo(LocalDate.of(2026, 2, 28));
-        assertThat(compra.getParcelas().getFirst().valorQueFalta()).isZero();
+        assertThat(compra.getParcelas().getFirst().valorQueFalta()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -79,7 +80,8 @@ class CompraTest {
     void valorQueFaltaDepoisDeCadaParcela() {
         Compra compra = Compra.nova(dados("300.00", 3), AGORA, null, null);
 
-        assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).containsExactly(200.0, 100.0, 0.0);
+        assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("200"), new BigDecimal("100"), BigDecimal.ZERO);
         assertThat(compra.getParcelas().getLast().isUltimaParcela()).isTrue();
     }
 
@@ -135,6 +137,7 @@ class CompraTest {
     void valorQueFaltaDoEstornoParceladoENegativo() {
         Compra compra = Compra.nova(dados("-100.00", 3), AGORA, null, null);
 
-        assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).containsExactly(-66.66, -33.33, 0.0);
+        assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("-66.66"), new BigDecimal("-33.33"), BigDecimal.ZERO);
     }
 }

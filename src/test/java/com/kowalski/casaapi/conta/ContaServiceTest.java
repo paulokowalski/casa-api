@@ -57,8 +57,6 @@ class ContaServiceTest {
         when(lancamentoRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         doAnswer(i -> gravados.add(i.getArgument(0))).when(lancamentoRepository).inserirSeNaoExistir(any(ContaLancamento.class));
         when(lancamentoRepository.doPeriodo(anyCollection(), any(), any())).thenAnswer(i -> new ArrayList<>(gravados));
-        when(lancamentoRepository.findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(any(), any()))
-                .thenReturn(Optional.empty());
     }
 
     @AfterEach
@@ -179,8 +177,29 @@ class ContaServiceTest {
         service.editar(c.getId(), input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-01", "2026-12", null, null, false, false),
                 LocalDate.of(2026, 3, 1));
 
-        verify(lancamentoRepository).removerNaoPagosAPartirDe(c.getId(), LocalDate.of(2026, 3, 1));
+        verify(lancamentoRepository).removerGeradosAPartirDe(c.getId(), LocalDate.of(2026, 3, 1), false);
+        verify(lancamentoRepository, never()).removerNaoPagosAPartirDe(any(), any());
         verify(lancamentoRepository).removerNaoPagosForaDoPeriodo(c.getId(), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1));
+    }
+
+    @Test
+    void editarContaVariavelMantemOValorRealJaInformado() {
+        Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2026, 1, 1), null);
+        c.setValorVariavel(true);
+
+        service.editar(c.getId(), input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-01", null, null, null, true, false), null);
+
+        verify(lancamentoRepository).removerGeradosAPartirDe(c.getId(), LocalDate.of(2026, 11, 1), true);
+    }
+
+    @Test
+    void contaQueDeixaDeSerVariavelRefazOsValoresInformados() {
+        Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2026, 1, 1), null);
+        c.setValorVariavel(true);
+
+        service.editar(c.getId(), input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-01", null, null, null, false, false), null);
+
+        verify(lancamentoRepository).removerGeradosAPartirDe(c.getId(), LocalDate.of(2026, 11, 1), false);
     }
 
 
@@ -251,10 +270,9 @@ class ContaServiceTest {
         parcelada.setParcelaInicial(5);
         parcelada.setTotalParcelas(16);
         parcelada.setValorVariavel(true);
-        ContaLancamento ultimoReal = new ContaLancamento();
-        ultimoReal.setValor(new BigDecimal("88.00"));
-        when(lancamentoRepository.findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(any(), any()))
-                .thenReturn(Optional.of(ultimoReal));
+        when(lancamentoRepository.valoresReais(List.of(parcelada.getId()), LocalDate.of(2025, 3, 1))).thenReturn(List.of(
+                new ValorReal(parcelada.getId(), LocalDate.of(2025, 1, 1), new BigDecimal("70.00")),
+                new ValorReal(parcelada.getId(), LocalDate.of(2025, 2, 1), new BigDecimal("88.00"))));
         when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(parcelada));
 
         LancamentoResponse l = service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 3, 1), LocalDate.of(2025, 3, 1)).get(0);
@@ -263,6 +281,26 @@ class ContaServiceTest {
         assertThat(l.totalParcelas()).isEqualTo(16);
         assertThat(l.valor()).isEqualByComparingTo("88.00");
         assertThat(l.valorEstimado()).isTrue();
+    }
+
+    @Test
+    void variavelBuscaOsValoresReaisUmaVezSoECadaMesUsaOUltimoAnteriorAEle() {
+        Conta luz = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
+        luz.setValorVariavel(true);
+        Conta aluguel = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
+        when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(luz, aluguel));
+        when(lancamentoRepository.valoresReais(List.of(luz.getId()), LocalDate.of(2025, 6, 1))).thenReturn(List.of(
+                new ValorReal(luz.getId(), LocalDate.of(2024, 12, 1), new BigDecimal("90.00"))));
+
+        List<LancamentoResponse> r = service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 4, 1), LocalDate.of(2025, 6, 1));
+
+        assertThat(r).filteredOn(l -> l.contaId().equals(luz.getId())).extracting(LancamentoResponse::valor)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactly(new BigDecimal("90.00"), new BigDecimal("90.00"), new BigDecimal("90.00"));
+        assertThat(r).filteredOn(l -> l.contaId().equals(aluguel.getId())).extracting(LancamentoResponse::valor)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsOnly(new BigDecimal("100.00"));
+        verify(lancamentoRepository, times(1)).valoresReais(any(), any());
     }
 
     @Test

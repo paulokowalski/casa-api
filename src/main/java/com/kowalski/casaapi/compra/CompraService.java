@@ -18,6 +18,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -36,10 +39,13 @@ public class CompraService {
     private final Clock relogio;
 
     @Transactional(readOnly = true)
-    public List<TotalDoCartao> totaisDosCartoesComVencimento(Long pessoaId, YearMonth mes) {
-        return compraParcelaRepository.totaisPorCartaoComVencimento(pessoaId, mes.atDay(1), mes.plusMonths(1).atDay(1));
+    public Map<YearMonth, List<TotalDoCartao>> totaisDosCartoesComVencimento(Long pessoaId, YearMonth de, YearMonth ate) {
+        return compraParcelaRepository.totaisPorCartaoEMesComVencimento(pessoaId, de.atDay(1), ate.plusMonths(1).atDay(1)).stream()
+                .collect(Collectors.groupingBy(TotalDoCartaoNoMes::competencia, TreeMap::new,
+                        Collectors.mapping(TotalDoCartaoNoMes::doCartao, Collectors.toList())));
     }
 
+    @Transactional(readOnly = true)
     public List<CompraRegistroResponse> buscarTodos(String pessoa, String cartao) {
         String nome = StringUtils.hasText(pessoa)
                 ? usuarioLogado.nomePessoa(pessoa.trim())
@@ -52,6 +58,7 @@ public class CompraService {
         return compraRepository.listarRegistrosDaPessoaECartao(nome, cartaoFiltro);
     }
 
+    @Transactional(readOnly = true)
     public CompraResponse buscarPorMesENome(String ano, String mes, String pessoa, String cartao, String ultimaParcelaSelecionado) {
         Assert.hasText(ano, "O ano é obrigatório");
         Assert.hasText(mes, "O mês é obrigatório");
@@ -62,6 +69,7 @@ public class CompraService {
         return CompraResponse.de(buscarParcelas(inicio, inicio.plusMonths(1), pessoa, cartao), ultimaParcelaSelecionado);
     }
 
+    @Transactional(readOnly = true)
     public CompraResponse buscarPorPeriodo(String de, String ate, String pessoa, String cartao) {
         Assert.hasText(pessoa, "A pessoa é obrigatória");
         LocalDate inicio = Competencias.parse(de, "de");

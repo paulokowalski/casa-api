@@ -52,12 +52,13 @@ public class ContaService {
     public ContaResponse editar(UUID id, ContaInput input, LocalDate aPartirDe) {
         Conta conta = buscarConta(id);
         validarDono(input);
+        boolean eraVariavel = conta.isValorVariavel();
         conta.alterar(input.paraDados());
         vincular(conta, input);
         contaRepository.save(conta);
 
         LocalDate desde = aPartirDe != null ? aPartirDe : atual(relogio);
-        lancamentoRepository.removerNaoPagosAPartirDe(id, desde);
+        lancamentoRepository.removerGeradosAPartirDe(id, desde, eraVariavel && conta.isValorVariavel());
         lancamentoRepository.removerNaoPagosForaDoPeriodo(id, conta.getCompetenciaInicio(), conta.fimOuSemFim());
         return ContaResponse.de(conta, atual(relogio));
     }
@@ -162,13 +163,16 @@ public class ContaService {
         Set<ContaNoMes> jaGerados = new HashSet<>();
         existentes.forEach(l -> jaGerados.add(new ContaNoMes(l.getConta().getId(), l.getCompetencia())));
 
+        Map<UUID, NavigableMap<LocalDate, BigDecimal>> valoresReais = valoresReais(contas, ate);
         List<ContaLancamento> novos = new ArrayList<>();
         for (Conta conta : contas) {
             LocalDate inicio = conta.getCompetenciaInicio().isAfter(de) ? conta.getCompetenciaInicio() : de;
             LocalDate fim = conta.fimOuSemFim().isBefore(ate) ? conta.fimOuSemFim() : ate;
+            NavigableMap<LocalDate, BigDecimal> reais = valoresReais.getOrDefault(conta.getId(), Collections.emptyNavigableMap());
             for (LocalDate mes = inicio; !mes.isAfter(fim); mes = mes.plusMonths(1)) {
                 if (!jaGerados.contains(new ContaNoMes(conta.getId(), mes))) {
-                    novos.add(conta.lancamentoDe(mes, ultimoValorReal(conta, mes)));
+                    Map.Entry<LocalDate, BigDecimal> anterior = conta.isValorVariavel() ? reais.lowerEntry(mes) : null;
+                    novos.add(conta.lancamentoDe(mes, anterior == null ? null : anterior.getValue()));
                 }
             }
         }
@@ -192,12 +196,14 @@ public class ContaService {
         lancamentoRepository.save(lancamento);
     }
 
-    private BigDecimal ultimoValorReal(Conta conta, LocalDate competencia) {
-        if (!conta.isValorVariavel()) return null;
-        return lancamentoRepository
-                .findFirstByContaIdAndCompetenciaBeforeAndValorEstimadoFalseOrderByCompetenciaDesc(conta.getId(), competencia)
-                .map(ContaLancamento::getValor)
-                .orElse(null);
+    private Map<UUID, NavigableMap<LocalDate, BigDecimal>> valoresReais(List<Conta> contas, LocalDate ate) {
+        List<UUID> variaveis = contas.stream().filter(Conta::isValorVariavel).map(Conta::getId).toList();
+        if (variaveis.isEmpty()) return Map.of();
+        Map<UUID, NavigableMap<LocalDate, BigDecimal>> porConta = new HashMap<>();
+        for (ValorReal v : lancamentoRepository.valoresReais(variaveis, ate)) {
+            porConta.computeIfAbsent(v.conta(), _ -> new TreeMap<>()).put(v.competencia(), v.valor());
+        }
+        return porConta;
     }
 
     private Conta buscarConta(UUID id) {

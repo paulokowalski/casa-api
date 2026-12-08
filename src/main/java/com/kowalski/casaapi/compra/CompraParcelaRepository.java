@@ -31,20 +31,22 @@ public interface CompraParcelaRepository extends JpaRepository<CompraParcela, UU
             LEFT JOIN FETCH c.categoria
             WHERE cp.dataParcela >= :inicio AND cp.dataParcela < :fim
             AND upper(p.nome) = upper(:pessoa)
-            AND upper(t.nome) like upper(:cartao)
+            AND upper(t.nome) = upper(:cartao)
             ORDER BY c.dataCadastro DESC
             """)
     List<CompraParcela> buscarPorPeriodoECartao(LocalDate inicio, LocalDate fim, String pessoa, String cartao);
 
     @Query("""
-            SELECT new com.kowalski.casaapi.compra.TotalDoCartao(t.id, t.nome, t.diaVencimento, sum(cp.valorParcela))
+            SELECT new com.kowalski.casaapi.compra.TotalDoCartaoNoMes(
+                extract(year from cp.dataParcela), extract(month from cp.dataParcela),
+                t.id, t.nome, t.diaVencimento, sum(cp.valorParcela))
             FROM CompraParcela cp JOIN cp.compra c JOIN c.tipoLancamento t
             WHERE c.pessoa.id = :pessoaId AND t.diaVencimento IS NOT NULL
               AND cp.dataParcela >= :inicio AND cp.dataParcela < :fim
-            GROUP BY t.id, t.nome, t.diaVencimento
+            GROUP BY extract(year from cp.dataParcela), extract(month from cp.dataParcela), t.id, t.nome, t.diaVencimento
             ORDER BY t.nome
             """)
-    List<TotalDoCartao> totaisPorCartaoComVencimento(Long pessoaId, LocalDate inicio, LocalDate fim);
+    List<TotalDoCartaoNoMes> totaisPorCartaoEMesComVencimento(Long pessoaId, LocalDate inicio, LocalDate fim);
 
     @Query("""
             SELECT new com.kowalski.casaapi.compra.ParcelaDaFatura(

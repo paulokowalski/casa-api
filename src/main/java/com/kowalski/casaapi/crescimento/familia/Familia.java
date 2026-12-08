@@ -20,5 +20,5 @@ public class Familia {
     private String nome;
 
     @Column(nullable = false)
-    private Instant criadoEm = Instant.now();
+    private Instant criadoEm;
 }

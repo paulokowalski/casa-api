@@ -33,9 +33,11 @@ public class Pessoa {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
+    @Setter(AccessLevel.NONE)
     private Papel papel = Papel.USUARIO;
 
     @Column(nullable = false)
+    @Setter(AccessLevel.NONE)
     private boolean ativo = true;
 
     @Column(precision = 12, scale = 2)
@@ -53,6 +55,19 @@ public class Pessoa {
     @Column(name = "tarifa_energia", precision = 6, scale = 4)
     @Setter(AccessLevel.NONE)
     private BigDecimal tarifaEnergia;
+
+    public void definirPapel(Papel novo) {
+        Assert.notNull(novo, "O papel é obrigatório");
+        this.papel = novo;
+    }
+
+    public void ativar() {
+        this.ativo = true;
+    }
+
+    public void desativar() {
+        this.ativo = false;
+    }
 
     public boolean isTemAcesso() {
         return senhaHash != null;

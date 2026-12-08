@@ -168,6 +168,8 @@ public class RegistroService {
         if (existente == null) {
             r.setCriancaId(c.getId());
             r.setCriadoPor(acesso.usuarioId());
+            r.setCriadoEm(relogio.instant());
+            r.setAtualizadoEm(r.getCriadoEm());
         } else {
             r.setAtualizadoEm(relogio.instant());
         }

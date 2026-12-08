@@ -46,6 +46,8 @@ public record CompraInput(
                 Assert.notNull(dataCompra, "A data da compra é obrigatória");
                 Assert.notNull(numeroParcelas, "O número de parcelas é obrigatório");
                 Assert.isTrue(numeroParcelas > 0, "O número de parcelas deve ser maior que zero");
+                Assert.isTrue(numeroParcelas <= Compra.MAXIMO_DE_PARCELAS,
+                        "O número de parcelas deve ser no máximo " + Compra.MAXIMO_DE_PARCELAS);
         }
 
         /** Divide o valor entre as pessoas; os centavos que sobram ficam com a primeira, e a soma fecha o total. */

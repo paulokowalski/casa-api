@@ -8,6 +8,9 @@ import org.springframework.util.Assert;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Objects;
 
 @Service
@@ -24,6 +27,14 @@ public class FaturaService {
         return faturaRepository.findById(new FaturaPaga.Id(pessoaId, competencia))
                 .map(paga -> FaturaResponse.paga(competencia, paga.getDataPagamento()))
                 .orElse(FaturaResponse.naoPaga(competencia));
+    }
+
+    @Transactional(readOnly = true)
+    public Set<YearMonth> mesesPagos(Long pessoaId, YearMonth de, YearMonth ate) {
+        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        return faturaRepository.findByIdPessoaIdAndIdCompetenciaBetween(pessoaId, de.atDay(1), ate.atDay(1)).stream()
+                .map(paga -> YearMonth.from(paga.getId().competencia()))
+                .collect(Collectors.toSet());
     }
 
     @Transactional

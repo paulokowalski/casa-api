@@ -42,6 +42,16 @@ class CompraInputTest {
     }
 
     @Test
+    void ateCentoEVinteParcelasEAceitoEAcimaERecusado() {
+        input("Ana", "100.00", 120).validar();
+        assertThatThrownBy(() -> input("Ana", "100.00", 121).validar())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O número de parcelas deve ser no máximo 120");
+        assertThatThrownBy(() -> input("Ana", "100.00", 50_000_000).validar())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void parcelasNegativasSaoRecusadas() {
         assertThatThrownBy(() -> input("Ana", "100.00", -3).validar())
                 .isInstanceOf(IllegalArgumentException.class)

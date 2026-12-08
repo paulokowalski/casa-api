@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.security.MessageDigest;
@@ -23,6 +24,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -40,15 +42,15 @@ public class FotoService {
     private final ProcessadorImagem processador;
     private final LinkAssinado links;
     private final Clock relogio;
+    private final TransactionTemplate tx;
 
-    @Transactional
     public FotoResponse enviar(UUID criancaId, byte[] dados) {
-        Crianca c = crianca(criancaId, true);
+        Crianca c = Objects.requireNonNull(tx.execute(_ -> crianca(criancaId, true)));
         if (dados == null || dados.length == 0) throw new IllegalArgumentException("Escolha uma foto");
         if (dados.length > TAMANHO_MAXIMO) throw new IllegalArgumentException("A foto é grande demais. O limite é de 25 MB por foto.");
         String sha = sha256(dados);
-        var existente = fotos.findByCriancaIdAndSha256(criancaId, sha);
-        if (existente.isPresent()) return resposta(existente.get(), true);
+        var existente = tx.execute(_ -> fotos.findByCriancaIdAndSha256(criancaId, sha).map(f -> resposta(f, true)));
+        if (existente != null && existente.isPresent()) return existente.get();
 
         ImagemProcessada img = processador.processar(dados);
         int ano = img.tiradaEm() != null ? img.tiradaEm().getYear() : LocalDate.now(relogio).getYear();
@@ -69,9 +71,11 @@ public class FotoService {
             f.setSha256(sha);
             f.setTiradaEm(img.tiradaEm());
             f.setEnviadaPor(acesso.usuarioId());
-            f = fotos.saveAndFlush(f);
-            apagarSeDesfizer(chave);
-            return resposta(f, false);
+            f.setCriadaEm(relogio.instant());
+            return tx.execute(_ -> {
+                apagarSeDesfizer(chave);
+                return resposta(fotos.saveAndFlush(f), false);
+            });
         } catch (RuntimeException e) {
             apagarArquivos(chave);
             throw e;

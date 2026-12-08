@@ -3,6 +3,7 @@ package com.kowalski.casaapi.conta;
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.util.Assert;
@@ -21,21 +22,22 @@ import static com.kowalski.casaapi.comum.Competencias.vencimento;
 @Entity
 @Table(name = "conta")
 @Getter
-@Setter
+@Setter(AccessLevel.PACKAGE)
 public class Conta {
 
     static final int TAMANHO_MAXIMO_DESCRICAO = 120;
+    static final int MAXIMO_DE_PARCELAS = 600;
     private static final DateTimeFormatter MES_ANO = DateTimeFormatter.ofPattern("MM/yyyy");
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "pessoa_id", nullable = false)
     private Pessoa pessoa;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "categoria_id")
     private Categorias categoria;
 
@@ -213,6 +215,7 @@ public class Conta {
         Assert.isTrue(dados.totalParcelas() != null && dados.totalParcelas() >= 1, "Informe o total de parcelas");
         int inicial = Objects.requireNonNullElse(dados.parcelaInicial(), 1);
         int total = dados.totalParcelas();
+        Assert.isTrue(total <= MAXIMO_DE_PARCELAS, "O total de parcelas deve ser no máximo " + MAXIMO_DE_PARCELAS);
         Assert.isTrue(inicial >= 1 && inicial <= total, "A parcela atual deve estar entre 1 e o total de parcelas");
         Assert.isTrue(total - inicial >= antecipadas,
                 "Esta conta tem " + antecipadas + " parcelas antecipadas: desfaça a antecipação antes de diminuir as parcelas");

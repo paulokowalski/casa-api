@@ -32,7 +32,8 @@ class FotosDoRegistroTest {
     final CriancaRepository criancas = mock(CriancaRepository.class);
     final AcessoFamilia acesso = mock(AcessoFamilia.class);
     final FotoService service = new FotoService(fotos, criancas, acesso, storage,
-            mock(ProcessadorImagem.class), new LinkAssinado(FotosTest.props(null), Clock.systemUTC()), Clock.systemUTC());
+            mock(ProcessadorImagem.class), new LinkAssinado(FotosTest.props(null), Clock.systemUTC()), Clock.systemUTC(),
+            new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
     final Crianca crianca = new Crianca();
     final UUID registro = UUID.randomUUID();
 
