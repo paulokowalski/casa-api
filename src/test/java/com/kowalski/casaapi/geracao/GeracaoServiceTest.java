@@ -9,11 +9,6 @@ import java.util.List;
 import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -71,9 +66,9 @@ class GeracaoServiceTest {
     void anualUsaOMaiorValorEntreOHomeAssistantEORelatorioImportado() {
         when(fonte.totaisPorDia(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31))).thenReturn(totais(
                 LocalDate.of(2025, 11, 18), 20.0, LocalDate.of(2025, 11, 19), 22.0, LocalDate.of(2025, 12, 1), 25.0));
-        when(importadas.findByMesBetweenOrderByMes(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31))).thenReturn(List.of(
-                importada(YearMonth.of(2025, 3), "410.20"), importada(YearMonth.of(2025, 11), "480.00"),
-                importada(YearMonth.of(2025, 12), "10.00")));
+        var meses = List.of(importada(YearMonth.of(2025, 3), "410.20"), importada(YearMonth.of(2025, 11), "480.00"),
+                importada(YearMonth.of(2025, 12), "10.00"));
+        when(importadas.findByMesBetweenOrderByMes(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31))).thenReturn(meses);
 
         List<GeracaoMesAnoResponse> r = service.doAno(2025);
 
@@ -81,46 +76,10 @@ class GeracaoServiceTest {
                 .containsExactly(tuple(Month.MARCH, 410.2), tuple(Month.NOVEMBER, 480.0), tuple(Month.DECEMBER, 25.0));
     }
 
-    @Test
-    void importarGravaOsMesesNovosEAtualizaOsQueJaExistiam() {
-        var marco = importada(YearMonth.of(2024, 3), "1.00");
-        when(importadas.findAllById(any())).thenReturn(List.of(marco));
-
-        List<GeracaoMesAnoResponse> r = service.importarRelatorioAnual(relatorio("2024", "100.0", "110.5", "120.00", "130", "140", "150", "160", "170", "180", "190", "200", "210"));
-
-        assertThat(r).hasSize(12).first().extracting(GeracaoMesAnoResponse::month, GeracaoMesAnoResponse::year,
-                GeracaoMesAnoResponse::value).containsExactly(Month.JANUARY, Year.of(2024), 100.0);
-        assertThat(marco.getEnergiaKwh()).isEqualByComparingTo("120.00");
-        assertThat(marco.getImportadoEm()).isEqualTo(RELOGIO.instant());
-        verify(importadas, times(11)).save(any(GeracaoSolarMensal.class));
-    }
-
-    @Test
-    void importarRecusaProducaoEmMesQueAindaNaoChegou() {
-        var relatorio = relatorio("2026", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1");
-
-        assertThatThrownBy(() -> service.importarRelatorioAnual(relatorio))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("2026-12");
-        verify(importadas, never()).save(any());
-    }
-
-    @Test
-    void importarAceitaOAnoCorrenteAteOMesAtual() {
-        when(importadas.findAllById(any())).thenReturn(List.of());
-        var relatorio = relatorio("2026", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "0");
-
-        assertThat(service.importarRelatorioAnual(relatorio)).hasSize(11);
-    }
-
-    private static RelatorioAnual relatorio(String ano, String... meses) {
-        var campos = new java.util.HashMap<String, String>();
-        campos.put("ano", ano);
-        for (int i = 0; i < meses.length; i++) campos.put(String.valueOf(i + 1), meses[i]);
-        return RelatorioAnual.de(campos);
-    }
-
     private static GeracaoSolarMensal importada(YearMonth mes, String kwh) {
-        return GeracaoSolarMensal.nova(mes, new BigDecimal(kwh), Instant.EPOCH);
+        var m = mock(GeracaoSolarMensal.class);
+        when(m.getMes()).thenReturn(mes.atDay(1));
+        when(m.getEnergiaKwh()).thenReturn(new BigDecimal(kwh));
+        return m;
     }
 }

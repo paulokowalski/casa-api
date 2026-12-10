@@ -78,7 +78,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `SWAGGER_ENABLED` | não | `false` | `true` liga o Swagger UI e o `/v3/api-docs` (só no desenvolvimento) |
 | `MONITOR_DATASOURCE_URL` | não | `jdbc:mariadb://mariadb:3306/casa_monitor` | JDBC do MariaDB com o histórico do monitoramento |
 | `MONITOR_DATASOURCE_USERNAME` / `MONITOR_DATASOURCE_PASSWORD` | sim, para o histórico | `casa_monitor` / — | Usuário e senha desse banco |
-| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos relatórios anuais do inversor importados (`POST /v1/geracao-solar/relatorio-anual`). Vazia, as telas de geração respondem 503 |
+| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos valores já gravados na tabela `geracao_solar_mensal`. Vazia, as telas de geração respondem 503 |
 | `HA_DATASOURCE_USERNAME` / `HA_DATASOURCE_PASSWORD` | sim, com a URL | — | Usuário só com `SELECT` nas tabelas do recorder (`casa_ha` no compose) e a senha dele |
 | `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
 | `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) |
@@ -496,7 +496,6 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/pessoas` · `PUT` · `DELETE /v1/pessoas/{id}` | Só `ADMIN` |
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
-| | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
 | Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
@@ -600,6 +599,16 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 9.0.0 — 10/12/2026
+
+A geração solar não aceita mais a importação do relatório anual do inversor; os meses que já foram importados continuam aparecendo na consulta por ano.
+
+- Removido o endpoint POST /v1/geracao-solar/relatorio-anual, que importava a produção mensal (kWh) do relatório anual do inversor. Quem ainda chama essa rota precisa ser ajustado.
+- Mantida a leitura dos meses já gravados na tabela geracao_solar_mensal: GET /v1/geracao-solar/{ano} continua usando o maior valor entre o Home Assistant e o mês importado. Não há migração de banco.
+- Descrição da tag "Geração solar" no Swagger atualizada para dizer que os meses importados antes ainda entram na consulta por mês.
+- Removidos a validação do relatório anual (RelatorioAnual) e os métodos de gravação e atualização da entidade GeracaoSolarMensal.
+- Testes de contrato, segurança e unidade da importação removidos. O teste e2e agora lê um mês já cadastrado em 2019, inserido em e2e/dados.sql.
 
 ### 8.0.0 — 10/12/2026
 
