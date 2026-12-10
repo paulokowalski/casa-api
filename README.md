@@ -497,8 +497,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
 | | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
-| Carros | `GET /v1/carros/{codigoFipe}` | Histórico FIPE (só `ADMIN`, como todo `/v1/carros` e `/v1/veiculos`) |
-| | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
+| Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
 | Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos e rede |
@@ -537,7 +536,7 @@ Todo erro responde JSON no formato `{ "mensagem": "texto para o usuário" }`
 | 404 | Recurso não encontrado (`RecursoNaoEncontradoException`) ou rota inexistente |
 | 405 / 415 | Método não suportado / corpo que não é JSON |
 | 429 | Login bloqueado por excesso de tentativas |
-| 503 | Monitoramento sem acesso ao MariaDB ou ao sistema (`MonitorIndisponivelException`) |
+| 503 | Serviço externo fora do ar: monitoramento (MariaDB ou sistema), Home Assistant, FIPE ou Pi-hole (`ServicoIndisponivelException`) |
 | 500 | Erro inesperado (detalhe só no log, nunca na resposta) |
 
 ## Estrutura do código
@@ -558,7 +557,7 @@ src/main/java/com/kowalski/casaapi/
 │   ├── model/        # Entidades JPA
 │   ├── enumerator/   # Papel, TipoConta, Meses
 │   ├── monitor/      # Saúde do servidor: /proc, /sys e host, coleta agendada e histórico no MariaDB
-│   └── exception/    # RecursoNaoEncontradoException, MonitorIndisponivelException
+│   └── exception/    # RecursoNaoEncontradoException, ServicoIndisponivelException
 ├── config/           # Segurança, CORS, OpenAPI, filtro da API key, DataSource do monitoramento
 └── util/             # Competencias (datas aaaa-mm), Util
 src/main/resources/
@@ -601,6 +600,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 8.0.0 — 10/12/2026
+
+Simplifica a API: remove o endpoint antigo de histórico FIPE por código e unifica o tratamento de serviços indisponíveis e o preparo das tabelas do monitoramento, sem mudar o que as outras telas recebem.
+
+- Removido o endpoint GET /v1/carros/{codigoFipe} (histórico FIPE por código), junto com o CarroResponse e a regra de acesso de /v1/carros. Os valores FIPE seguem disponíveis por /v1/veiculos. Quem ainda chamar a rota antiga deixa de receber os dados.
+- Exceções FipeIndisponivelException, HomeAssistantIndisponivelException, MonitorIndisponivelException e PiholeIndisponivelException unificadas em ServicoIndisponivelException. A resposta continua sendo 503 com a mesma mensagem.
+- Nova classe TabelasDoMonitor, que cria uma única vez as tabelas no MariaDB do monitoramento e transforma falhas do banco em 503. Agora é usada pelos serviços de Internet, Servidor e Ventilação.
+- Preparo das tabelas do Servidor e da Ventilação passa a ser sincronizado, como já era na Internet, e o log de tabelas prontas informa o serviço.
+- Registro das configurações do Google e do Telegram movido para os próprios componentes, com a remoção de AgendaConfig e de um package-info vazio do Crescimento.
+- Testes ajustados à nova exceção, com o novo TabelasDoMonitorTest e sem os testes e dados e2e da rota /v1/carros.
 
 ### 7.7.9 — 10/12/2026
 

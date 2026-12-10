@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.servidor;
 
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,14 +36,14 @@ class ProcessosServiceTest {
     void leituraDesligadaResponde503() {
         when(leitor.habilitado()).thenReturn(false);
 
-        assertThatThrownBy(service::agora).isInstanceOf(MonitorIndisponivelException.class);
+        assertThatThrownBy(service::agora).isInstanceOf(ServicoIndisponivelException.class);
     }
 
     @Test
     void falhaNaLeituraDoProcVira503() {
         when(leitor.ler()).thenThrow(new IllegalStateException("/proc/stat sem linhas de CPU"));
 
-        assertThatThrownBy(service::agora).isInstanceOf(MonitorIndisponivelException.class);
+        assertThatThrownBy(service::agora).isInstanceOf(ServicoIndisponivelException.class);
     }
 
     @Test

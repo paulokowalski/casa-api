@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.pihole;
 
-import com.kowalski.casaapi.comum.PiholeIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoDominio;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoLista;
@@ -212,7 +212,7 @@ public class PiholeService {
         String erro = ConversaoPihole.erroAoGravar(resposta);
         if (erro != null) throw new IllegalArgumentException(erro);
         JsonNode itens = resposta.path(campo);
-        if (itens.isEmpty()) throw new PiholeIndisponivelException("O Pi-hole gravou, mas não devolveu o item", null);
+        if (itens.isEmpty()) throw new ServicoIndisponivelException("O Pi-hole gravou, mas não devolveu o item", null);
         return converter.apply(itens.values().iterator().next());
     }
 
@@ -234,10 +234,10 @@ public class PiholeService {
             return leitura.get();
         } catch (ExecutionException e) {
             if (e.getCause() instanceof RuntimeException erro) throw erro;
-            throw new PiholeIndisponivelException("Pi-hole indisponível no momento", e.getCause());
+            throw new ServicoIndisponivelException("Pi-hole indisponível no momento", e.getCause());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new PiholeIndisponivelException("Leitura do Pi-hole interrompida", e);
+            throw new ServicoIndisponivelException("Leitura do Pi-hole interrompida", e);
         }
     }
 }

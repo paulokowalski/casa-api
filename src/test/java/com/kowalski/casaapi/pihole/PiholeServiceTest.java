@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.pihole;
 
-import com.kowalski.casaapi.comum.PiholeIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.PiholeRecusouException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoDominio;
@@ -146,15 +146,15 @@ class PiholeServiceTest {
     void senhaRecusadaDa503ENaoTentaDeNovoLogoEmSeguida() {
         var servico = servico("errada");
 
-        assertThatThrownBy(servico::listas).isInstanceOf(PiholeIndisponivelException.class)
+        assertThatThrownBy(servico::listas).isInstanceOf(ServicoIndisponivelException.class)
                 .hasMessage("O Pi-hole recusou a senha: confira PIHOLE_SENHA na casa-api");
-        assertThatThrownBy(servico::listas).isInstanceOf(PiholeIndisponivelException.class);
+        assertThatThrownBy(servico::listas).isInstanceOf(ServicoIndisponivelException.class);
         assertThat(logins.get()).isEqualTo(1);
     }
 
     @Test
     void semConfiguracaoDa503SemChamarOPihole() {
-        assertThatThrownBy(() -> servico(null).resumo()).isInstanceOf(PiholeIndisponivelException.class)
+        assertThatThrownBy(() -> servico(null).resumo()).isInstanceOf(ServicoIndisponivelException.class)
                 .hasMessageContaining("PIHOLE_SENHA");
         assertThat(logins.get()).isZero();
     }
@@ -164,7 +164,7 @@ class PiholeServiceTest {
         var servico = servico(SENHA);
         servidor.stop(0);
 
-        assertThatThrownBy(servico::dominios).isInstanceOf(PiholeIndisponivelException.class);
+        assertThatThrownBy(servico::dominios).isInstanceOf(ServicoIndisponivelException.class);
     }
 
     @Test

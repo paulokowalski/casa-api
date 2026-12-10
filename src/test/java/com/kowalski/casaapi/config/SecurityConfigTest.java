@@ -367,7 +367,6 @@ class SecurityConfigTest {
         String carro = "{\"apelido\":\"Carro\",\"codigoFipe\":\"005329-5\",\"anoModelo\":\"2011-3\"}";
         String id = "/v1/veiculos/" + java.util.UUID.randomUUID();
         mvc.perform(get("/v1/veiculos").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
-        mvc.perform(get("/v1/carros/005329-5").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
         mvc.perform(get("/v1/veiculos").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
         mvc.perform(post("/v1/veiculos").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(carro)).andExpect(status().is2xxSuccessful());

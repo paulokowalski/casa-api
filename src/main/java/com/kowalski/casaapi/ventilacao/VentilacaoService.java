@@ -2,8 +2,9 @@ package com.kowalski.casaapi.ventilacao;
 
 import com.kowalski.casaapi.ventilacao.VentilacaoResponse.Leitura;
 import com.kowalski.casaapi.ventilacao.VentilacaoResponse.Limite;
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
+import com.kowalski.casaapi.config.monitor.TabelasDoMonitor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,7 +19,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -33,10 +33,11 @@ public class VentilacaoService {
     private final VentilacaoRepository repository;
     private final MonitorProperties props;
     private final Clock relogio;
-    private volatile boolean tabelaPronta;
+    private final TabelasDoMonitor tabelas;
 
     public VentilacaoService(VentilacaoRepository repository, MonitorProperties props, Clock relogio) {
         this.repository = repository;
+        this.tabelas = new TabelasDoMonitor("ventilação", repository::criarTabela);
         this.props = props;
         this.relogio = relogio;
     }
@@ -49,16 +50,16 @@ public class VentilacaoService {
                 temperatura(recebida.soc()), temperatura(recebida.hds()), temperatura(recebida.nvme()),
                 limite(recebida.limiteSoc()), limite(recebida.limiteHds()), limite(recebida.limiteNvme()));
         LocalDateTime agora = LocalDateTime.now(relogio);
-        historico(() -> {
+        tabelas.consultar(() -> {
             repository.gravar(agora.truncatedTo(ChronoUnit.MINUTES), agora.truncatedTo(ChronoUnit.SECONDS), l);
             return null;
         });
     }
 
     public VentilacaoResponse.Agora agora() {
-        return historico(() -> {
+        return tabelas.consultar(() -> {
             VentilacaoRepository.Ultima u = repository.ultima().orElseThrow(() ->
-                    new MonitorIndisponivelException("Nenhuma leitura da ventilação ainda (o Home Assistant envia a cada minuto)", null));
+                    new ServicoIndisponivelException("Nenhuma leitura da ventilação ainda (o Home Assistant envia a cada minuto)", null));
             LocalDateTime minuto = u.minuto();
             LocalDateTime recebido = u.recebidoEm();
             Leitura l = u.leitura();
@@ -73,7 +74,7 @@ public class VentilacaoService {
     public VentilacaoResponse.Dia dia(LocalDate data) {
         LocalDateTime de = data.atStartOfDay();
         LocalDateTime ate = data.plusDays(1).atStartOfDay();
-        return historico(() -> {
+        return tabelas.consultar(() -> {
             List<VentilacaoResponse.ResumoDia> r = repository.porDia(de, ate);
             List<VentilacaoRepository.Minuto> minutos = repository.minutos(de, ate);
             return new VentilacaoResponse.Dia(
@@ -86,12 +87,12 @@ public class VentilacaoService {
         Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
         Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
-        return historico(() -> repository.porDia(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()));
+        return tabelas.consultar(() -> repository.porDia(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()));
     }
 
     @Scheduled(cron = "0 25 3 * * *")
     public void limparAntigas() {
-        if (!props.habilitado() || !prepararTabela()) return;
+        if (!props.habilitado() || !tabelas.preparar()) return;
         try {
             repository.apagarAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
         } catch (DataAccessException e) {
@@ -143,25 +144,4 @@ public class VentilacaoService {
         return l == null ? null : new Limite(temperatura(l.liga()), temperatura(l.desliga()));
     }
 
-    private <T> T historico(Supplier<T> consulta) {
-        if (!prepararTabela()) {
-            throw new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", null);
-        }
-        try {
-            return consulta.get();
-        } catch (DataAccessException e) {
-            throw new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", e);
-        }
-    }
-
-    private boolean prepararTabela() {
-        if (tabelaPronta) return true;
-        try {
-            repository.criarTabela();
-            tabelaPronta = true;
-        } catch (DataAccessException e) {
-            log.warn("Monitoramento: MariaDB indisponível (ventilação): {}", e.getMostSpecificCause().getMessage());
-        }
-        return tabelaPronta;
-    }
 }

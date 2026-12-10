@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.precos;
 
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Robo;
 import com.kowalski.casaapi.precos.PrecosDtos.PainelPrecos;
@@ -45,7 +45,7 @@ public class PrecosService {
                     desatualizado(robo.orElse(null), Instant.now(relogio)), dias, porBusca ? "busca" : "dia",
                     lista, historico.alertas());
         } catch (DataAccessException e) {
-            throw new MonitorIndisponivelException("Histórico de preços indisponível (Postgres)", e);
+            throw new ServicoIndisponivelException("Histórico de preços indisponível (Postgres)", e);
         }
     }
 

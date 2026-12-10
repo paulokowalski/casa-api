@@ -52,7 +52,6 @@ public class SecurityConfig {
                 .requestMatchers("/v1/passagens", "/v1/passagens/**").hasRole(ADMIN)
                 .requestMatchers("/v1/precos", "/v1/precos/**").hasRole(ADMIN)
                 .requestMatchers("/v1/veiculos", "/v1/veiculos/**").hasRole(ADMIN)
-                .requestMatchers("/v1/carros", "/v1/carros/**").hasRole(ADMIN)
                 .requestMatchers(CartaoController.CAMINHO, CartaoController.CAMINHO + "/**").hasRole(ADMIN)
                 .anyRequest().hasAnyRole(ADMIN, USUARIO)
             )

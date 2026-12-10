@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.passagens;
 
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.passagens.PassagensRepository.Robo;
 import com.kowalski.casaapi.passagens.PassagensResponse.Alerta;
 import com.kowalski.casaapi.passagens.PassagensResponse.Serie;
@@ -28,13 +28,13 @@ public class PassagensService {
         try {
             return montar(Math.max(0, dias));
         } catch (DataAccessException e) {
-            throw new MonitorIndisponivelException("Histórico de passagens indisponível (Postgres)", e);
+            throw new ServicoIndisponivelException("Histórico de passagens indisponível (Postgres)", e);
         }
     }
 
     private PassagensResponse montar(int dias) {
         Robo robo = repository.robo()
-                .orElseThrow(() -> new MonitorIndisponivelException("O robô de passagens ainda não enviou dados", null));
+                .orElseThrow(() -> new ServicoIndisponivelException("O robô de passagens ainda não enviou dados", null));
         OffsetDateTime sincronizado = robo.sincronizadoEm();
         double intervalo = robo.intervaloHoras();
 
