@@ -10,9 +10,8 @@ import java.util.UUID;
 @Entity
 @Builder
 @Getter
-@Setter
-@RequiredArgsConstructor
-@AllArgsConstructor
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "compra_parcela")
 public class CompraParcela {
 

@@ -8,9 +8,8 @@ import java.util.UUID;
 @Entity
 @Builder
 @Getter
-@Setter
-@AllArgsConstructor
-@RequiredArgsConstructor
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Categorias {
 
     @Id

@@ -602,6 +602,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.9 — 10/12/2026
+
+Refatoração interna de compras e cartões que protege os dados das entidades contra alterações indevidas, sem mudar o comportamento da API.
+
+- Removidos os setters públicos das entidades Categorias, CompraParcela e TipoLancamento; construtores restritos (privado para o builder, protegido para o JPA)
+- Cartões (TipoLancamento) agora são criados e alterados pelos métodos de domínio novo(...) e alterar(...), usados pelo CartaoService
+- Lista de parcelas da compra passa a ser somente leitura fora da própria Compra; as parcelas só mudam pelos métodos da compra
+- Relação Compra → parcelas marcada com exclusão em cascata (@OnDelete CASCADE) no mapeamento Hibernate
+- Constante TODAS_AS_PARCELAS e atalho CompraResponse.de(lista) para a busca por período sem filtro de última parcela
+- Novo teste garantindo que as parcelas não podem ser alteradas por fora da compra
+
 ### 7.7.8 — 10/12/2026
 
 Esta versão reforça as validações e a privacidade de compras, cartões, filtros e pessoas, além de travar o valor das compras canceladas.

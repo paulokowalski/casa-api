@@ -147,6 +147,16 @@ class CompraTest {
     }
 
     @Test
+    void asParcelasSoMudamPelaPropriaCompra() {
+        Compra compra = Compra.nova(dados("100.00", 3), AGORA, null, null);
+
+        assertThatThrownBy(() -> compra.getParcelas().clear()).isInstanceOf(UnsupportedOperationException.class);
+
+        compra.alterar(dados("100.00", 2));
+        assertThat(compra.getParcelas()).hasSize(2);
+    }
+
+    @Test
     void estornoParceladoDeixaOsCentavosQueSobramNaPrimeira() {
         Compra compra = Compra.nova(dados("-100.00", 3), AGORA, null, null);
 
