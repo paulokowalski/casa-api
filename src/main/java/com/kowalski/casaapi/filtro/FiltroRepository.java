@@ -7,7 +7,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,23 +23,28 @@ public class FiltroRepository {
         return pares(" SELECT id, nome FROM categorias ORDER BY nome ", Map.of());
     }
 
-    public List<FiltroResponse> anos() {
-        return pares("""
-                select distinct cast(tb01.ano as text), cast(tb01.ano as text) from (
-                    select distinct DATE_PART('YEAR', data) ano from compra_parcela cp
-                ) tb01 order by cast(tb01.ano as text) desc
-                """, Map.of());
+    /** Parcelas de uma pessoa; com donoId nulo (administrador), de todas. */
+    private static final String PARCELAS_DO_DONO = """
+            from compra_parcela cp join compra c on c.id = cp.compra_id
+            where (cast(:donoId as bigint) is null or c.pessoa_id = :donoId)
+            """;
+
+    public List<FiltroResponse> anos(Long donoId) {
+        return pares("select distinct cast(tb01.ano as text), cast(tb01.ano as text) from ("
+                        + " select distinct DATE_PART('YEAR', cp.data) ano " + PARCELAS_DO_DONO
+                        + ") tb01 order by cast(tb01.ano as text) desc",
+                Collections.singletonMap("donoId", donoId));
     }
 
-    public List<FiltroResponse> meses(String ano) {
+    public List<FiltroResponse> meses(String ano, Long donoId) {
         LocalDate inicio = Competencias.inicioDoAno(ano);
-        return pares("""
-                        select distinct cast(tb01.mes as text), cast(tb01.mes as text) from (
-                            select distinct DATE_PART('MONTH', data) mes from compra_parcela cp
-                            where data >= :inicio and data < :fim
-                        ) tb01 order by cast(tb01.mes as text) asc
-                        """,
-                Map.of("inicio", inicio, "fim", inicio.plusYears(1))).stream()
+        var parametros = new HashMap<String, Object>(Map.of("inicio", inicio, "fim", inicio.plusYears(1)));
+        parametros.put("donoId", donoId);
+        return pares("select distinct cast(tb01.mes as text), cast(tb01.mes as text) from ("
+                        + " select distinct DATE_PART('MONTH', cp.data) mes " + PARCELAS_DO_DONO
+                        + " and cp.data >= :inicio and cp.data < :fim"
+                        + ") tb01 order by cast(tb01.mes as text) asc",
+                parametros).stream()
                 .map(par -> Integer.parseInt(par.codigo()))
                 .sorted(Comparator.naturalOrder())
                 .map(mes -> new FiltroResponse("%02d".formatted(mes), Meses.values()[mes].toString()))

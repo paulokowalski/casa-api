@@ -25,6 +25,9 @@ public record CompraInput(
         @Schema(description = "Id do tipo de lançamento (cartão); ver GET /v1/filtros/tipos-lancamento") UUID tipoLancamentoId,
         @Schema(description = "Id da categoria (obrigatório); ver GET /v1/filtros/categorias") UUID categoriaId) {
 
+        static final BigDecimal VALOR_MAXIMO = new BigDecimal("9999999999999.99");
+        private static final BigDecimal UM_CENTAVO = new BigDecimal("0.01");
+
         public CompraInput comNomePessoaEValor(String nomePessoa, BigDecimal valor) {
                 return new CompraInput(
                         this.nomeProduto,
@@ -43,11 +46,24 @@ public record CompraInput(
                 Assert.notNull(categoriaId, "Escolha a categoria da compra");
                 Assert.isTrue(!pessoas().isEmpty(), "O nome da pessoa é obrigatório");
                 Assert.notNull(valorProduto, "O valor do produto é obrigatório");
+                Assert.isTrue(valorProduto.signum() != 0, "O valor do produto não pode ser zero");
+                Assert.isTrue(valorProduto.stripTrailingZeros().scale() <= 2, "O valor do produto deve ter no máximo 2 casas decimais");
+                Assert.isTrue(valorProduto.abs().compareTo(VALOR_MAXIMO) <= 0, "O valor do produto deve ser no máximo 9.999.999.999.999,99");
                 Assert.notNull(dataCompra, "A data da compra é obrigatória");
                 Assert.notNull(numeroParcelas, "O número de parcelas é obrigatório");
                 Assert.isTrue(numeroParcelas > 0, "O número de parcelas deve ser maior que zero");
                 Assert.isTrue(numeroParcelas <= Compra.MAXIMO_DE_PARCELAS,
                         "O número de parcelas deve ser no máximo " + Compra.MAXIMO_DE_PARCELAS);
+                Assert.isTrue(cabeEmParcelas(valorProduto, numeroParcelas), mensagemParcelaZerada(numeroParcelas));
+        }
+
+        /** Toda parcela precisa de pelo menos um centavo: o valor (em módulo) cobre um centavo por parcela. */
+        private static boolean cabeEmParcelas(BigDecimal valor, int parcelas) {
+                return valor.abs().compareTo(UM_CENTAVO.multiply(BigDecimal.valueOf(parcelas))) >= 0;
+        }
+
+        private static String mensagemParcelaZerada(int parcelas) {
+                return "O valor é pequeno demais para " + parcelas + " parcelas: alguma parcela ficaria com R$ 0,00";
         }
 
         /** Divide o valor entre as pessoas; os centavos que sobram ficam com a primeira, e a soma fecha o total. */
@@ -59,6 +75,11 @@ public record CompraInput(
                 }
                 BigDecimal quantidade = BigDecimal.valueOf(pessoas.size());
                 BigDecimal valorPorPessoa = valorProduto.divide(quantidade, 2, RoundingMode.DOWN);
+                Assert.isTrue(valorPorPessoa.signum() != 0,
+                        "O valor é pequeno demais para dividir entre " + pessoas.size() + " pessoas: alguma parte ficaria com R$ 0,00");
+                if (numeroParcelas != null && numeroParcelas > 1) {
+                        Assert.isTrue(cabeEmParcelas(valorPorPessoa, numeroParcelas), mensagemParcelaZerada(numeroParcelas));
+                }
                 BigDecimal valorDaPrimeira = valorProduto.subtract(valorPorPessoa.multiply(quantidade)).add(valorPorPessoa);
                 return IntStream.range(0, pessoas.size())
                         .mapToObj(i -> comNomePessoaEValor(pessoas.get(i), i == 0 ? valorDaPrimeira : valorPorPessoa))

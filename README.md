@@ -602,6 +602,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 7.7.8 — 10/12/2026
+
+Esta versão reforça as validações e a privacidade de compras, cartões, filtros e pessoas, além de travar o valor das compras canceladas.
+
+- Valor de compra cancelada (marcação [CANCELADA x/y DE valor]) travado: só aceita edição sem mudar o valor, reversão para o valor e as parcelas originais ou novo cancelamento calculado pelo valor original.
+- Validação de compras mais rígida: recusa valor zero, mais de 2 casas decimais, valor acima de 9.999.999.999.999,99 e parcelas ou partes da divisão entre pessoas que ficariam com R$ 0,00.
+- Edição de compra recusada quando vem com mais de uma pessoa. Edição e remoção passam a travar a compra no banco (lock pessimista) para evitar alterações simultâneas.
+- PUT da situação da fatura do cartão exige o campo `paga`: sem ele, a requisição é recusada e o pagamento registrado não é apagado.
+- GET /v1/filtros/anos e /v1/filtros/meses: o usuário comum vê só os anos e meses com parcelas dele, e o administrador continua vendo todos.
+- GET /v1/compras com o parâmetro `pessoa` passa a conferir o acesso e responde 403 quando a pessoa é outra.
+- GET de pessoas: o usuário comum recebe só id e nome das outras pessoas. E-mail, papel, ativo e temAcesso vêm apenas para ADMIN e para a própria pessoa.
+- Listagem de registros de compras ordenada por data da compra (da mais recente para a mais antiga), conversão para maiúsculas independente do idioma do servidor e novos testes de contrato e de regras.
+
 ### 7.7.7 — 07/12/2026
 
 Versão de correções da revisão: limite de parcelas, nome de cartão único, edição de contas que mantém o que foi informado à mão e menos consultas ao banco na agenda, nas despesas e nos cartões.

@@ -178,6 +178,20 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void parcelasDoPeriodoDeOutraPessoaDa403() throws Exception {
+            mvc.perform(get("/v1/compras/parcelas").param("de", "2026-08").param("ate", "2027-11").param("pessoa", "BRUNO"))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.mensagem").exists());
+            verifyNoInteractions(compraService);
+        }
+
+        @Test
+        void comprasDeOutraPessoaDa403() throws Exception {
+            mvc.perform(get("/v1/compras").param("pessoa", "BRUNO"))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.mensagem").exists());
+            verifyNoInteractions(compraService);
+        }
+
+        @Test
         void criarDa201ComMensagem() throws Exception {
             mvc.perform(post("/v1/compras").contentType(JSON).content(COMPRA))
                     .andExpect(status().isCreated())
@@ -253,6 +267,13 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void despesasDeOutraPessoaDa403() throws Exception {
+            mvc.perform(get("/v1/despesas/2026").param("pessoa", "BRUNO"))
+                    .andExpect(status().isForbidden()).andExpect(jsonPath("$.mensagem").exists());
+            verifyNoInteractions(despesaService);
+        }
+
+        @Test
         void anoSemDespesaDa404() throws Exception {
             when(despesaService.buscarDespesasAnuais("2026", "ANA")).thenReturn(new DespesaAnualResponse("ANA", "2026", Map.of()));
             mvc.perform(get("/v1/despesas/2026").param("pessoa", "ANA")).andExpect(status().isNotFound());
@@ -266,8 +287,8 @@ class ContratoEndpointsTest {
 
         @Test
         void cadaFiltroChamaOServicoCerto() throws Exception {
-            when(filtroService.buscarAnos()).thenReturn(itens);
-            when(filtroService.buscarMeses("2026")).thenReturn(itens);
+            when(filtroService.buscarAnos(Login.ANA_ID)).thenReturn(itens);
+            when(filtroService.buscarMeses("2026", Login.ANA_ID)).thenReturn(itens);
             when(filtroService.buscarCartoes("2026", "11", "ANA")).thenReturn(itens);
             when(filtroService.buscarCategorias()).thenReturn(itens);
             when(filtroService.buscarTiposDeLancamentos()).thenReturn(itens);
@@ -278,6 +299,25 @@ class ContratoEndpointsTest {
                         .andExpect(jsonPath("$[0].codigo").value("A"))
                         .andExpect(jsonPath("$[0].descricao").value("a"));
             }
+        }
+
+        @Test
+        void anosEMesesDoUsuarioComumOlhamSoAsParcelasDele() throws Exception {
+            mvc.perform(get("/v1/filtros/anos")).andExpect(status().isOk());
+            mvc.perform(get("/v1/filtros/meses").param("ano", "2026")).andExpect(status().isOk());
+
+            verify(filtroService).buscarAnos(Login.ANA_ID);
+            verify(filtroService).buscarMeses("2026", Login.ANA_ID);
+        }
+
+        @Test
+        void anosEMesesDoAdminOlhamTodasAsParcelas() throws Exception {
+            Login.comoAdmin();
+            mvc.perform(get("/v1/filtros/anos")).andExpect(status().isOk());
+            mvc.perform(get("/v1/filtros/meses").param("ano", "2026")).andExpect(status().isOk());
+
+            verify(filtroService).buscarAnos(null);
+            verify(filtroService).buscarMeses("2026", null);
         }
 
         @Test

@@ -20,15 +20,15 @@ public class FiltroController {
     private final UsuarioLogado usuarioLogado;
 
     @GetMapping("/anos")
-    @Operation(summary = "Anos com parcelas", description = "Do mais recente para o mais antigo.")
+    @Operation(summary = "Anos com parcelas", description = "Do mais recente para o mais antigo. O usuário comum vê só os anos com parcelas dele.")
     public List<FiltroResponse> anos() {
-        return filtroService.buscarAnos();
+        return filtroService.buscarAnos(donoDasParcelas());
     }
 
     @GetMapping("/meses")
-    @Operation(summary = "Meses do ano com parcelas", description = "Código com dois dígitos (\"01\") e nome do mês.")
+    @Operation(summary = "Meses do ano com parcelas", description = "Código com dois dígitos (\"01\") e nome do mês. O usuário comum vê só os meses com parcelas dele.")
     public List<FiltroResponse> meses(@Parameter(description = "Ano", example = "2026") @RequestParam String ano) {
-        return filtroService.buscarMeses(ano);
+        return filtroService.buscarMeses(ano, donoDasParcelas());
     }
 
     @GetMapping("/pessoas")
@@ -46,6 +46,10 @@ public class FiltroController {
                                         @Parameter(description = "Mês (1 a 12)", example = "11") @RequestParam String mes,
                                         @Parameter(description = "Nome da pessoa", example = "PAULO") @RequestParam String pessoa) {
         return filtroService.buscarCartoes(ano, mes, usuarioLogado.nomePessoa(pessoa));
+    }
+
+    private Long donoDasParcelas() {
+        return usuarioLogado.isAdmin() ? null : usuarioLogado.atual().getPessoaId();
     }
 
     @GetMapping("/categorias")

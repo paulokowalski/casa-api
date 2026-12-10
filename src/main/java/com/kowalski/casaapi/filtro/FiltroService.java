@@ -17,12 +17,12 @@ public class FiltroService {
         return filtroRepository.categorias();
     }
 
-    public List<FiltroResponse> buscarAnos() {
-        return filtroRepository.anos();
+    public List<FiltroResponse> buscarAnos(Long donoId) {
+        return filtroRepository.anos(donoId);
     }
 
-    public List<FiltroResponse> buscarMeses(String ano) {
-        return filtroRepository.meses(ano);
+    public List<FiltroResponse> buscarMeses(String ano, Long donoId) {
+        return filtroRepository.meses(ano, donoId);
     }
 
     public List<FiltroResponse> buscarPessoas(String ano, String mes) {
