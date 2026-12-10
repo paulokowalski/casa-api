@@ -66,10 +66,7 @@ public class CartaoService {
     public CartaoResponse criar(CartaoInput dados) {
         String nome = nomeValido(dados);
         if (cartoes.existsByNomeIgnoreCase(nome)) throw new IllegalArgumentException("Já existe um cartão com esse nome");
-        TipoLancamento c = new TipoLancamento();
-        c.setNome(nome);
-        c.setDiaVencimento(diaValido(dados.diaVencimento()));
-        return resposta(cartoes.save(c));
+        return resposta(cartoes.save(TipoLancamento.novo(nome, diaValido(dados.diaVencimento()))));
     }
 
     @Transactional
@@ -77,8 +74,7 @@ public class CartaoService {
         TipoLancamento c = buscar(id);
         String nome = nomeValido(dados);
         if (cartoes.existsByNomeIgnoreCaseAndIdNot(nome, id)) throw new IllegalArgumentException("Já existe um cartão com esse nome");
-        c.setNome(nome);
-        c.setDiaVencimento(diaValido(dados.diaVencimento()));
+        c.alterar(nome, diaValido(dados.diaVencimento()));
         return resposta(c);
     }
 

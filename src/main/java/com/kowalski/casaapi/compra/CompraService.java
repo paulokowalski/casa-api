@@ -78,7 +78,7 @@ public class CompraService {
         Assert.isTrue(Competencias.mesesEntre(inicio, fim) < MAX_MESES_PERIODO,
                 "O período pode ter no máximo " + MAX_MESES_PERIODO + " meses");
 
-        return CompraResponse.de(buscarParcelas(inicio, fim.plusMonths(1), pessoa, cartao), CARTAO_TODOS);
+        return CompraResponse.de(buscarParcelas(inicio, fim.plusMonths(1), pessoa, cartao));
     }
 
     @Transactional

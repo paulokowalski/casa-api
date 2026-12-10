@@ -13,9 +13,15 @@ import java.util.Objects;
 public record CompraResponse(
         @Schema(description = "Parcelas encontradas") List<CompraParcelaResponse> compras) {
 
+    public static final String TODAS_AS_PARCELAS = "TODOS";
+
+    public static CompraResponse de(List<CompraParcela> compras) {
+        return de(compras, TODAS_AS_PARCELAS);
+    }
+
     public static CompraResponse de(List<CompraParcela> compras, String ultimaParcelaSelecionado){
         var compraParcelaResponse = compras.stream().map(CompraResponse::newCompraParcelaResponse).toList();
-        if(StringUtils.hasText(ultimaParcelaSelecionado) && !ultimaParcelaSelecionado.equalsIgnoreCase("TODOS")){
+        if(StringUtils.hasText(ultimaParcelaSelecionado) && !ultimaParcelaSelecionado.equalsIgnoreCase(TODAS_AS_PARCELAS)){
             compraParcelaResponse = compraParcelaResponse.stream().filter(compra -> removerAcentos(compra.ultimaParcela()).equalsIgnoreCase(removerAcentos(ultimaParcelaSelecionado))).toList();
         }
         return new CompraResponse(compraParcelaResponse);

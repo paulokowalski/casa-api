@@ -4,11 +4,14 @@ import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -57,6 +60,7 @@ public class Compra {
     private UUID divisaoId;
 
     @OneToMany(mappedBy = "compra", fetch = FetchType.LAZY, cascade = CascadeType.ALL)
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private List<CompraParcela> parcelas;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -69,6 +73,10 @@ public class Compra {
 
     public String nomeDoCartao() {
         return tipoLancamento.getNome();
+    }
+
+    public List<CompraParcela> getParcelas() {
+        return parcelas == null ? List.of() : Collections.unmodifiableList(parcelas);
     }
 
     public boolean foiCadastradaPor(Long pessoaId) {
