@@ -27,3 +27,5 @@ INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultad
     ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 990.00, 'Eneba (Global)', 'Eneba', 'E2E 256GB', 'https://e2e.local/3', now());
 INSERT INTO precos.alerta (produto_id, preco, loja, url, motivos) VALUES
     ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 900.00, 'LOJA E2E', 'https://e2e.local/1', 'teste e2e');
+
+INSERT INTO public.geracao_solar_mensal (mes, energia_kwh) VALUES ('2019-02-01', 110.50);
