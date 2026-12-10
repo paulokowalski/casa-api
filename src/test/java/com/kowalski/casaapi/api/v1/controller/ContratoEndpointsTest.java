@@ -4,11 +4,8 @@ import com.kowalski.casaapi.auth.*;
 import com.kowalski.casaapi.auth.AuthService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
-import com.kowalski.casaapi.comum.HomeAssistantIndisponivelException;
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RelogioConfig;
-import com.kowalski.casaapi.carro.CarroResponse;
-import com.kowalski.casaapi.carro.CarroService;
 import com.kowalski.casaapi.compra.*;
 import com.kowalski.casaapi.conta.*;
 import com.kowalski.casaapi.fatura.*;
@@ -73,7 +70,6 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.geracao.TarifaEnergiaService tarifaEnergiaService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean ContaService contaService;
-    @MockitoBean CarroService carroService;
     @MockitoBean AuthService authService;
     @MockitoBean ServidorService servidorService;
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
@@ -515,7 +511,7 @@ class ContratoEndpointsTest {
         @Test
         void historicoForaDoArResponde503() throws Exception {
             when(geracaoService.doDia(LocalDate.of(2025, 1, 2)))
-                    .thenThrow(new HomeAssistantIndisponivelException("Histórico do Home Assistant indisponível", null));
+                    .thenThrow(new ServicoIndisponivelException("Histórico do Home Assistant indisponível", null));
 
             mvc.perform(get("/v1/geracao-solar").param("data", "2025-01-02"))
                     .andExpect(status().isServiceUnavailable())
@@ -576,7 +572,7 @@ class ContratoEndpointsTest {
 
         @Test
         void bancoForaDoArDa503ComMensagem() throws Exception {
-            when(servidorService.dia(any())).thenThrow(new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", null));
+            when(servidorService.dia(any())).thenThrow(new ServicoIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", null));
 
             mvc.perform(get("/v1/servidor/dia"))
                     .andExpect(status().isServiceUnavailable())
@@ -667,7 +663,7 @@ class ContratoEndpointsTest {
 
         @Test
         void piholeForaDoArDa503EAtualizacaoRodandoDa409() throws Exception {
-            when(piholeService.resumo()).thenThrow(new com.kowalski.casaapi.comum.PiholeIndisponivelException("Pi-hole indisponível no momento", null));
+            when(piholeService.resumo()).thenThrow(new com.kowalski.casaapi.comum.ServicoIndisponivelException("Pi-hole indisponível no momento", null));
             when(piholeService.atualizarListas()).thenThrow(new com.kowalski.casaapi.comum.PiholeRecusouException("O Pi-hole recusou: já rodando"));
 
             mvc.perform(get(RAIZ + "/resumo")).andExpect(status().isServiceUnavailable())
@@ -947,7 +943,7 @@ class ContratoEndpointsTest {
 
         @Test
         void fipeForaDoArDa503() throws Exception {
-            when(veiculoService.marcas()).thenThrow(new com.kowalski.casaapi.comum.FipeIndisponivelException(
+            when(veiculoService.marcas()).thenThrow(new com.kowalski.casaapi.comum.ServicoIndisponivelException(
                     "Tabela FIPE indisponível no momento", null));
             mvc.perform(get("/v1/veiculos/fipe/marcas")).andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.mensagem").value("Tabela FIPE indisponível no momento"));
@@ -1003,26 +999,10 @@ class ContratoEndpointsTest {
     class Geral {
 
         @Test
-        void carroPorCodigoFipe() throws Exception {
-            UUID id = UUID.randomUUID();
-            when(carroService.historico("001")).thenReturn(List.of(
-                    new CarroResponse(id, "001", "01/2026", "VW", "Gol", "2020", new BigDecimal("55000.50"))));
-
-            mvc.perform(get("/v1/carros/001")).andExpect(status().isOk())
-                    .andExpect(jsonPath("$[0].id").value(id.toString()))
-                    .andExpect(jsonPath("$[0].codigoVeiculo").value("001"))
-                    .andExpect(jsonPath("$[0].mesReferencia").value("01/2026"))
-                    .andExpect(jsonPath("$[0].marca").value("VW"))
-                    .andExpect(jsonPath("$[0].modelo").value("Gol"))
-                    .andExpect(jsonPath("$[0].ano").value("2020"))
-                    .andExpect(jsonPath("$[0].valor").value(55000.5));
-        }
-
-        @Test
         void erroInesperadoDa500SemDetalhesInternos() throws Exception {
-            when(carroService.historico(any())).thenThrow(new IllegalStateException("senha do banco: xyz"));
+            when(veiculoService.listar()).thenThrow(new IllegalStateException("senha do banco: xyz"));
 
-            mvc.perform(get("/v1/carros/001"))
+            mvc.perform(get("/v1/veiculos"))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.mensagem").value("Erro inesperado. Tente novamente."));
         }

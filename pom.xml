@@ -12,7 +12,7 @@
 
 	<groupId>com.kowalski</groupId>
 	<artifactId>casa-api</artifactId>
-	<version>7.7.9</version>
+	<version>8.0.0</version>
 	<name>casa-api</name>
 
 	<properties>

@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.pihole;
 
-import com.kowalski.casaapi.comum.PiholeIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.PiholeRecusouException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import jakarta.annotation.PreDestroy;
@@ -90,7 +90,7 @@ public class ClientePihole {
 
     private <T> T comSessao(Function<String, T> chamada) {
         if (!props.configurado()) {
-            throw new PiholeIndisponivelException("Pi-hole não configurado: defina PIHOLE_URL e PIHOLE_SENHA na casa-api", null);
+            throw new ServicoIndisponivelException("Pi-hole não configurado: defina PIHOLE_URL e PIHOLE_SENHA na casa-api", null);
         }
         String sid = sessaoAtual();
         try {
@@ -139,14 +139,14 @@ public class ClientePihole {
             senhaRecusadaEm = relogio.instant();
             throw senhaRecusada();
         } catch (HttpClientErrorException.TooManyRequests e) {
-            throw new PiholeIndisponivelException("O Pi-hole está recusando novos logins agora; tente de novo em alguns minutos", e);
+            throw new ServicoIndisponivelException("O Pi-hole está recusando novos logins agora; tente de novo em alguns minutos", e);
         } catch (RestClientException e) {
-            throw new PiholeIndisponivelException("Pi-hole indisponível no momento", e);
+            throw new ServicoIndisponivelException("Pi-hole indisponível no momento", e);
         }
     }
 
-    private static PiholeIndisponivelException senhaRecusada() {
-        return new PiholeIndisponivelException("O Pi-hole recusou a senha: confira PIHOLE_SENHA na casa-api", null);
+    private static ServicoIndisponivelException senhaRecusada() {
+        return new ServicoIndisponivelException("O Pi-hole recusou a senha: confira PIHOLE_SENHA na casa-api", null);
     }
 
     private RuntimeException traduzir(RestClientException e) {
@@ -159,7 +159,7 @@ public class ClientePihole {
                     new PiholeRecusouException("O Pi-hole não permitiu essa ação: " + mensagemDoPihole(erro));
             case HttpClientErrorException.Conflict erro ->
                     new PiholeRecusouException("O Pi-hole recusou: " + mensagemDoPihole(erro));
-            default -> new PiholeIndisponivelException("Pi-hole indisponível no momento", e);
+            default -> new ServicoIndisponivelException("Pi-hole indisponível no momento", e);
         };
     }
 

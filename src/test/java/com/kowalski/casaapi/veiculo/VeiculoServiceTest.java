@@ -3,7 +3,7 @@ package com.kowalski.casaapi.veiculo;
 import com.kowalski.casaapi.carro.CarroService;
 import com.kowalski.casaapi.carro.ValorFipeDoMes;
 import com.kowalski.casaapi.carro.ValorRegistrado;
-import com.kowalski.casaapi.comum.FipeIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.ConsultaFipe;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.VeiculoInput;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,7 +112,7 @@ class VeiculoServiceTest {
         var uno = new ConsultaFipe("001234-5", "2020-1", "Fiat", "Uno", 2020, "Flex", new BigDecimal("40000.00"), "11/2026");
         var carroUno = Veiculo.novo(new VeiculoInput("Uno", "001234-5", "2020-1", null), uno, AGORA);
         when(veiculos.findAll()).thenReturn(List.of(amarok, carroUno));
-        when(tabelaFipe.consultar("005329-5", "2011-3")).thenThrow(new FipeIndisponivelException("fora do ar", null));
+        when(tabelaFipe.consultar("005329-5", "2011-3")).thenThrow(new ServicoIndisponivelException("fora do ar", null));
         when(tabelaFipe.consultar("001234-5", "2020-1")).thenReturn(uno);
 
         service.coletar();

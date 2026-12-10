@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.servidor;
 
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -39,7 +39,7 @@ public class ProcessosService {
 
     public synchronized ServidorProcessosResponse agora() {
         if (!leitor.habilitado()) {
-            throw new MonitorIndisponivelException("Leitura dos processos do host desligada", null);
+            throw new ServicoIndisponivelException("Leitura dos processos do host desligada", null);
         }
         long agora = System.nanoTime();
         if (ultimaResposta != null && agora - anterior.nanos() < REUSAR_RESPOSTA.toNanos()) {
@@ -57,9 +57,9 @@ public class ProcessosService {
             return ultimaResposta;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new MonitorIndisponivelException("Leitura dos processos interrompida", e);
+            throw new ServicoIndisponivelException("Leitura dos processos interrompida", e);
         } catch (RuntimeException e) {
-            throw new MonitorIndisponivelException("Não foi possível ler os processos do host", e);
+            throw new ServicoIndisponivelException("Não foi possível ler os processos do host", e);
         }
     }
 

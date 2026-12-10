@@ -14,11 +14,6 @@ public class CarroService {
     private final CarroRepository carroRepository;
 
     @Transactional(readOnly = true)
-    public List<CarroResponse> historico(String codigoFipe) {
-        return carroRepository.historicoDoVeiculo(codigoFipe);
-    }
-
-    @Transactional(readOnly = true)
     public List<ValorRegistrado> historicoDos(Collection<String> codigosFipe) {
         if (codigosFipe.isEmpty()) return List.of();
         return carroRepository.historicoDosVeiculos(codigosFipe);

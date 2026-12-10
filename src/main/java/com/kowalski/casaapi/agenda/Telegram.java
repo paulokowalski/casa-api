@@ -3,6 +3,7 @@ package com.kowalski.casaapi.agenda;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -12,6 +13,7 @@ import java.util.Map;
 
 @Slf4j
 @Component
+@EnableConfigurationProperties(TelegramProperties.class)
 public class Telegram {
 
     private static final Duration ESPERA = Duration.ofSeconds(10);

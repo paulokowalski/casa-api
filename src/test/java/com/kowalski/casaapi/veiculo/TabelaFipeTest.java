@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.veiculo;
 
-import com.kowalski.casaapi.comum.FipeIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -82,7 +82,7 @@ class TabelaFipeTest {
     void limiteDeConsultasDa503() {
         respostas.put("/fipe/cars/brands", new Resposta(429, "{}"));
 
-        assertThatThrownBy(() -> tabela.marcas()).isInstanceOf(FipeIndisponivelException.class)
+        assertThatThrownBy(() -> tabela.marcas()).isInstanceOf(ServicoIndisponivelException.class)
                 .hasMessageContaining("Limite");
     }
 
@@ -93,7 +93,7 @@ class TabelaFipeTest {
                  "referenceMonth":"novembro de 2026"}
                 """));
 
-        assertThatThrownBy(() -> tabela.consultar("005329-5", "2011-3")).isInstanceOf(FipeIndisponivelException.class);
+        assertThatThrownBy(() -> tabela.consultar("005329-5", "2011-3")).isInstanceOf(ServicoIndisponivelException.class);
     }
 
     @Test

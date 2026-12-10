@@ -1,7 +1,7 @@
 package com.kowalski.casaapi.veiculo;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.kowalski.casaapi.comum.FipeIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.ConsultaFipe;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.OpcaoFipe;
@@ -84,13 +84,13 @@ public class TabelaFipe {
     private ConsultaFipe detalhe(String anoModelo, String caminho, Object... variaveis) {
         Detalhe d = chamar(() -> http.get().uri(caminho, variaveis).retrieve().body(Detalhe.class));
         if (d == null || d.codeFipe() == null || d.modelYear() == null) {
-            throw new FipeIndisponivelException("A tabela FIPE respondeu sem os dados do carro", null);
+            throw new ServicoIndisponivelException("A tabela FIPE respondeu sem os dados do carro", null);
         }
         try {
             return new ConsultaFipe(d.codeFipe().strip(), anoModelo, texto(d.brand()), texto(d.model()), d.modelYear(),
                     texto(d.fuel()), ConversaoFipe.valor(d.price()), ConversaoFipe.mesReferencia(d.referenceMonth()));
         } catch (IllegalArgumentException e) {
-            throw new FipeIndisponivelException("A tabela FIPE respondeu num formato inesperado", e);
+            throw new ServicoIndisponivelException("A tabela FIPE respondeu num formato inesperado", e);
         }
     }
 
@@ -100,9 +100,9 @@ public class TabelaFipe {
         } catch (HttpClientErrorException.NotFound _) {
             throw new RecursoNaoEncontradoException("Não encontrado na tabela FIPE");
         } catch (HttpClientErrorException.TooManyRequests e) {
-            throw new FipeIndisponivelException("Limite de consultas da tabela FIPE atingido; tente de novo mais tarde", e);
+            throw new ServicoIndisponivelException("Limite de consultas da tabela FIPE atingido; tente de novo mais tarde", e);
         } catch (RestClientException e) {
-            throw new FipeIndisponivelException("Tabela FIPE indisponível no momento", e);
+            throw new ServicoIndisponivelException("Tabela FIPE indisponível no momento", e);
         }
     }
 

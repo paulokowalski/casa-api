@@ -2,8 +2,9 @@ package com.kowalski.casaapi.internet;
 
 import com.kowalski.casaapi.servidor.ServidorService;
 import com.kowalski.casaapi.servidor.EventosHost;
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
+import com.kowalski.casaapi.config.monitor.TabelasDoMonitor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Supplier;
 
 import static com.kowalski.casaapi.servidor.LeitorHost.decimal;
 import static com.kowalski.casaapi.servidor.LeitorHost.em;
@@ -45,10 +45,9 @@ public class InternetService {
     private final Clock relogio;
     private final MonitorProperties props;
 
-    private volatile boolean tabelasProntas;
+    private final TabelasDoMonitor tabelas;
     private String ultimoLidoEm;
     private LocalDateTime ultimoTesteGravado;
-    private final Object preparoDasTabelas = new Object();
     private String ip;
     private boolean ipCarregado;
     private int minutosComPerda;
@@ -60,6 +59,7 @@ public class InternetService {
                            MonitorProperties props, Clock relogio) {
         this.leitor = leitor;
         this.repository = repository;
+        this.tabelas = new TabelasDoMonitor("internet", repository::criarTabelas);
         this.servidorService = servidorService;
         this.props = props;
         this.relogio = relogio;
@@ -71,7 +71,7 @@ public class InternetService {
     }
 
     synchronized void coletar(LocalDateTime agora, Instant instante) {
-        if (!props.habilitado() || !leitor.habilitado() || !prepararTabelas()) return;
+        if (!props.habilitado() || !leitor.habilitado() || !tabelas.preparar()) return;
         carregarUltimoIp();
         try {
             List<EventosHost.Evento> eventos = new ArrayList<>();
@@ -164,7 +164,7 @@ public class InternetService {
 
     @Scheduled(cron = "0 20 3 * * *")
     public void limparAntigas() {
-        if (!props.habilitado() || !prepararTabelas()) return;
+        if (!props.habilitado() || !tabelas.preparar()) return;
         try {
             repository.apagarAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
         } catch (DataAccessException e) {
@@ -174,11 +174,11 @@ public class InternetService {
 
     public Map<String, Object> agora() {
         if (!leitor.habilitado()) {
-            throw new MonitorIndisponivelException("Internet desligada (MONITOR_HOST_ARQUIVO vazio)", null);
+            throw new ServicoIndisponivelException("Internet desligada (MONITOR_HOST_ARQUIVO vazio)", null);
         }
         Map<String, Object> r = leitor.lerParaTela();
         if (r == null) {
-            throw new MonitorIndisponivelException("Internet indisponível (timer casa-monitor-internet parado?)", null);
+            throw new ServicoIndisponivelException("Internet indisponível (timer casa-monitor-internet parado?)", null);
         }
         return r;
     }
@@ -186,50 +186,25 @@ public class InternetService {
     public InternetResponse.Dia dia(LocalDate data) {
         LocalDateTime de = data.atStartOfDay();
         LocalDateTime ate = data.plusDays(1).atStartOfDay();
-        return historico(() -> new InternetResponse.Dia(data, repository.resumo(de, ate), repository.serie(de, ate),
+        return tabelas.consultar(() -> new InternetResponse.Dia(data, repository.resumo(de, ate), repository.serie(de, ate),
                 repository.testes(de, ate)));
     }
 
     public List<InternetResponse.ResumoDia> dias(LocalDate de, LocalDate ate) {
         validar(de, ate);
-        return historico(() -> repository.porDia(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()).entrySet().stream()
+        return tabelas.consultar(() -> repository.porDia(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()).entrySet().stream()
                 .map(e -> new InternetResponse.ResumoDia(e.getKey(), e.getValue())).toList());
     }
 
     public List<InternetResponse.TesteVelocidade> velocidade(LocalDate de, LocalDate ate) {
         validar(de, ate);
-        return historico(() -> repository.testes(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()));
+        return tabelas.consultar(() -> repository.testes(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()));
     }
 
     private static void validar(LocalDate de, LocalDate ate) {
         Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
         Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
-    }
-
-    private <T> T historico(Supplier<T> consulta) {
-        if (!prepararTabelas()) {
-            throw new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", null);
-        }
-        try {
-            return consulta.get();
-        } catch (DataAccessException e) {
-            throw new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", e);
-        }
-    }
-
-    private boolean prepararTabelas() {
-        if (tabelasProntas) return true;
-        synchronized (preparoDasTabelas) {
-            if (tabelasProntas) return true;
-            try {
-                repository.criarTabelas();
-                tabelasProntas = true;
-            } catch (DataAccessException e) {
-                log.warn("Monitoramento: MariaDB indisponível (internet): {}", e.getMostSpecificCause().getMessage());
-            }
-            return tabelasProntas;
-        }
     }
 
     private void carregarUltimoIp() {

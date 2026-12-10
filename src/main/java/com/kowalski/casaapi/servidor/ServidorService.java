@@ -1,7 +1,8 @@
 package com.kowalski.casaapi.servidor;
 
-import com.kowalski.casaapi.comum.MonitorIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
+import com.kowalski.casaapi.config.monitor.TabelasDoMonitor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -18,7 +19,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 @Slf4j
 @Service
@@ -38,7 +38,7 @@ public class ServidorService {
     private final Clock relogio;
 
     private volatile LeitorSistema.Contadores anterior;
-    private volatile boolean tabelasProntas;
+    private final TabelasDoMonitor tabelas;
     private volatile LocalDateTime ultimaGravacaoDiscos;
 
     public ServidorService(LeitorSistema leitor, LeitorHost leitorHost,
@@ -46,6 +46,7 @@ public class ServidorService {
         this.leitor = leitor;
         this.leitorHost = leitorHost;
         this.repository = repository;
+        this.tabelas = new TabelasDoMonitor("servidor", repository::criarTabelas);
         this.props = props;
         this.relogio = relogio;
     }
@@ -61,7 +62,7 @@ public class ServidorService {
         } catch (RuntimeException e) {
             log.warn("Monitoramento: não foi possível ler o sistema: {}", e.getMessage());
         }
-        prepararTabelas();
+        tabelas.preparar();
     }
 
     @Scheduled(cron = "${monitor.coleta-cron:0 * * * * *}")
@@ -81,7 +82,7 @@ public class ServidorService {
     }
 
     private void coletarHost(LocalDateTime agora) {
-        if (!prepararTabelas()) return;
+        if (!tabelas.preparar()) return;
         try {
             Long boot = leitor.bootEpoch();
             List<EventosHost.Evento> eventos = new ArrayList<>();
@@ -100,10 +101,10 @@ public class ServidorService {
 
     public Map<String, Object> host() {
         if (!leitorHost.habilitado()) {
-            throw new MonitorIndisponivelException("Status do host desligado (MONITOR_HOST_ARQUIVO vazio)", null);
+            throw new ServicoIndisponivelException("Status do host desligado (MONITOR_HOST_ARQUIVO vazio)", null);
         }
         Map<String, Object> h = leitorHost.lerParaTela();
-        if (h == null) throw new MonitorIndisponivelException("Status do host indisponível (timer casa-monitor-host parado?)", null);
+        if (h == null) throw new ServicoIndisponivelException("Status do host indisponível (timer casa-monitor-host parado?)", null);
         return h;
     }
 
@@ -115,7 +116,7 @@ public class ServidorService {
         Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
         Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
-        return historico(() -> repository.eventos(de.atStartOfDay(), ate.plusDays(1).atStartOfDay(), MAX_EVENTOS_DIA));
+        return tabelas.consultar(() -> repository.eventos(de.atStartOfDay(), ate.plusDays(1).atStartOfDay(), MAX_EVENTOS_DIA));
     }
 
     private void coletarServidor(LocalDateTime agora) {
@@ -126,7 +127,7 @@ public class ServidorService {
             if (antes == null) return;
 
             LeitorSistema.Instantaneo inst = leitor.instantaneo();
-            if (!prepararTabelas()) return;
+            if (!tabelas.preparar()) return;
             repository.inserir(Amostra.de(agora, antes, atual, inst));
             if (ultimaGravacaoDiscos == null || !agora.isBefore(ultimaGravacaoDiscos.plusMinutes(MINUTOS_ENTRE_DISCOS))) {
                 repository.inserirDiscos(agora, inst.discos());
@@ -139,7 +140,7 @@ public class ServidorService {
 
     @Scheduled(cron = "0 15 3 * * *")
     public void limparAntigas() {
-        if (!props.habilitado() || !prepararTabelas()) return;
+        if (!props.habilitado() || !tabelas.preparar()) return;
         try {
             int apagadas = repository.apagarAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
             if (apagadas > 0) log.info("Monitoramento: {} amostras com mais de {} dias apagadas", apagadas, props.retencaoDias());
@@ -159,16 +160,16 @@ public class ServidorService {
             return montarAgora(LocalDateTime.now(relogio), id, antes, atual, inst);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new MonitorIndisponivelException("Leitura do servidor interrompida", e);
+            throw new ServicoIndisponivelException("Leitura do servidor interrompida", e);
         } catch (RuntimeException e) {
-            throw new MonitorIndisponivelException("Não foi possível ler as métricas do servidor", e);
+            throw new ServicoIndisponivelException("Não foi possível ler as métricas do servidor", e);
         }
     }
 
     public ServidorDiaResponse dia(LocalDate data) {
         LocalDateTime de = data.atStartOfDay();
         LocalDateTime ate = data.plusDays(1).atStartOfDay();
-        return historico(() -> new ServidorDiaResponse(data, repository.resumo(de, ate), repository.serie(de, ate),
+        return tabelas.consultar(() -> new ServidorDiaResponse(data, repository.resumo(de, ate), repository.serie(de, ate),
                 repository.discos(de, ate), repository.serieDiscos(de, ate), repository.resumoHost(de, ate), repository.serieHost(de, ate),
                 repository.eventos(de, ate, MAX_EVENTOS_DIA)));
     }
@@ -177,30 +178,7 @@ public class ServidorService {
         Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
         Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
-        return historico(() -> repository.porDia(de, ate));
-    }
-
-    private <T> T historico(Supplier<T> consulta) {
-        if (!prepararTabelas()) {
-            throw new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", null);
-        }
-        try {
-            return consulta.get();
-        } catch (DataAccessException e) {
-            throw new MonitorIndisponivelException("O banco do monitoramento (MariaDB) está indisponível", e);
-        }
-    }
-
-    private boolean prepararTabelas() {
-        if (tabelasProntas) return true;
-        try {
-            repository.criarTabelas();
-            tabelasProntas = true;
-            log.info("Monitoramento: tabelas do histórico prontas no MariaDB");
-        } catch (DataAccessException e) {
-            log.warn("Monitoramento: MariaDB indisponível: {}", e.getMostSpecificCause().getMessage());
-        }
-        return tabelasProntas;
+        return tabelas.consultar(() -> repository.porDia(de, ate));
     }
 
     static ServidorAgoraResponse montarAgora(LocalDateTime agora, LeitorSistema.Identificacao id, LeitorSistema.Contadores antes,

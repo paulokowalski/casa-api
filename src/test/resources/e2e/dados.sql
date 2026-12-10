@@ -2,11 +2,6 @@ INSERT INTO public.pessoa (nome, email) VALUES ('ADMIN E2E', 'admin@e2e.local');
 
 INSERT INTO passagens.robo (id, sincronizado_em, intervalo_horas, moeda) VALUES (1, now(), 6, 'BRL');
 
-INSERT INTO monitoramento.carro (codigo_veiculo, mes_referencia, combustivel, marca, modelo, ano, valor) VALUES
-    ('E2E-001', '12/2025', 'Gasolina', 'MARCA E2E', 'MODELO E2E', '2020', 51000.50),
-    ('E2E-001', '01/2026', 'Gasolina', 'MARCA E2E', 'MODELO E2E', '2020', 50500.00),
-    ('E2E-001', '11/2025', 'Gasolina', 'MARCA E2E', 'MODELO E2E', '2020', 52000.00);
-
 INSERT INTO public.tipo_lancamento (id, nome) VALUES ('00000000-0000-0000-0000-0000000000c1', 'E2E CARTAO');
 INSERT INTO public.pessoa (nome, email) VALUES ('E2E COMPRADOR', 'comprador@e2e.local');
 INSERT INTO public.categorias (id, nome) VALUES ('00000000-0000-0000-0000-0000000000a1', 'E2E CATEGORIA');

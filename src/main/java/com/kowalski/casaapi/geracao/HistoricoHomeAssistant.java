@@ -1,6 +1,6 @@
 package com.kowalski.casaapi.geracao;
 
-import com.kowalski.casaapi.comum.HomeAssistantIndisponivelException;
+import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -60,7 +60,7 @@ class HistoricoHomeAssistant {
                     .flatMap(Optional::stream)
                     .toList();
         } catch (DataAccessException | IllegalArgumentException e) {
-            throw new HomeAssistantIndisponivelException("Histórico do Home Assistant indisponível", e);
+            throw new ServicoIndisponivelException("Histórico do Home Assistant indisponível", e);
         }
     }
 
