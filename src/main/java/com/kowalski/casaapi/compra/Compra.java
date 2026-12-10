@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Entity
@@ -75,7 +76,7 @@ public class Compra {
     }
 
     public String nomeDaPessoa() {
-        return pessoa.getNome().toUpperCase();
+        return pessoa.getNome().toUpperCase(Locale.ROOT);
     }
 
     public static Compra nova(DadosDaCompra dados, LocalDateTime agora, Pessoa cadastradaPor, UUID divisaoId) {
@@ -90,7 +91,8 @@ public class Compra {
     public void alterar(DadosDaCompra dados) {
         Assert.isTrue(dados.numeroParcelas() != null && dados.numeroParcelas() >= 1 && dados.numeroParcelas() <= MAXIMO_DE_PARCELAS,
                 "O número de parcelas deve ser de 1 a " + MAXIMO_DE_PARCELAS);
-        this.nomeProduto = dados.nomeProduto().toUpperCase();
+        conferirValorTravadoDoCancelamento(dados);
+        this.nomeProduto = dados.nomeProduto().toUpperCase(Locale.ROOT);
         this.tipoLancamento = dados.cartao();
         this.categoria = dados.categoria();
         this.valorProduto = dados.valorProduto();
@@ -98,6 +100,44 @@ public class Compra {
         this.dataCompra = dados.dataCompra();
         this.numeroParcelas = dados.numeroParcelas();
         gerarParcelas();
+    }
+
+    /**
+     * Numa compra cancelada, o valor, as parcelas e a marcação só mudam juntos e de três jeitos: edição comum (mesma
+     * marcação, mesmo valor e mesmas parcelas), reversão (sem marcação, com o valor e as parcelas originais) ou novo
+     * cancelamento (nova marcação sobre o mesmo original, com o valor das parcelas pagas). Assim não dá para tirar ou
+     * trocar a marcação mantendo o valor e, na edição seguinte, mudar o valor.
+     */
+    private void conferirValorTravadoDoCancelamento(DadosDaCompra novos) {
+        var cancelamento = MarcacaoDeCancelamento.ler(nomeProduto);
+        if (cancelamento.isEmpty()) return;
+        var atual = cancelamento.get();
+        BigDecimal original = atual.valorOriginal(valorProduto, numeroParcelas);
+        var nova = MarcacaoDeCancelamento.ler(novos.nomeProduto());
+        // A marcação nova fala do mesmo original: mesmo total, parcelas pagas dentro dele e o mesmo valor guardado.
+        // Sem o valor guardado só vale se a atual também não tinha (marcação antiga); senão, bastaria tirar o
+        // "DE x" para o original passar a ser recalculado pela parcela na edição seguinte.
+        boolean mesmoOriginal = nova
+                .map(n -> n.totalOriginal() == atual.totalOriginal()
+                        && n.pagas() >= 1 && n.pagas() <= n.totalOriginal()
+                        && n.valorOriginalGuardado()
+                                .map(v -> v.compareTo(original) == 0)
+                                .orElse(atual.valorOriginalGuardado().isEmpty()))
+                .orElse(false);
+        boolean edicaoComum = mesmoOriginal
+                && nova.get().pagas() == atual.pagas()
+                && novos.numeroParcelas().equals(numeroParcelas)
+                && novos.valorProduto().compareTo(valorProduto) == 0;
+        boolean reverte = nova.isEmpty()
+                && novos.numeroParcelas().equals(atual.totalOriginal())
+                && novos.valorProduto().compareTo(original) == 0;
+        boolean cancelaDeNovo = mesmoOriginal
+                && nova.get().valorOriginalGuardado().isPresent()
+                && novos.numeroParcelas().equals(nova.get().pagas())
+                && novos.valorProduto().compareTo(
+                        MarcacaoDeCancelamento.valorDasPrimeiras(original, atual.totalOriginal(), nova.get().pagas())) == 0;
+        if (!edicaoComum && !reverte && !cancelaDeNovo)
+            throw new IllegalArgumentException("O valor de uma compra cancelada não pode ser mudado; reverta o cancelamento para editar o valor");
     }
 
     private void gerarParcelas() {

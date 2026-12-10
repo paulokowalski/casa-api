@@ -53,7 +53,7 @@ public final class CartaoDtos {
     }
 
     @Schema(description = "Marca a fatura do cartão num mês como paga ou não paga")
-    public record SituacaoDaFaturaInput(@Schema(example = "true") boolean paga,
+    public record SituacaoDaFaturaInput(@Schema(example = "true", requiredMode = Schema.RequiredMode.REQUIRED) Boolean paga,
                                         @Schema(description = "Data do pagamento (aaaa-mm-dd); vazio = hoje", example = "2026-12-10")
                                         LocalDate dataPagamento) {
     }

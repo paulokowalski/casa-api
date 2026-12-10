@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -33,7 +34,7 @@ public class CompraController {
             @RequestParam(required = false) String pessoa,
             @Parameter(description = "Nome do cartão; `TODOS` ou vazio não filtra", example = "NUBANK")
             @RequestParam(required = false) String cartao) {
-        return compraService.buscarTodos(pessoa, cartao);
+        return compraService.buscarTodos(StringUtils.hasText(pessoa) ? usuarioLogado.nomePessoa(pessoa) : null, cartao);
     }
 
     @GetMapping("/parcelas")

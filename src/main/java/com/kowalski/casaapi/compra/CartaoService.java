@@ -50,7 +50,7 @@ public class CartaoService {
 
     @Transactional
     public SituacaoDaFatura marcarFatura(UUID id, LocalDate competencia, SituacaoDaFaturaInput dados) {
-        if (dados == null) throw new IllegalArgumentException("Informe se a fatura está paga");
+        if (dados == null || dados.paga() == null) throw new IllegalArgumentException("Informe se a fatura está paga");
         buscar(id);
         var chave = new FaturaPagaDoCartao.Id(id, competencia);
         if (!dados.paga()) {

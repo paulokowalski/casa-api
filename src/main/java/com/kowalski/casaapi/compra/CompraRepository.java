@@ -1,10 +1,13 @@
 package com.kowalski.casaapi.compra;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -17,6 +20,10 @@ public interface CompraRepository extends JpaRepository<Compra, UUID> {
 
     List<Compra> findByDivisaoId(UUID divisaoId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from Compra c where c.id = :id")
+    Optional<Compra> buscarParaAlterar(UUID id);
+
 
     String REGISTRO = """
             SELECT new com.kowalski.casaapi.compra.CompraRegistroResponse(
@@ -25,15 +32,17 @@ public interface CompraRepository extends JpaRepository<Compra, UUID> {
             FROM Compra c JOIN c.pessoa p JOIN c.tipoLancamento t LEFT JOIN c.cadastradaPor cp
             """;
 
-    @Query(REGISTRO)
+    String ORDEM = " ORDER BY c.dataCompra DESC, c.id";
+
+    @Query(REGISTRO + ORDEM)
     List<CompraRegistroResponse> listarRegistros();
 
-    @Query(REGISTRO + " WHERE upper(p.nome) = upper(:pessoa) ")
+    @Query(REGISTRO + " WHERE upper(p.nome) = upper(:pessoa) " + ORDEM)
     List<CompraRegistroResponse> listarRegistrosDaPessoa(String pessoa);
 
-    @Query(REGISTRO + " WHERE upper(t.nome) = upper(:cartao) ")
+    @Query(REGISTRO + " WHERE upper(t.nome) = upper(:cartao) " + ORDEM)
     List<CompraRegistroResponse> listarRegistrosDoCartao(String cartao);
 
-    @Query(REGISTRO + " WHERE upper(p.nome) = upper(:pessoa) AND upper(t.nome) = upper(:cartao) ")
+    @Query(REGISTRO + " WHERE upper(p.nome) = upper(:pessoa) AND upper(t.nome) = upper(:cartao) " + ORDEM)
     List<CompraRegistroResponse> listarRegistrosDaPessoaECartao(String pessoa, String cartao);
 }

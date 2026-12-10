@@ -95,6 +95,34 @@ class PessoaServiceTest {
     }
 
     @Test
+    void usuarioComumVeSoIdENomeDasOutrasPessoasEOCadastroCompletoDeSi() {
+        Pessoa ana = Login.pessoa(Login.ANA_ID, "Ana");
+        Pessoa admin = Login.pessoa(Login.ADMIN_ID, "Admin");
+        admin.definirPapel(Papel.ADMIN);
+        when(repository.findAll()).thenReturn(List.of(ana, admin));
+
+        Login.comoAna();
+        List<PessoaResponse> pessoas = service.listar();
+
+        assertThat(pessoas).containsExactly(
+                new PessoaResponse(Login.ADMIN_ID, "Admin", null, null, null, null, null, null),
+                PessoaResponse.de(ana));
+        assertThat(pessoas.get(1).email()).isEqualTo("ana@exemplo.com");
+    }
+
+    @Test
+    void adminVeOCadastroCompletoDeTodos() {
+        Pessoa bruno = Login.pessoa(Login.BRUNO_ID, "Bruno");
+        when(repository.findAll()).thenReturn(List.of(bruno));
+
+        PessoaResponse p = service.listar().getFirst();
+
+        assertThat(p.email()).isEqualTo("bruno@exemplo.com");
+        assertThat(p.papel()).isNotNull();
+        assertThat(p.ativo()).isNotNull();
+    }
+
+    @Test
     void orcamentoDoCartaoDeOutraPessoaNaoApareceParaUsuarioComum() {
         Pessoa bruno = Login.pessoa(2, "Bruno");
         bruno.definirOrcamentoCartao(new BigDecimal("2000.00"));

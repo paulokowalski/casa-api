@@ -35,6 +35,25 @@ class CompraInputTest {
     }
 
     @Test
+    void valorComMaisDeDuasCasasERecusado() {
+        assertThatThrownBy(() -> input("Ana", "10.005", 1).validar())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor do produto deve ter no máximo 2 casas decimais");
+        assertThatNoException().isThrownBy(() -> input("Ana", "10.5000", 1).validar());
+    }
+
+    @Test
+    void valorAcimaDoQueOBancoGuardaERecusadoTambemNoEstorno() {
+        assertThatNoException().isThrownBy(() -> input("Ana", "9999999999999.99", 1).validar());
+        assertThatNoException().isThrownBy(() -> input("Ana", "-9999999999999.99", 1).validar());
+        assertThatThrownBy(() -> input("Ana", "10000000000000.00", 1).validar())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor do produto deve ser no máximo 9.999.999.999.999,99");
+        assertThatThrownBy(() -> input("Ana", "-10000000000000", 1).validar())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void zeroParcelasERecusado() {
         assertThatThrownBy(() -> input("Ana", "100.00", 0).validar())
                 .isInstanceOf(IllegalArgumentException.class)
@@ -231,12 +250,50 @@ class CompraInputTest {
     }
 
     @Test
-    void umCentavoEntreTresPessoasFicaTodoComAPrimeira() {
-        List<CompraInput> partes = input("Ana,Bruno,Caio", "0.01", 1).dividirEntrePessoas();
+    void divisaoEmQueAlgumaParteFicariaComZeroERecusada() {
+        assertThatThrownBy(() -> input("Ana,Bruno,Caio", "0.01", 1).dividirEntrePessoas())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor é pequeno demais para dividir entre 3 pessoas: alguma parte ficaria com R$ 0,00");
+        assertThatThrownBy(() -> input("Ana,Bruno,Caio", "-0.02", 1).dividirEntrePessoas())
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void menorValorQueDaParaDividirDeixaUmCentavoParaCada() {
+        List<CompraInput> partes = input("Ana,Bruno,Caio", "0.03", 1).dividirEntrePessoas();
 
         assertThat(partes).extracting(CompraInput::valorProduto)
                 .usingElementComparator(BigDecimal::compareTo)
-                .containsExactly(new BigDecimal("0.01"), new BigDecimal("0.00"), new BigDecimal("0.00"));
+                .containsExactly(new BigDecimal("0.01"), new BigDecimal("0.01"), new BigDecimal("0.01"));
+    }
+
+    @Test
+    void parcelamentoEmQueAlgumaParcelaFicariaComZeroERecusado() {
+        assertThatThrownBy(() -> input("Ana", "0.01", 3).validar())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor é pequeno demais para 3 parcelas: alguma parcela ficaria com R$ 0,00");
+        assertThatThrownBy(() -> input("Ana", "-0.02", 3).validar())
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatNoException().isThrownBy(() -> input("Ana", "0.03", 3).validar());
+    }
+
+    @Test
+    void divisaoParceladaEmQueAParteDeCadaUmNaoCobreAsParcelasERecusada() {
+        CompraInput compra = input("Ana,Bruno", "0.05", 3);
+
+        assertThatNoException().isThrownBy(compra::validar);
+        assertThatThrownBy(compra::dividirEntrePessoas)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor é pequeno demais para 3 parcelas: alguma parcela ficaria com R$ 0,00");
+        assertThatNoException().isThrownBy(() -> validarEDividir(input("Ana,Bruno", "0.06", 3)));
+    }
+
+    @Test
+    void compraDeValorZeroERecusadaEEstornoContinuaValendo() {
+        assertThatThrownBy(() -> input("Ana", "0.00", 1).validar())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor do produto não pode ser zero");
+        assertThatNoException().isThrownBy(() -> input("Ana", "-0.01", 1).validar());
     }
 
     @Test

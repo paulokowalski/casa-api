@@ -30,7 +30,7 @@ class CartaoServiceTest {
     final CartaoService service = new CartaoService(cartoes, compras, parcelas, pagamentos, relogio);
 
     static TipoLancamento cartao(String nome, Integer dia) {
-        return new TipoLancamento(UUID.randomUUID(), nome, dia);
+        return TipoLancamento.builder().id(UUID.randomUUID()).nome(nome).diaVencimento(dia).build();
     }
 
     @Test
@@ -182,6 +182,17 @@ class CartaoServiceTest {
         assertThat(r.paga()).isFalse();
         assertThat(r.dataPagamento()).isNull();
         verify(pagamentos).deleteById(new FaturaPagaDoCartao.Id(c.getId(), LocalDate.of(2026, 11, 1)));
+        verify(pagamentos, never()).save(any());
+    }
+
+    @Test
+    void faturaSemDizerSeEstaPagaERecusadaSemApagarOPagamento() {
+        TipoLancamento c = cartao("C6", 10);
+
+        assertThatThrownBy(() -> service.marcarFatura(c.getId(), LocalDate.of(2026, 12, 1), new SituacaoDaFaturaInput(null, LocalDate.of(2026, 12, 10))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Informe se a fatura está paga");
+        verify(pagamentos, never()).deleteById(any());
         verify(pagamentos, never()).save(any());
     }
 

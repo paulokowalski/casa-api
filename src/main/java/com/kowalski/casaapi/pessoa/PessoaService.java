@@ -25,7 +25,7 @@ public class PessoaService {
     public List<PessoaResponse> listar() {
         return pessoaRepository.findAll().stream()
                 .sorted(Comparator.comparing(Pessoa::getNome, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .map(pessoa -> usuarioLogado.podeAcessar(pessoa.getId()) ? PessoaResponse.de(pessoa) : PessoaResponse.semValoresFinanceiros(pessoa))
+                .map(pessoa -> usuarioLogado.podeAcessar(pessoa.getId()) ? PessoaResponse.de(pessoa) : PessoaResponse.soIdENome(pessoa))
                 .toList();
     }
 

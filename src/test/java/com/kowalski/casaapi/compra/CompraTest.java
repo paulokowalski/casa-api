@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CompraTest {
 
@@ -34,6 +35,115 @@ class CompraTest {
                 .containsExactly(new BigDecimal("33.34"), new BigDecimal("33.33"), new BigDecimal("33.33"));
         assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("66.66"), new BigDecimal("33.33"), BigDecimal.ZERO);
+    }
+
+    private DadosDaCompra dados(String nome, String valor, int parcelas) {
+        return new DadosDaCompra(nome, new BigDecimal(valor), LocalDate.of(2026, 1, 31), parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null);
+    }
+
+    private Compra cancelada() {
+        Compra compra = Compra.nova(dados("tv", "100.05", 6), AGORA, null, null);
+        compra.alterar(dados("tv [CANCELADA 2/6 DE 100,05]", "33.37", 2));
+        return compra;
+    }
+
+    @Test
+    void cancelarUmaCompraNormalMudaOValorParaOQueFoiPago() {
+        Compra compra = cancelada();
+
+        assertThat(compra.getValorProduto()).isEqualByComparingTo("33.37");
+        assertThat(compra.getNumeroParcelas()).isEqualTo(2);
+    }
+
+    @Test
+    void valorDeCompraCanceladaNaoMuda() {
+        Compra compra = cancelada();
+
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 2/6 DE 100,05]", "50.00", 2)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O valor de uma compra cancelada não pode ser mudado; reverta o cancelamento para editar o valor");
+        assertThatThrownBy(() -> compra.alterar(dados("tv", "90.00", 6)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(compra.getValorProduto()).isEqualByComparingTo("33.37");
+    }
+
+    @Test
+    void compraCanceladaPodeSerEditadaSemMudarOValor() {
+        Compra compra = cancelada();
+
+        compra.alterar(dados("televisão [CANCELADA 2/6 DE 100,05]", "33.37", 2));
+
+        assertThat(compra.getNomeProduto()).isEqualTo("TELEVISÃO [CANCELADA 2/6 DE 100,05]");
+    }
+
+    @Test
+    void naoDaParaTirarNemTrocarAMarcacaoMantendoOValor() {
+        Compra compra = cancelada();
+        String mensagem = "O valor de uma compra cancelada não pode ser mudado; reverta o cancelamento para editar o valor";
+
+        assertThatThrownBy(() -> compra.alterar(dados("tv", "33.37", 2))).hasMessage(mensagem);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 2/6 DE 999,99]", "33.37", 2))).hasMessage(mensagem);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 2/9 DE 100,05]", "33.37", 2))).hasMessage(mensagem);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 1/6 DE 100,05]", "33.37", 2))).hasMessage(mensagem);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 2/6 DE 100,05]", "33.37", 1))).hasMessage(mensagem);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 2/6]", "33.37", 2))).hasMessage(mensagem);
+        assertThat(compra.getNomeProduto()).isEqualTo("TV [CANCELADA 2/6 DE 100,05]");
+        assertThat(compra.getNumeroParcelas()).isEqualTo(2);
+    }
+
+    @Test
+    void parcelasPagasPrecisamFicarDentroDoTotalOriginal() {
+        Compra compra = cancelada();
+
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 7/6 DE 100,05]", "116.72", 7)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 0/6 DE 100,05]", "0.00", 1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(compra.getValorProduto()).isEqualByComparingTo("33.37");
+    }
+
+    @Test
+    void marcacaoAntigaPodeSerEditadaEGanharOValorOriginalCerto() {
+        Compra compra = Compra.nova(dados("tv [CANCELADA 2/6]", "33.32", 2), AGORA, null, null);
+
+        compra.alterar(dados("televisão [CANCELADA 2/6]", "33.32", 2));
+        compra.alterar(dados("televisão [CANCELADA 2/6 DE 99,96]", "33.32", 2));
+
+        assertThat(compra.getNomeProduto()).isEqualTo("TELEVISÃO [CANCELADA 2/6 DE 99,96]");
+        assertThatThrownBy(() -> compra.alterar(dados("televisão [CANCELADA 2/6 DE 500,00]", "33.32", 2)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void reverterOCancelamentoVoltaAoValorOriginal() {
+        Compra compra = cancelada();
+
+        compra.alterar(dados("tv", "100.05", 6));
+
+        assertThat(compra.getValorProduto()).isEqualByComparingTo("100.05");
+        assertThat(compra.getParcelas()).hasSize(6);
+    }
+
+    @Test
+    void cancelarDeNovoMudaAsParcelasPagasPeloValorOriginal() {
+        Compra compra = cancelada();
+
+        compra.alterar(dados("tv [CANCELADA 3/6 DE 100,05]", "50.04", 3));
+
+        assertThat(compra.getValorProduto()).isEqualByComparingTo("50.04");
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 4/6 DE 100,05]", "70.00", 4)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 4/6 DE 200,00]", "133.36", 4)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void marcacaoAntigaSemOValorCalculaOOriginalPelaParcela() {
+        Compra compra = Compra.nova(dados("tv [CANCELADA 2/6]", "33.32", 2), AGORA, null, null);
+
+        compra.alterar(dados("tv", "99.96", 6));
+
+        assertThat(compra.getValorProduto()).isEqualByComparingTo("99.96");
     }
 
     @Test

@@ -38,6 +38,7 @@ class OrcamentoCartaoServiceTest {
         ultimoValor(NOV, "3000.00");
 
         assertThat(orcamento.obter(1L, NOV))
+                .usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
                 .isEqualTo(new OrcamentoCartaoResponse("2026-11", new BigDecimal("3000.00"), "2026-11", false, false));
     }
 
@@ -46,6 +47,7 @@ class OrcamentoCartaoServiceTest {
         ultimoValor(SET, "2500.00");
 
         assertThat(orcamento.obter(1L, NOV))
+                .usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
                 .isEqualTo(new OrcamentoCartaoResponse("2026-11", new BigDecimal("2500.00"), "2026-09", true, false));
     }
 
@@ -54,6 +56,7 @@ class OrcamentoCartaoServiceTest {
         cadastro("4000.00");
 
         assertThat(orcamento.obter(1L, NOV))
+                .usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
                 .isEqualTo(new OrcamentoCartaoResponse("2026-11", new BigDecimal("4000.00"), null, false, true));
     }
 
@@ -63,6 +66,7 @@ class OrcamentoCartaoServiceTest {
         ultimoValor(SET, "0");
 
         assertThat(orcamento.obter(1L, NOV))
+                .usingRecursiveComparison().withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
                 .isEqualTo(new OrcamentoCartaoResponse("2026-11", new BigDecimal("4000.00"), null, false, true));
     }
 

@@ -98,7 +98,8 @@ public class CompraService {
     @Transactional
     public void editar(UUID id, CompraInput input) {
         validar(input);
-        Compra compra = buscarDoUsuario(id);
+        Assert.isTrue(input.dividirEntrePessoas().size() == 1, "Na edição a compra é de uma pessoa só");
+        Compra compra = buscarDoUsuarioParaAlterar(id);
         if (!UsuarioLogado.mesmoNome(input.nomePessoaCompra(), compra.getPessoa().getNome())) {
             usuarioLogado.nomePessoa(input.nomePessoaCompra());
         }
@@ -112,7 +113,7 @@ public class CompraService {
     @Transactional
     public void remover(UUID id) {
         Assert.notNull(id, "O ID da compra é obrigatório");
-        Compra compra = buscarDoUsuario(id);
+        Compra compra = buscarDoUsuarioParaAlterar(id);
         if (compra.getDivisaoId() != null && compra.foiCadastradaPor(usuarioLogado.atual().getPessoaId())) {
             compraRepository.deleteAll(compraRepository.findByDivisaoId(compra.getDivisaoId()));
             return;
@@ -134,8 +135,8 @@ public class CompraService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Tipo Lançamento com uuid: " + id + " não encontrado!"));
     }
 
-    private Compra buscarDoUsuario(UUID id) {
-        return compraRepository.findById(id)
+    private Compra buscarDoUsuarioParaAlterar(UUID id) {
+        return compraRepository.buscarParaAlterar(id)
                 .filter(c -> usuarioLogado.podeAcessar(c.getPessoa().getId())
                         || c.foiCadastradaPor(usuarioLogado.atual().getPessoaId()))
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Compra não encontrada"));

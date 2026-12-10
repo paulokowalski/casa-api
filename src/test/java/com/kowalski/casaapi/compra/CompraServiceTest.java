@@ -172,7 +172,7 @@ class CompraServiceTest {
     private Compra compraDe(String pessoa) {
         Compra c = Compra.builder().id(UUID.randomUUID()).pessoa(pessoaDe(pessoa)).numeroParcelas(1)
                 .parcelas(new ArrayList<>()).build();
-        when(compraRepository.findById(c.getId())).thenReturn(Optional.of(c));
+        when(compraRepository.buscarParaAlterar(c.getId())).thenReturn(Optional.of(c));
         return c;
     }
 
@@ -187,6 +187,30 @@ class CompraServiceTest {
         assertThat(c.getParcelas()).hasSize(3);
         assertThat(c.getValorProduto()).isEqualByComparingTo("90.00");
         verify(compraRepository).save(c);
+    }
+
+    @Test
+    void editarComMaisDeUmaPessoaERecusadoComMensagemClara() {
+        Login.comoAdmin();
+        Compra c = compraDe("ANA");
+
+        assertThatThrownBy(() -> service.editar(c.getId(), input("Ana, Bruno", "10", 1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Na edição a compra é de uma pessoa só");
+        verify(compraRepository, never()).buscarParaAlterar(any());
+        verify(compraRepository, never()).save(any());
+    }
+
+    @Test
+    void editarERemoverBuscamACompraTravadaParaAlterar() {
+        Login.comoAna();
+        Compra c = compraDe("ANA");
+
+        service.editar(c.getId(), input("Ana", "10", 1));
+        service.remover(c.getId());
+
+        verify(compraRepository, times(2)).buscarParaAlterar(c.getId());
+        verify(compraRepository, never()).findById(any());
     }
 
     @Test
