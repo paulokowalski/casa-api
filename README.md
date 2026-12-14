@@ -376,8 +376,13 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
   - cada foto vira 3 JPEGs (`original`, `media` 1600 px, `mini` 480 px) em `{familia}/{crianca}/{ano}/{uuid}-{variante}.jpg`,
     endireitados pela orientação EXIF e **sem metadados** (a localização GPS é descartada). A data em que foi tirada é
     guardada no banco. A mesma foto enviada de novo não é duplicada (SHA-256);
-  - as imagens são servidas por **links assinados** (HMAC, `CRESCIMENTO_LINK_SEGREDO`, padrão = `JWT_SECRET`) que valem
-    de 6 a 12 h e funcionam em `<img>` sem login; renove com `GET /v1/crescimento/fotos/{id}`;
+  - as imagens (`GET /v1/crescimento/fotos/{id}/arquivo?v=MINI|MEDIA|ORIGINAL`) **só abrem com login** e para quem é
+    da família da criança (estranho recebe 404). Como `<img>` não manda o cabeçalho `Authorization`, o front chama
+    `POST /v1/crescimento/fotos/sessao`, que grava o cookie `casa_fotos` (o mesmo JWT, `HttpOnly`, `SameSite=Strict`,
+    `Secure` em https, vence junto com o login) com `Path` só nas rotas das fotos; a API só aceita esse cookie no
+    `GET` do arquivo. Ao sair, `DELETE /v1/crescimento/fotos/sessao` apaga o cookie e manda `Clear-Site-Data: "cache"`,
+    para as fotos não ficarem guardadas no aparelho. O endereço de cada foto nunca muda,
+    então ela fica no cache privado do navegador por um ano (`private, immutable`) e abre na hora da segunda vez em diante;
   - limite de 25 MB por foto (Spring) e 30 MB no nginx do front; fotos acima de 16 MP são reduzidas na leitura
     (`CRESCIMENTO_FOTO_MAX_MEGAPIXELS`), uma por vez, para caber nos 512 MB de heap;
   - backup: `/mnt/media/crescimento` entra no restic diário (`/usr/local/sbin/backup-servidor.sh`), com a cópia no hd320;
@@ -604,6 +609,18 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 10.0.0 — 14/12/2026
+
+As fotos do Crescimento deixam de usar links temporários assinados e passam a abrir só para quem está logado e é da família da criança, por um cookie das fotos ou pelo login no cabeçalho.
+
+- Alterado o GET /v1/crescimento/fotos/{id}/arquivo: agora exige login (cookie das fotos ou cabeçalho Authorization) e ser da família da criança; os parâmetros exp e sig foram removidos e foto de outra família ou inexistente responde 404 sem corpo, quebrando a compatibilidade com links antigos
+- Novo endpoint POST /v1/crescimento/fotos/sessao: grava o cookie casa_fotos (HttpOnly, SameSite=Strict, Secure em HTTPS, restrito ao caminho das fotos) válido até o login vencer, para as tags <img> abrirem as fotos
+- Novo endpoint DELETE /v1/crescimento/fotos/sessao (sem login): apaga o cookie das fotos e envia Clear-Site-Data para limpar o cache do navegador ao sair do sistema
+- Alteradas as URLs das fotos nas respostas: endereço fixo por tamanho (?v=MINI/MEDIA/ORIGINAL) e removido o campo expiramEm de FotoUrls; o front precisa abrir a sessão das fotos antes de exibi-las
+- Imagens agora ficam no cache privado do navegador por um ano (Cache-Control immutable)
+- Removidas as variáveis de ambiente CRESCIMENTO_LINK_SEGREDO e CRESCIMENTO_LINK_VALIDADE (crescimento.link-segredo e crescimento.link-validade), que deixam de ser usadas no servidor
+- Testes de segurança atualizados para o cookie das fotos, o login pelo cabeçalho e o acesso por família
 
 ### 9.2.0 — 14/12/2026
 

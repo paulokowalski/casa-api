@@ -23,7 +23,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -49,7 +48,7 @@ class ExameServiceTest {
     final CriancaRepository criancas = mock(CriancaRepository.class);
     final FotoStorage storage = mock(FotoStorage.class);
     final ProcessadorImagem processador = spy(new ProcessadorImagem(
-            new CrescimentoProperties(null, "segredo-de-teste-com-mais-de-32-caracteres!", Duration.ofHours(6), 16)));
+            new CrescimentoProperties(null, 16)));
     final Clock relogio = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
     final ExameService service = new ExameService(exames, criancas, acesso, storage, processador, relogio,
             new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));

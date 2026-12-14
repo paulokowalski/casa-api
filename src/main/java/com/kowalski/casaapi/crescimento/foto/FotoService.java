@@ -40,7 +40,6 @@ public class FotoService {
     private final AcessoFamilia acesso;
     private final FotoStorage storage;
     private final ProcessadorImagem processador;
-    private final LinkAssinado links;
     private final Clock relogio;
     private final TransactionTemplate tx;
 
@@ -169,25 +168,20 @@ public class FotoService {
     }
 
     @Transactional(readOnly = true)
-    public Resource arquivo(UUID id, Variante v, long exp, String sig) {
-        if (!links.valido(id, v, exp, sig)) throw new SemPermissaoException("Link da foto inválido ou vencido");
-        Foto f = fotos.findById(id).orElseThrow(() -> new NaoEncontradoException("Foto não encontrada"));
+    public Resource arquivo(UUID id, Variante v) {
+        Foto f = carregar(id, false);
         return storage.ler(f.getChave() + v.sufixo());
     }
 
     private FotoResponse resposta(Foto f, boolean jaExistia) {
         String base = caminhoApi() + "/v1/crescimento/fotos/" + f.getId() + "/arquivo";
-        LinkAssinado.Assinatura mini = links.assinar(f.getId(), Variante.MINI);
-        LinkAssinado.Assinatura media = links.assinar(f.getId(), Variante.MEDIA);
-        LinkAssinado.Assinatura orig = links.assinar(f.getId(), Variante.ORIGINAL);
-        FotoUrls urls = new FotoUrls(url(base, Variante.MINI, mini), url(base, Variante.MEDIA, media),
-                url(base, Variante.ORIGINAL, orig), links.vencimento(mini));
+        FotoUrls urls = new FotoUrls(url(base, Variante.MINI), url(base, Variante.MEDIA), url(base, Variante.ORIGINAL));
         return new FotoResponse(f.getId(), f.getCriancaId(), f.getLargura(), f.getAltura(), f.getTiradaEm(),
                 f.getCriadaEm(), f.getEnviadaPor(), f.getRegistroId(), jaExistia, urls);
     }
 
-    private static String url(String base, Variante v, LinkAssinado.Assinatura a) {
-        return base + "?v=" + v.name() + "&exp=" + a.exp() + "&sig=" + a.sig();
+    private static String url(String base, Variante v) {
+        return base + "?v=" + v.name();
     }
 
     private static String caminhoApi() {

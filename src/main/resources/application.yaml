@@ -111,8 +111,6 @@ geracao:
 
 crescimento:
     fotos-diretorio: ${CRESCIMENTO_FOTOS_DIRETORIO:/dados/crescimento}
-    link-segredo: ${CRESCIMENTO_LINK_SEGREDO:${JWT_SECRET:}}
-    link-validade: ${CRESCIMENTO_LINK_VALIDADE:6h}
     foto-max-megapixels: ${CRESCIMENTO_FOTO_MAX_MEGAPIXELS:16}
 
 telegram:

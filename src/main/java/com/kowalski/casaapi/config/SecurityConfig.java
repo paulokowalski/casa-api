@@ -7,6 +7,7 @@ import com.kowalski.casaapi.ventilacao.VentilacaoController;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoController;
 import com.kowalski.casaapi.crescimento.foto.FotoController;
 import com.kowalski.casaapi.config.security.PessoaJwtConverter;
+import com.kowalski.casaapi.config.security.TokenDoCookieDasFotos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -43,7 +44,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/v1/auth/login").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
-                .requestMatchers(HttpMethod.GET, FotoController.CAMINHO_ARQUIVO).permitAll()
+                .requestMatchers(HttpMethod.DELETE, FotoController.CAMINHO_SESSAO).permitAll()
                 .requestMatchers(HttpMethod.POST, "/v1/pessoas").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.PUT, "/v1/pessoas/**").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.DELETE, "/v1/pessoas/**").hasRole(ADMIN)
@@ -60,6 +61,7 @@ public class SecurityConfig {
             )
             .exceptionHandling(e -> e.authenticationEntryPoint(erroSegurancaJson).accessDeniedHandler(erroSegurancaJson))
             .oauth2ResourceServer(o -> o
+                .bearerTokenResolver(new TokenDoCookieDasFotos())
                 .jwt(j -> j.jwtAuthenticationConverter(pessoaJwtConverter))
                 .authenticationEntryPoint(erroSegurancaJson)
                 .accessDeniedHandler(erroSegurancaJson))

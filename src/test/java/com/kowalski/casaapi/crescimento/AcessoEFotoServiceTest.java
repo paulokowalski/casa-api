@@ -10,10 +10,11 @@ import com.kowalski.casaapi.crescimento.foto.*;
 import com.kowalski.casaapi.crescimento.identidade.DiretorioUsuarios;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,8 +35,7 @@ class AcessoEFotoServiceTest {
     final CriancaRepository criancas = mock(CriancaRepository.class);
     final FotoStorage storage = mock(FotoStorage.class);
     final ProcessadorImagem processador = spy(new ProcessadorImagem(FotosTest.props(null)));
-    final LinkAssinado links = new LinkAssinado(FotosTest.props(null), Clock.systemUTC());
-    final FotoService fotoService = new FotoService(fotos, criancas, acesso, storage, processador, links, Clock.systemUTC(),
+    final FotoService fotoService = new FotoService(fotos, criancas, acesso, storage, processador, Clock.systemUTC(),
             new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
     final Crianca crianca = new Crianca();
 
@@ -95,7 +95,9 @@ class AcessoEFotoServiceTest {
         when(fotos.findByCriancaIdAndSha256(eq(crianca.getId()), anyString())).thenReturn(Optional.of(existente));
         var r = fotoService.enviar(crianca.getId(), png);
         assertThat(r.jaExistia()).isTrue();
-        assertThat(r.urls().mini()).startsWith("/v1/crescimento/fotos/" + existente.getId() + "/arquivo?v=MINI&exp=");
+        assertThat(r.urls().mini()).isEqualTo("/v1/crescimento/fotos/" + existente.getId() + "/arquivo?v=MINI");
+        assertThat(r.urls().media()).isEqualTo("/v1/crescimento/fotos/" + existente.getId() + "/arquivo?v=MEDIA");
+        assertThat(r.urls().original()).isEqualTo("/v1/crescimento/fotos/" + existente.getId() + "/arquivo?v=ORIGINAL");
         verify(processador, never()).processar(any());
         verifyNoInteractions(storage);
     }
@@ -110,17 +112,41 @@ class AcessoEFotoServiceTest {
     }
 
     @Test
-    void linkAlteradoNaoAbreAFoto() {
-        UUID id = UUID.randomUUID();
-        var a = links.assinar(id, Variante.MEDIA);
-        assertThatThrownBy(() -> fotoService.arquivo(id, Variante.MEDIA, a.exp(), a.sig() + "x")).isInstanceOf(SemPermissaoException.class);
+    void quemEDaFamiliaAbreAFoto() {
+        Foto f = fotoDaFamilia();
+        Resource arquivo = new ByteArrayResource(new byte[]{1});
+        when(storage.ler(f.getChave() + Variante.MEDIA.sufixo())).thenReturn(arquivo);
+        logado[0] = AVO;
+        assertThat(fotoService.arquivo(f.getId(), Variante.MEDIA)).isSameAs(arquivo);
+    }
+
+    @Test
+    void quemNaoEDaFamiliaNaoAbreAFoto() {
+        Foto f = fotoDaFamilia();
+        logado[0] = ESTRANHO;
+        assertThatThrownBy(() -> fotoService.arquivo(f.getId(), Variante.MINI)).isInstanceOf(NaoEncontradoException.class);
         verifyNoInteractions(storage);
     }
 
     @Test
+    void fotoQueNaoExisteNaoAbre() {
+        assertThatThrownBy(() -> fotoService.arquivo(UUID.randomUUID(), Variante.MINI)).isInstanceOf(NaoEncontradoException.class);
+        verifyNoInteractions(storage);
+    }
+
+    Foto fotoDaFamilia() {
+        Foto f = new Foto();
+        f.setId(UUID.randomUUID());
+        f.setFamiliaId(familia);
+        f.setCriancaId(crianca.getId());
+        f.setChave(familia + "/" + crianca.getId() + "/2026/x");
+        when(fotos.findById(f.getId())).thenReturn(Optional.of(f));
+        return f;
+    }
+
+    @Test
     void propriedadesTemPadroes() {
-        CrescimentoProperties p = new CrescimentoProperties(null, null, null, null);
-        assertThat(p.linkValidade()).isEqualTo(Duration.ofHours(6));
+        CrescimentoProperties p = new CrescimentoProperties(null, null);
         assertThat(p.fotoMaxMegapixels()).isEqualTo(16);
     }
 }
