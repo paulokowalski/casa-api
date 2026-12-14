@@ -94,7 +94,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
 | `PIHOLE_URL` | não | vazio | Endereço do Pi-hole (versão 6), sem `/api`. No servidor, `http://host.docker.internal` (o Pi-hole roda no host, na porta 80; o container precisa de `extra_hosts: host.docker.internal:host-gateway`). Vazio desliga a aba Pi-hole (as rotas respondem 503) |
 | `PIHOLE_SENHA` | com a URL | vazio | Senha de aplicativo do Pi-hole (Settings → Web interface / API → Configure app password), no `.env`. A API entra uma vez, reaproveita a sessão e entra de novo quando ela expira; com a senha recusada, espera 1 minuto antes de tentar de novo |
-| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda (o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
+| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda e o do ar-condicionado no máximo (o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
 | `AGENDA_ALERTAS_CRON` | não | `0 */5 * * * *` | A cada quanto a API procura alertas da agenda para mandar |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | não | vazio | Credencial OAuth do tipo **App para computador** de um projeto do Google Cloud com a API do Google Agenda ligada (app publicado em produção, senão o Google corta o acesso a cada 7 dias). Vazias desligam o Google Agenda |
 | `GOOGLE_CHAVE_TOKENS` | com o Google | vazio | Chave que cifra o acesso de cada usuário ao Google no banco: 32 bytes em base64 (`openssl rand -base64 32`). Trocar a chave obriga todos a conectar de novo |
@@ -442,7 +442,7 @@ pasta das fotos.
     que acessa o monitoramento do servidor (`/v1/servidor/**`).
   - `USUARIO` só acessa os próprios dados; pedir os de outra pessoa (por `pessoa` ou `pessoaId`) responde 403.
 - **Integrações:** o cabeçalho `X-API-KEY` (variável `API_KEY`) dá o papel `INTEGRACAO`, aceito apenas
-  em `POST /v1/servidor/ventilacao` (usado pelo Home Assistant para gravar a ventilação do servidor).
+  em `POST /v1/servidor/ventilacao` e `POST /v1/ar-condicionado` (usados pelo Home Assistant para gravar a ventilação do servidor e os ares).
 - **Rotas públicas:** login, `/actuator/health` e a documentação Swagger (desligada por padrão; ver abaixo).
 
 ## Swagger / OpenAPI
@@ -506,6 +506,10 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/servidor/ventilacao` | Ventoinhas agora: tomada, temperaturas e limites que o HA usa, desde quando e tempo ligadas hoje |
 | | `GET /v1/servidor/ventilacao/dia?data` · `GET /v1/servidor/ventilacao/dias?de&ate` | Um ponto por minuto e períodos ligadas · tempo ligadas por dia |
 | | `POST /v1/servidor/ventilacao` | Grava a leitura do minuto (Home Assistant, `X-API-KEY`; tabela `amostra_ventilacao`) |
+| Ar-condicionado (só `ADMIN`) | `GET /v1/ar-condicionado` | Cada ar agora: modo, ajustado, ambiente, filtro, esforço do compressor (potência sobre a referência do ar: o percentil 95 dos minutos ligado nos últimos 30 dias, a partir de 10 h medidas, ou a potência da etiqueta; ≥ 80% máximo, ≥ 40% médio. Sem referência, pela distância entre ambiente e ajustado), minutos seguidos no máximo e alertas (no máximo há 1 h, ajuste abaixo de 24 °C, sem leitura). O "no máximo há 1 h" também vai pelo Telegram aos admins, uma vez por vez que o ar entra no máximo (`AvisoDoArNoTelegram`, a cada 5 min) |
+| | `GET /v1/ar-condicionado/dia?data` · `GET /v1/ar-condicionado/dias?de&ate` · `GET /v1/ar-condicionado/horas?de&ate` | Por aparelho: um ponto por minuto e períodos no máximo · minutos ligado e no máximo por dia · % ligado em cada hora (padrão: 30 dias) |
+| | `PUT /v1/ar-condicionado/potencia-nominal` | Potência da etiqueta de um ar (`{aparelho, watts}`, 100 a 20.000 W; `null` apaga), gravada em `ar_condicionado_aparelho` no MariaDB do monitoramento |
+| | `POST /v1/ar-condicionado` | Grava as leituras do minuto, uma por aparelho (Home Assistant, `X-API-KEY`; tabela `amostra_ar_condicionado` no MariaDB do monitoramento) |
 | | `GET /v1/servidor/internet` | Internet agora (internet.json) e o último teste de velocidade |
 | | `GET /v1/servidor/internet/dia?data` · `GET /v1/servidor/internet/dias?de&ate` | Série do dia e resumo · resumo por dia (até 366 dias) |
 | | `GET /v1/servidor/internet/velocidade?de&ate` | Testes de velocidade do período |
@@ -600,6 +604,19 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 9.2.0 — 14/12/2026
+
+Nova API de monitoramento dos ares-condicionados: o Home Assistant envia as leituras a cada minuto e a API mostra o estado atual, o esforço do compressor, o consumo e o histórico, com alertas e aviso no Telegram.
+
+- Novo endpoint POST /v1/ar-condicionado para o Home Assistant gravar uma leitura por minuto de cada ar (modo, temperatura ajustada e ambiente, filtro e potência). Aceita X-API-KEY (INTEGRACAO) ou ADMIN e valida o entity_id climate.* e o modo.
+- Novo endpoint GET /v1/ar-condicionado com a situação atual de cada ar: ligado/desligado e desde quando, esforço do compressor (BAIXO, MEDIO, MAXIMO), minutos ligado hoje, potência e kWh do dia. Só ADMIN.
+- Esforço do compressor calculado pela potência medida sobre uma referência (percentil 95 dos últimos 30 dias, quando o ar tem 10 h com medição, ou a potência da etiqueta). Sem referência, o cálculo usa a diferença entre o ambiente e o ajustado.
+- Novo endpoint PUT /v1/ar-condicionado/potencia-nominal para cadastrar ou apagar a potência da etiqueta de cada ar (de 100 a 20.000 W).
+- Novos endpoints GET /v1/ar-condicionado/dia (ponto a ponto e períodos no máximo), /dias (resumo diário com kWh) e /horas (% do tempo ligado por hora), com padrão dos últimos 30 dias e limite de 366 dias por consulta.
+- Alertas de compressor no máximo há 1 h ou mais, de ajuste abaixo de 24 °C no modo de resfriar e de falta de leitura do HA há mais de 3 min. O alerta de compressor no máximo é enviado pelo Telegram aos administradores (cron configurável em ar-condicionado.aviso-cron, padrão a cada 5 min).
+- Novas tabelas amostra_ar_condicionado e ar_condicionado_aparelho no banco do monitoramento, criadas pela própria API. As leituras antigas são apagadas todo dia às 3h35, seguindo a retenção do monitoramento.
+- Documentação do OpenAPI e regras de segurança atualizadas, com testes novos de unidade, de contrato, de segurança e e2e.
 
 ### 9.1.0 — 14/12/2026
 

@@ -51,7 +51,7 @@ public class OpenApiConfig {
                                 **Autenticação:** faça `POST /v1/auth/login`, copie o `token` da resposta e \
                                 use o botão **Authorize** (esquema `jwt`). Integrações usam o cabeçalho \
                                 `X-API-KEY` (esquema `apiKey`), aceito só em `POST /v1/servidor/ventilacao` \
-                                (Home Assistant).
+                                e `POST /v1/ar-condicionado` (Home Assistant).
 
                                 **Permissões:** `ADMIN` vê e altera dados de todas as pessoas; `USUARIO` só os \
                                 próprios — pedir dados de outra pessoa responde 403.
@@ -64,7 +64,7 @@ public class OpenApiConfig {
                                 .description("Token devolvido por POST /v1/auth/login (vale 8 horas por padrão)."))
                         .addSecuritySchemes(API_KEY, new SecurityScheme()
                                 .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.HEADER).name("X-API-KEY")
-                                .description("Chave de integração (variável API_KEY). Só para POST /v1/servidor/ventilacao.")))
+                                .description("Chave de integração (variável API_KEY). Só para POST /v1/servidor/ventilacao e POST /v1/ar-condicionado.")))
                 .addSecurityItem(new SecurityRequirement().addList(JWT));
     }
 

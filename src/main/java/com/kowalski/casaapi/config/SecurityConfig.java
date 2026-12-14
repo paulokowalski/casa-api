@@ -4,6 +4,7 @@ import com.kowalski.casaapi.compra.CartaoController;
 import com.kowalski.casaapi.config.security.ErroSegurancaJson;
 import com.kowalski.casaapi.geracao.GeracaoController;
 import com.kowalski.casaapi.ventilacao.VentilacaoController;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoController;
 import com.kowalski.casaapi.crescimento.foto.FotoController;
 import com.kowalski.casaapi.config.security.PessoaJwtConverter;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/v1/pessoas/**").hasRole(ADMIN)
                 .requestMatchers(GeracaoController.CAMINHO, GeracaoController.CAMINHO + "/**").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.POST, VentilacaoController.CAMINHO).hasAnyRole("INTEGRACAO", ADMIN)
+                .requestMatchers(HttpMethod.POST, ArCondicionadoController.CAMINHO).hasAnyRole("INTEGRACAO", ADMIN)
+                .requestMatchers(ArCondicionadoController.CAMINHO, ArCondicionadoController.CAMINHO + "/**").hasRole(ADMIN)
                 .requestMatchers("/v1/servidor/**").hasRole(ADMIN)
                 .requestMatchers("/v1/passagens", "/v1/passagens/**").hasRole(ADMIN)
                 .requestMatchers("/v1/precos", "/v1/precos/**").hasRole(ADMIN)
