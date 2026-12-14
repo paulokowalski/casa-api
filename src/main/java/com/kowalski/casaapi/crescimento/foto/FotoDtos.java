@@ -11,11 +11,10 @@ public final class FotoDtos {
     private FotoDtos() {
     }
 
-    @Schema(description = "Links temporários de cada tamanho (servem direto em <img>, sem login)")
+    @Schema(description = "Endereço de cada tamanho; abre só com o cookie das fotos (POST /v1/crescimento/fotos/sessao) ou com o login")
     public record FotoUrls(@Schema(description = "Miniatura, até 480 px") String mini,
                            @Schema(description = "Tela cheia, até 1600 px") String media,
-                           @Schema(description = "Resolução cheia") String original,
-                           @Schema(description = "Quando os links deixam de valer") Instant expiramEm) {
+                           @Schema(description = "Resolução cheia") String original) {
     }
 
     @Schema(description = "Foto da criança")

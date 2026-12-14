@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FotosTest {
 
     static CrescimentoProperties props(Path dir) {
-        return new CrescimentoProperties(dir == null ? null : dir.toString(), "segredo-de-teste-com-mais-de-32-caracteres!", Duration.ofHours(6), 16);
+        return new CrescimentoProperties(dir == null ? null : dir.toString(), 16);
     }
 
     static byte[] png(int w, int h) throws IOException {
@@ -62,7 +62,7 @@ class FotosTest {
 
     @Test
     void fotoGrandeDemaisEReduzidaNaLeitura() throws IOException {
-        CrescimentoProperties p = new CrescimentoProperties(null, null, null, 1);
+        CrescimentoProperties p = new CrescimentoProperties(null, 1);
         var r = new ProcessadorImagem(p).processar(png(2000, 1500));
         assertThat((long) r.largura() * r.altura()).isLessThanOrEqualTo(1_000_000);
     }
@@ -72,23 +72,6 @@ class FotosTest {
         ProcessadorImagem p = new ProcessadorImagem(props(null));
         assertThatThrownBy(() -> p.processar("não é foto".getBytes(StandardCharsets.UTF_8))).isInstanceOf(FotoInvalidaException.class);
         assertThatThrownBy(() -> p.processar(new byte[0])).isInstanceOf(FotoInvalidaException.class);
-    }
-
-    @Test
-    void linkAssinadoValeAteVencerENaoAceitaAlteracao() {
-        Instant agora = Instant.parse("2026-11-16T12:00:00Z");
-        LinkAssinado links = new LinkAssinado(props(null), Clock.fixed(agora, ZoneOffset.UTC));
-        UUID id = UUID.randomUUID();
-        LinkAssinado.Assinatura a = links.assinar(id, Variante.MINI);
-        assertThat(a.exp() - agora.getEpochSecond()).isBetween(6 * 3600L, 12 * 3600L);
-        assertThat(links.assinar(id, Variante.MINI)).isEqualTo(a);
-        assertThat(links.valido(id, Variante.MINI, a.exp(), a.sig())).isTrue();
-        assertThat(links.valido(id, Variante.ORIGINAL, a.exp(), a.sig())).isFalse();
-        assertThat(links.valido(UUID.randomUUID(), Variante.MINI, a.exp(), a.sig())).isFalse();
-        assertThat(links.valido(id, Variante.MINI, a.exp() + 3600, a.sig())).isFalse();
-        assertThat(links.valido(id, Variante.MINI, a.exp(), null)).isFalse();
-        LinkAssinado depois = new LinkAssinado(props(null), Clock.fixed(Instant.ofEpochSecond(a.exp() + 1), ZoneOffset.UTC));
-        assertThat(depois.valido(id, Variante.MINI, a.exp(), a.sig())).isFalse();
     }
 
     @Test
