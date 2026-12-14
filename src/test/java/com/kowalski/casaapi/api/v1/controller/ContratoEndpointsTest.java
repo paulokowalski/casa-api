@@ -15,6 +15,9 @@ import com.kowalski.casaapi.passagens.*;
 import com.kowalski.casaapi.precos.PrecosService;
 import com.kowalski.casaapi.renda.*;
 import com.kowalski.casaapi.ventilacao.*;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoService;
+import com.kowalski.casaapi.arcondicionado.Esforco;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.servidor.*;
 import com.kowalski.casaapi.pessoa.PessoaResponse;
@@ -75,6 +78,7 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean InternetService internetService;
     @MockitoBean VentilacaoService ventilacaoService;
+    @MockitoBean ArCondicionadoService arCondicionadoService;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
@@ -816,6 +820,94 @@ class ContratoEndpointsTest {
         void diasUsaOsUltimos30Dias() throws Exception {
             mvc.perform(get("/v1/servidor/ventilacao/dias")).andExpect(status().isOk());
             verify(ventilacaoService).dias(LocalDate.now(RelogioConfig.FUSO_DA_CASA).minusDays(29), LocalDate.now(RelogioConfig.FUSO_DA_CASA));
+        }
+    }
+
+    @Nested
+    class ArCondicionado {
+
+        private final LocalDate hoje = LocalDate.now(RelogioConfig.FUSO_DA_CASA);
+
+        @Test
+        void gravaAsLeiturasEnviadasPeloHa() throws Exception {
+            mvc.perform(post("/v1/ar-condicionado").contentType(JSON).content("""
+                            {"aparelhos":[{"aparelho":"climate.ar_condicionado_quarto","nome":"Quarto","modo":"cool",
+                              "ajustado":23,"ambiente":25.0,"filtro":62,"potencia":1169}]}"""))
+                    .andExpect(status().isNoContent());
+            verify(arCondicionadoService).registrar(new ArCondicionadoDtos.Envio(List.of(new ArCondicionadoDtos.Leitura(
+                    "climate.ar_condicionado_quarto", "Quarto", "cool", 23.0, 25.0, 62.0, 1169.0))));
+        }
+
+        @Test
+        void leituraInvalidaDa400() throws Exception {
+            org.mockito.Mockito.doThrow(new IllegalArgumentException("modo deve ser um de ..."))
+                    .when(arCondicionadoService).registrar(org.mockito.ArgumentMatchers.any());
+            mvc.perform(post("/v1/ar-condicionado").contentType(JSON).content("{\"aparelhos\":[]}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("modo deve ser um de ..."));
+        }
+
+        @Test
+        void agoraDevolveAparelhosEAlertas() throws Exception {
+            var desde = java.time.LocalDateTime.of(2026, 12, 14, 12, 20);
+            when(arCondicionadoService.agora()).thenReturn(new ArCondicionadoDtos.Agora(
+                    List.of(new ArCondicionadoDtos.Aparelho("climate.q", "Quarto", "cool", true, 23.0, 25.0, 8.0,
+                            Esforco.MAXIMO, desde, false, desde, 312, 160, 1169.0, 4.2, 1000.0, 1600.0)),
+                    List.of(new ArCondicionadoDtos.Alerta("climate.q", "Quarto", ArCondicionadoDtos.Nivel.CRITICO,
+                            ArCondicionadoDtos.TipoAlerta.COMPRESSOR_NO_MAXIMO, "t", "d", desde))));
+            mvc.perform(get("/v1/ar-condicionado")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.aparelhos[0].esforco").value("MAXIMO"))
+                    .andExpect(jsonPath("$.aparelhos[0].minutosNoMaximo").value(160))
+                    .andExpect(jsonPath("$.aparelhos[0].potencia").value(1169.0))
+                    .andExpect(jsonPath("$.aparelhos[0].kwhHoje").value(4.2))
+                    .andExpect(jsonPath("$.aparelhos[0].potenciaNominal").value(1000.0))
+                    .andExpect(jsonPath("$.aparelhos[0].referencia").value(1600.0))
+                    .andExpect(jsonPath("$.aparelhos[0].recebidoEm").value("2026-12-14T12:20:00"))
+                    .andExpect(jsonPath("$.alertas[0].nivel").value("CRITICO"))
+                    .andExpect(jsonPath("$.alertas[0].tipo").value("COMPRESSOR_NO_MAXIMO"));
+        }
+
+        @Test
+        void cadastraAPotenciaDaEtiqueta() throws Exception {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/v1/ar-condicionado/potencia-nominal")
+                            .contentType(JSON).content("{\"aparelho\":\"climate.q\",\"watts\":1500}"))
+                    .andExpect(status().isNoContent());
+            verify(arCondicionadoService).definirPotenciaNominal("climate.q", 1500.0);
+        }
+
+        @Test
+        void semLeiturasDa503() throws Exception {
+            when(arCondicionadoService.agora()).thenThrow(new ServicoIndisponivelException("Nenhuma leitura", null));
+            mvc.perform(get("/v1/ar-condicionado")).andExpect(status().isServiceUnavailable());
+        }
+
+        @Test
+        void diaUsaHojeComoPadraoOuADataPedida() throws Exception {
+            mvc.perform(get("/v1/ar-condicionado/dia")).andExpect(status().isOk());
+            verify(arCondicionadoService).dia(hoje);
+            mvc.perform(get("/v1/ar-condicionado/dia").param("data", "2026-12-01")).andExpect(status().isOk());
+            verify(arCondicionadoService).dia(LocalDate.of(2026, 12, 1));
+        }
+
+        @Test
+        void diasEHorasUsamOsUltimos30Dias() throws Exception {
+            mvc.perform(get("/v1/ar-condicionado/dias")).andExpect(status().isOk());
+            verify(arCondicionadoService).dias(hoje.minusDays(29), hoje);
+            mvc.perform(get("/v1/ar-condicionado/horas")).andExpect(status().isOk());
+            verify(arCondicionadoService).horas(hoje.minusDays(29), hoje);
+        }
+
+        @Test
+        void diasEHorasAceitamOIntervalo() throws Exception {
+            mvc.perform(get("/v1/ar-condicionado/dias").param("de", "2026-12-01").param("ate", "2026-12-07"))
+                    .andExpect(status().isOk());
+            verify(arCondicionadoService).dias(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7));
+            mvc.perform(get("/v1/ar-condicionado/horas").param("ate", "2026-12-07")).andExpect(status().isOk());
+            verify(arCondicionadoService).horas(LocalDate.of(2026, 11, 8), LocalDate.of(2026, 12, 7));
+        }
+
+        @Test
+        void dataInvalidaDa400() throws Exception {
+            mvc.perform(get("/v1/ar-condicionado/dia").param("data", "14/12/2026")).andExpect(status().isBadRequest());
         }
     }
 

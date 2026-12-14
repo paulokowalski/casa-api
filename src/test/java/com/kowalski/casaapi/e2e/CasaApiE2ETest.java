@@ -316,6 +316,57 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void arCondicionadoGravadoPelaIntegracaoApareceParaOAdmin() {
+        var envio = Map.of("aparelhos", List.of(
+                Map.of("aparelho", "climate.e2e_quarto", "nome", "Quarto", "modo", "cool", "ajustado", 23, "ambiente", 25.0, "filtro", 8, "potencia", 1200),
+                Map.of("aparelho", "climate.e2e_sala", "nome", "Sala", "modo", "off", "ajustado", 24, "ambiente", 27.0),
+                Map.of("aparelho", "climate.e2e_sem_nome", "modo", "off")));
+        var gravou = http.post().uri("/v1/ar-condicionado").header("X-API-KEY", chave())
+                .contentType(MediaType.APPLICATION_JSON).body(envio).retrieve().toBodilessEntity();
+        assertThat(gravou.getStatusCode().value()).isEqualTo(204);
+
+        String token = token();
+        var agora = http.get().uri("/v1/ar-condicionado").header("Authorization", token).retrieve().toEntity(MAPA);
+        assertThat(agora.getStatusCode().value()).isEqualTo(200);
+        @SuppressWarnings("unchecked") var aparelhos = (List<Map<String, Object>>) agora.getBody().get("aparelhos");
+        assertThat(aparelhos).filteredOn(a -> "climate.e2e_quarto".equals(a.get("aparelho"))).singleElement()
+                .satisfies(a -> assertThat(a).containsEntry("esforco", "MAXIMO").containsEntry("ligado", true)
+                        .containsEntry("potencia", 1200.0).containsEntry("kwhHoje", 0.02));
+
+        var dia = http.get().uri("/v1/ar-condicionado/dia").header("Authorization", token).retrieve().toEntity(MAPA);
+        assertThat((List<?>) dia.getBody().get("aparelhos")).hasSizeGreaterThanOrEqualTo(2);
+
+        var dias = http.get().uri("/v1/ar-condicionado/dias").header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(dias.getBody()).filteredOn(d -> "climate.e2e_quarto".equals(d.get("aparelho"))).singleElement()
+                .satisfies(d -> assertThat(((Number) d.get("minutosNoMaximo")).longValue()).isGreaterThanOrEqualTo(1))
+                .satisfies(d -> assertThat(((Number) d.get("kwh")).doubleValue()).isGreaterThan(0));
+        assertThat(dias.getBody()).filteredOn(d -> "climate.e2e_sem_nome".equals(d.get("aparelho"))).singleElement()
+                .satisfies(d -> assertThat(d).containsEntry("nome", "climate.e2e_sem_nome"));
+
+        var horas = http.get().uri("/v1/ar-condicionado/horas").header("Authorization", token).retrieve().toEntity(LISTA);
+        assertThat(horas.getBody()).filteredOn(h -> "climate.e2e_sala".equals(h.get("aparelho"))).singleElement()
+                .satisfies(h -> assertThat(new java.util.ArrayList<Object>((List<?>) h.get("percentualLigado"))).hasSize(24).contains(0));
+
+        var etiqueta = http.put().uri("/v1/ar-condicionado/potencia-nominal").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("aparelho", "climate.e2e_quarto", "watts", 4000))
+                .retrieve().toBodilessEntity();
+        assertThat(etiqueta.getStatusCode().value()).isEqualTo(204);
+        http.post().uri("/v1/ar-condicionado").header("X-API-KEY", chave()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("aparelhos", List.of(Map.of("aparelho", "climate.e2e_quarto", "nome", "Quarto", "modo", "cool",
+                        "ajustado", 23, "ambiente", 25.0, "potencia", 1200))))
+                .retrieve().toBodilessEntity();
+        @SuppressWarnings("unchecked") var depois = (List<Map<String, Object>>) http.get().uri("/v1/ar-condicionado")
+                .header("Authorization", token).retrieve().toEntity(MAPA).getBody().get("aparelhos");
+        assertThat(depois).filteredOn(a -> "climate.e2e_quarto".equals(a.get("aparelho"))).singleElement()
+                .satisfies(a -> assertThat(a).containsEntry("esforco", "BAIXO").containsEntry("potenciaNominal", 4000.0)
+                        .containsEntry("referencia", 4000.0));
+
+        var invalido = http.post().uri("/v1/ar-condicionado").header("X-API-KEY", chave()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("aparelhos", List.of(Map.of("aparelho", "climate.x", "modo", "turbo")))).retrieve().toBodilessEntity();
+        assertThat(invalido.getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
     void chaveDeIntegracaoNaoLeAVentilacaoEEstadoInvalidoERecusado() {
         assertThat(http.get().uri("/v1/servidor/ventilacao").header("X-API-KEY", chave()).retrieve()
                 .toBodilessEntity().getStatusCode().value()).isEqualTo(403);

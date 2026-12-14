@@ -52,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(controllers = {CompraController.class, PessoaController.class, GeracaoController.class, AuthController.class,
         ServidorController.class, VentilacaoController.class,
+        com.kowalski.casaapi.arcondicionado.ArCondicionadoController.class,
         com.kowalski.casaapi.passagens.PassagensController.class,
         com.kowalski.casaapi.precos.PrecosController.class,
         com.kowalski.casaapi.veiculo.VeiculoController.class,
@@ -83,6 +84,7 @@ class SecurityConfigTest {
     @MockitoBean ServidorService servidorService;
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean VentilacaoService ventilacaoService;
+    @MockitoBean com.kowalski.casaapi.arcondicionado.ArCondicionadoService arCondicionadoService;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
@@ -318,6 +320,33 @@ class SecurityConfigTest {
         mvc.perform(post("/v1/servidor/ventilacao").header("Authorization", bearer(1L))
                 .contentType(MediaType.APPLICATION_JSON).content(leitura)).andExpect(status().isForbidden());
         mvc.perform(get("/v1/servidor/ventilacao").header("Authorization", bearer(3L))).andExpect(status().isOk());
+    }
+
+    @Test
+    void chaveDeIntegracaoSoGravaOArCondicionado() throws Exception {
+        String envio = "{\"aparelhos\":[{\"aparelho\":\"climate.quarto\",\"modo\":\"cool\"}]}";
+        mvc.perform(post("/v1/ar-condicionado").header("X-API-KEY", "chave-integracao")
+                .contentType(MediaType.APPLICATION_JSON).content(envio)).andExpect(status().isNoContent());
+        for (String leitura : new String[]{"/v1/ar-condicionado", "/v1/ar-condicionado/dia", "/v1/ar-condicionado/dias",
+                "/v1/ar-condicionado/horas"}) {
+            mvc.perform(get(leitura).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
+            mvc.perform(get(leitura).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+            mvc.perform(get(leitura)).andExpect(status().isUnauthorized());
+            mvc.perform(get(leitura).header("Authorization", bearer(3L))).andExpect(status().isOk());
+        }
+        mvc.perform(post("/v1/ar-condicionado").contentType(MediaType.APPLICATION_JSON).content(envio))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/ar-condicionado").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(envio)).andExpect(status().isForbidden());
+        mvc.perform(post("/v1/ar-condicionado").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(envio)).andExpect(status().isNoContent());
+        String etiqueta = "{\"aparelho\":\"climate.quarto\",\"watts\":1500}";
+        mvc.perform(put("/v1/ar-condicionado/potencia-nominal").header("X-API-KEY", "chave-integracao")
+                .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isForbidden());
+        mvc.perform(put("/v1/ar-condicionado/potencia-nominal").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isForbidden());
+        mvc.perform(put("/v1/ar-condicionado/potencia-nominal").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isNoContent());
     }
 
     @Test

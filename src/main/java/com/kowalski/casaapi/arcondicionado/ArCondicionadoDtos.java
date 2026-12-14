@@ -1,0 +1,105 @@
+package com.kowalski.casaapi.arcondicionado;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+public final class ArCondicionadoDtos {
+
+    private ArCondicionadoDtos() {
+    }
+
+    @Schema(description = "Leitura de um ar-condicionado no minuto")
+    public record Leitura(
+            @Schema(description = "entity_id do clima no Home Assistant", example = "climate.ar_condicionado_quarto")
+            String aparelho,
+            @Schema(description = "Nome amigável no HA", example = "Quarto") String nome,
+            @Schema(description = "Estado do clima no HA: off, cool, heat, heat_cool, auto, dry, fan_only, unavailable ou unknown",
+                    example = "cool") String modo,
+            @Schema(description = "Temperatura ajustada (atributo temperature), °C", example = "23") Double ajustado,
+            @Schema(description = "Temperatura do ambiente (atributo current_temperature), °C", example = "25") Double ambiente,
+            @Schema(description = "Vida restante do filtro, %", example = "62") Double filtro,
+            @Schema(description = "Potência medida pelo ar agora, W", example = "1169") Double potencia) {
+    }
+
+    @Schema(description = "Leituras que o Home Assistant envia a cada minuto, uma por aparelho")
+    public record Envio(List<Leitura> aparelhos) {
+    }
+
+    @Schema(description = "Situação de um aparelho agora")
+    public record Aparelho(
+            String aparelho,
+            String nome,
+            String modo,
+            boolean ligado,
+            Double ajustado,
+            Double ambiente,
+            Double filtro,
+            @Schema(description = "Esforço do compressor: potência sobre a referência, ou a distância entre ambiente e ajustado sem referência") Esforco esforco,
+            @Schema(description = "Quando chegou a última leitura") LocalDateTime recebidoEm,
+            @Schema(description = "Última leitura com mais de 3 minutos") boolean desatualizado,
+            @Schema(description = "Desde quando está ligado (ou desligado), dentro do que foi gravado") LocalDateTime desde,
+            @Schema(description = "Minutos ligado hoje") long minutosLigadoHoje,
+            @Schema(description = "Minutos seguidos com o compressor no máximo até agora (0 = não está no máximo)")
+            long minutosNoMaximo,
+            @Schema(description = "Potência agora, W (null = o ar não mede)") Double potencia,
+            @Schema(description = "Consumo de hoje, kWh, somando a potência minuto a minuto (null = sem medição)")
+            Double kwhHoje,
+            @Schema(description = "Potência da etiqueta cadastrada, W (null = não cadastrada)") Double potenciaNominal,
+            @Schema(description = "Potência que vale 100% do esforço, W: histórico de 30 dias ou a etiqueta (null = esforço pela temperatura)")
+            Double referencia) {
+
+        Aparelho comRegua(Double potenciaNominal, Double referencia) {
+            return new Aparelho(aparelho, nome, modo, ligado, ajustado, ambiente, filtro, esforco, recebidoEm, desatualizado,
+                    desde, minutosLigadoHoje, minutosNoMaximo, potencia, kwhHoje, potenciaNominal, referencia);
+        }
+    }
+
+    @Schema(description = "Potência da etiqueta de um ar")
+    public record PotenciaNominal(String aparelho, @Schema(description = "W; null apaga") Double watts) {
+    }
+
+    public enum Nivel { CRITICO, ATENCAO, AVISO }
+
+    public enum TipoAlerta { COMPRESSOR_NO_MAXIMO, AJUSTE_BAIXO, SEM_LEITURA }
+
+    public record Alerta(String aparelho, String nome, Nivel nivel, TipoAlerta tipo, String titulo, String detalhe,
+                         LocalDateTime desde) {
+    }
+
+    public record Agora(List<Aparelho> aparelhos, List<Alerta> alertas) {
+    }
+
+    @Schema(description = "Um minuto do dia")
+    public record Ponto(String horario, Integer ligado, Double ajustado, Double ambiente, Esforco esforco,
+                        Double potencia) {
+    }
+
+    @Schema(description = "Período contínuo com o compressor no máximo")
+    public record Periodo(LocalDateTime inicio, LocalDateTime fim, long minutos) {
+    }
+
+    public record ResumoDia(
+            LocalDate data,
+            String aparelho,
+            String nome,
+            @Schema(description = "Minutos ligado") long minutosLigado,
+            @Schema(description = "Minutos com o compressor no máximo") long minutosNoMaximo,
+            @Schema(description = "Minutos com leitura do HA") long minutosComDados,
+            @Schema(description = "Menor temperatura ajustada com o ar ligado, °C") Double menorAjustado,
+            @Schema(description = "Maior temperatura do ambiente, °C") Double maiorAmbiente,
+            @Schema(description = "Consumo no dia, kWh (null = sem medição)") Double kwh) {
+    }
+
+    public record DiaDoAparelho(ResumoDia resumo, List<Periodo> noMaximo, List<Ponto> pontos) {
+    }
+
+    public record Dia(LocalDate data, List<DiaDoAparelho> aparelhos) {
+    }
+
+    @Schema(description = "Percentual do tempo ligado em cada hora do dia (0 a 23); null = hora sem leitura")
+    public record Horas(String aparelho, String nome, List<Integer> percentualLigado) {
+    }
+}
