@@ -78,7 +78,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `SWAGGER_ENABLED` | não | `false` | `true` liga o Swagger UI e o `/v3/api-docs` (só no desenvolvimento) |
 | `MONITOR_DATASOURCE_URL` | não | `jdbc:mariadb://mariadb:3306/casa_monitor` | JDBC do MariaDB com o histórico do monitoramento |
 | `MONITOR_DATASOURCE_USERNAME` / `MONITOR_DATASOURCE_PASSWORD` | sim, para o histórico | `casa_monitor` / — | Usuário e senha desse banco |
-| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos valores já gravados na tabela `geracao_solar_mensal`. Vazia, as telas de geração respondem 503 |
+| `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos relatórios anuais do inversor importados (`POST /v1/geracao-solar/relatorio-anual`). Vazia, as telas de geração respondem 503 |
 | `HA_DATASOURCE_USERNAME` / `HA_DATASOURCE_PASSWORD` | sim, com a URL | — | Usuário só com `SELECT` nas tabelas do recorder (`casa_ha` no compose) e a senha dele |
 | `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
 | `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) |
@@ -496,6 +496,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/pessoas` · `PUT` · `DELETE /v1/pessoas/{id}` | Só `ADMIN` |
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
+| | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
 | Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
@@ -599,6 +600,17 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 9.1.0 — 14/12/2026
+
+A importação do relatório anual do inversor solar está de volta: agora dá para gravar a produção de cada mês de um ano, e esses meses passam a aparecer na geração anual.
+
+- Novo endpoint POST /v1/geracao-solar/relatorio-anual (só ADMIN). Recebe em JSON o campo 'ano' e um campo por mês, de "1" a "12", com a produção em kWh copiada da linha 'Monthly Production(kWh)' do relatório anual do inversor. Devolve os meses gravados.
+- Aceitos valores em texto ou número, nos formatos '1234.50' e '1.234,50'. Os valores são arredondados para duas casas. Meses ausentes, vazios ou zerados ficam de fora.
+- Importar o mesmo ano de novo substitui os valores na tabela geracao_solar_mensal. Os meses que já existiam são atualizados junto com a data da importação.
+- O endpoint responde 400 com mensagem nestes casos: ano ausente ou inválido, campo desconhecido, mês repetido, produção negativa ou que não é número, valor acima de 9.999.999,99 kWh, relatório sem nenhuma produção ou com produção em um mês que ainda não chegou.
+- Descrição da tag Geração solar no OpenAPI atualizada, com exemplo do corpo da importação.
+- Testes novos de contrato, segurança (só ADMIN), serviço e validação do relatório. O teste e2e agora importa o relatório pela API em vez de inserir o mês direto no banco.
 
 ### 9.0.0 — 10/12/2026
 
