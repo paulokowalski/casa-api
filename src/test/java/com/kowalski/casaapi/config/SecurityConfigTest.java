@@ -84,6 +84,7 @@ class SecurityConfigTest {
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean com.kowalski.casaapi.arcondicionado.ArCondicionadoService arCondicionadoService;
+    @MockitoBean com.kowalski.casaapi.arcondicionado.ControleDoAr controleDoAr;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
@@ -346,6 +347,15 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isForbidden());
         mvc.perform(put("/v1/ar-condicionado/potencia-nominal").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isNoContent());
+        String comando = "{\"aparelho\":\"climate.quarto\",\"acao\":\"LIGAR\"}";
+        mvc.perform(post("/v1/ar-condicionado/comando").header("X-API-KEY", "chave-integracao")
+                .contentType(MediaType.APPLICATION_JSON).content(comando)).andExpect(status().isForbidden());
+        mvc.perform(post("/v1/ar-condicionado/comando").contentType(MediaType.APPLICATION_JSON).content(comando))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/ar-condicionado/comando").header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content(comando)).andExpect(status().isForbidden());
+        mvc.perform(post("/v1/ar-condicionado/comando").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(comando)).andExpect(status().isNoContent());
     }
 
     @Test

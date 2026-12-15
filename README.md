@@ -40,7 +40,8 @@ na lista de processos vem do `host.json`. A aplicação leva cerca de 25 s para 
 recebem 502 do nginx.
 
 As senhas ficam só no `.env`: `MONITOR_DATASOURCE_PASSWORD` e, da geração solar, `HA_DATASOURCE_URL` e
-`HA_DATASOURCE_PASSWORD` (gravadas pelo `/root/configurar-casa-ha.sh`). A pasta das fotos do Crescimento
+`HA_DATASOURCE_PASSWORD` (gravadas pelo `/root/configurar-casa-ha.sh`) e, dos comandos dos ares, `HA_TOKEN`
+(token de longa duração do HA; de preferência de um usuário do HA só para isso, sem ser administrador). A pasta das fotos do Crescimento
 (`/mnt/media/crescimento`, montada em `/dados/crescimento`) usa `create_host_path: false`: se o disco não estiver
 montado, o container não sobe, em vez de gravar as fotos no lugar errado. Depois de remontar o disco, o
 `remontar-discos` reinicia o container.
@@ -83,6 +84,8 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_DATASOURCE_USERNAME` / `MONITOR_DATASOURCE_PASSWORD` | sim, para o histórico | `casa_monitor` / — | Usuário e senha desse banco |
 | `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos relatórios anuais do inversor importados (`POST /v1/geracao-solar/relatorio-anual`). Vazia, as telas de geração respondem 503 |
 | `HA_DATASOURCE_USERNAME` / `HA_DATASOURCE_PASSWORD` | sim, com a URL | — | Usuário só com `SELECT` nas tabelas do recorder (`casa_ha` no compose) e a senha dele |
+| `HA_URL` | sim, para os comandos dos ares | vazio | Endereço da API REST do Home Assistant, ex.: `http://host.docker.internal:8123` (o HA roda na rede do host) |
+| `HA_TOKEN` | sim, com a URL | vazio | Token de longa duração do HA (Perfil → Segurança). Vazio (ou sem `HA_URL`), `POST /v1/ar-condicionado/comando` responde 503 |
 | `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
 | `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) |
 | `MONITOR_COLETA_CRON` | não | `0 * * * * *` | Quando coletar (cron do Spring, com segundos): a cada minuto |
@@ -517,6 +520,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Ar-condicionado (só `ADMIN`) | `GET /v1/ar-condicionado` | Cada ar agora: modo, ajustado, ambiente, filtro, esforço do compressor (potência sobre a referência do ar: o percentil 95 dos minutos ligado nos últimos 30 dias, a partir de 10 h medidas, ou a potência da etiqueta; ≥ 80% máximo, ≥ 40% médio. Sem referência, pela distância entre ambiente e ajustado), minutos seguidos no máximo e alertas (no máximo há 1 h, ajuste abaixo de 24 °C, sem leitura). O "no máximo há 1 h" também vai pelo Telegram aos admins, uma vez por vez que o ar entra no máximo (`AvisoDoArNoTelegram`, a cada 5 min) |
 | | `GET /v1/ar-condicionado/dia?data` · `GET /v1/ar-condicionado/dias?de&ate` · `GET /v1/ar-condicionado/horas?de&ate` | Por aparelho: um ponto por minuto e períodos no máximo · minutos ligado e no máximo por dia · % ligado em cada hora (padrão: 30 dias) |
 | | `PUT /v1/ar-condicionado/potencia-nominal` | Potência da etiqueta de um ar (`{aparelho, watts}`, 100 a 20.000 W; `null` apaga), gravada em `ar_condicionado_aparelho` no MariaDB do monitoramento |
+| | `POST /v1/ar-condicionado/comando` | Manda um comando a um ar pelo Home Assistant (`climate.turn_on`/`turn_off`/`set_temperature`/`set_hvac_mode`): `{aparelho, acao: LIGAR\|DESLIGAR\|TEMPERATURA\|MODO, temperatura (16 a 30 °C), modo (cool, heat, dry, fan_only, heat_cool, auto)}`. Só `ADMIN` (a `X-API-KEY` não serve). Espera o HA até 30 s; comando recusado pelo ar dá 400, HA fora do ar, sem `HA_URL`/`HA_TOKEN` ou token recusado dá 503 |
 | | `POST /v1/ar-condicionado` | Grava as leituras do minuto, uma por aparelho (Home Assistant, `X-API-KEY`; tabela `amostra_ar_condicionado` no MariaDB do monitoramento) |
 | | `GET /v1/servidor/internet` | Internet agora (internet.json) e o último teste de velocidade |
 | | `GET /v1/servidor/internet/dia?data` · `GET /v1/servidor/internet/dias?de&ate` | Série do dia e resumo · resumo por dia (até 366 dias) |
@@ -615,6 +619,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 10.1.0 — 15/12/2026
+
+Agora dá para controlar os ares-condicionados pela API: ligar, desligar, ajustar a temperatura e trocar o modo pelo Home Assistant.
+
+- Novo endpoint POST /v1/ar-condicionado/comando com as ações LIGAR, DESLIGAR, TEMPERATURA (de 16 a 30 °C) e MODO (cool, heat, dry, fan_only, heat_cool ou auto), enviadas aos serviços climate.* da API REST do Home Assistant
+- Responde 204 quando o comando é enviado, 400 quando o comando é inválido ou o ar não aceita, e 503 quando o Home Assistant está fora do ar, sem configuração ou recusa o token; a tela vê o resultado na próxima leitura (até 1 minuto)
+- Aceita só aparelhos climate.*; a chave de integração e usuários sem permissão sobre os ares recebem 403
+- Novas variáveis de ambiente opcionais HA_URL e HA_TOKEN (home-assistant.url e home-assistant.token); sem elas o resto funciona normalmente e só o envio de comandos fica desligado (503). Para usar, configure as duas no servidor
+- Testes novos do envio ao Home Assistant, das validações, dos erros e das permissões do endpoint
 
 ### 10.0.2 — 15/12/2026
 
