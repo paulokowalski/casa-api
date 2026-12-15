@@ -120,9 +120,4 @@ public class Pessoa {
                 "A senha precisa ter pelo menos " + TAMANHO_MINIMO_SENHA + " caracteres.");
         this.senhaHash = encoder.encode(novaSenha);
     }
-
-    public void tornarAdmin() {
-        this.papel = Papel.ADMIN;
-        this.ativo = true;
-    }
 }

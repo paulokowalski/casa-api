@@ -38,6 +38,13 @@ done
 echo "E2E: conferindo o diagnóstico do banco (banco/diagnostico.sql) contra a estrutura..."
 docker exec -i "$PG" psql -q -U postgres -d casa -h 127.0.0.1 -v ON_ERROR_STOP=1 \
   < "$RAIZ/banco/diagnostico.sql" >/dev/null
+echo "E2E: admin de teste com senha sorteada nesta rodada (nenhuma senha nem hash fica no git)..."
+SENHA_ADMIN="admin-$SENHA"
+docker exec -i "$PG" psql -q -U postgres -d casa -h 127.0.0.1 -v ON_ERROR_STOP=1 -v senha="$SENHA_ADMIN" >/dev/null <<'SQL'
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+UPDATE public.pessoa SET senha_hash = crypt(:'senha', gen_salt('bf', 10)) WHERE email = 'admin@e2e.local';
+DROP EXTENSION pgcrypto;
+SQL
 echo "E2E: a API sobe com o usuário casa_app (V16), para conferir que as permissões dele bastam..."
 docker exec -i "$PG" psql -q -U postgres -d casa -h 127.0.0.1 -v ON_ERROR_STOP=1 \
   -c "ALTER ROLE casa_app PASSWORD '$SENHA'" >/dev/null
@@ -62,7 +69,7 @@ docker run --rm --network "$REDE" -v casa-m2:/root/.m2 -v "$RAIZ:/app" -w /app \
   -e HA_DATASOURCE_PASSWORD="$SENHA" \
   -e HA_SENSOR_ENERGIA=sensor.energia_teste -e HA_SENSOR_POTENCIA=sensor.potencia_teste \
   -e JWT_SECRET="e2e-segredo-do-jwt-com-mais-de-32-caracteres-$SENHA" \
-  -e AUTH_ADMIN_EMAIL=admin@e2e.local -e AUTH_ADMIN_SENHA="admin-$SENHA" \
+  -e E2E_EMAIL=admin@e2e.local -e E2E_SENHA="$SENHA_ADMIN" \
   -e API_KEY="chave-e2e-$SENHA" \
   -e CRESCIMENTO_FOTOS_DIRETORIO=/tmp/fotos-e2e \
   "maven:3.9-eclipse-temurin-$JAVA" sh -c \

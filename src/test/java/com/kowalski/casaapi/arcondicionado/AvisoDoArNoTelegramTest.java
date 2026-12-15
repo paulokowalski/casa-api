@@ -6,6 +6,7 @@ import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Alerta;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Nivel;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.TipoAlerta;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
+import com.kowalski.casaapi.pessoa.Papel;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +37,7 @@ class AvisoDoArNoTelegramTest {
     static Pessoa pessoa(String chat, boolean admin) {
         Pessoa p = new Pessoa();
         p.definirTelegram(chat);
-        if (admin) p.tornarAdmin();
+        if (admin) p.definirPapel(Papel.ADMIN);
         return p;
     }
 

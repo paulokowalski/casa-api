@@ -273,17 +273,6 @@ class PessoaServiceTest {
     }
 
     @Test
-    void definirComoAdminGravaASenhaEOPapel() {
-        Pessoa ana = Login.pessoa(Login.ANA_ID, "ANA");
-
-        service.definirComoAdmin(ana, "segredo123");
-
-        assertThat(ana.getSenhaHash()).isEqualTo("HASH");
-        assertThat(ana.ehAdmin()).isTrue();
-        verify(repository).save(ana);
-    }
-
-    @Test
     void excluiOutraPessoa() {
         Pessoa ana = cadastrada(Login.ANA_ID, "ANA");
 

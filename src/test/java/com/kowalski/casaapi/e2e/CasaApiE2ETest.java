@@ -879,11 +879,11 @@ class CasaApiE2ETest {
     }
 
     private static String email() {
-        return System.getenv("AUTH_ADMIN_EMAIL");
+        return System.getenv("E2E_EMAIL");
     }
 
     private static String senha() {
-        return System.getenv("AUTH_ADMIN_SENHA");
+        return System.getenv("E2E_SENHA");
     }
 
     private static String chave() {

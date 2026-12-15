@@ -54,12 +54,16 @@ sem a pasta montada (e2e, testes locais), o log de erros das telas fica dentro d
 ### Desenvolvimento local
 
 1. Copie `config/dev-secrets.example.yaml` para `config/dev-secrets.yaml` (fora do git) e preencha
-   banco, segredo JWT e e-mail/senha do admin inicial. O arquivo é lido automaticamente quando existe.
-2. Com o diretório de trabalho na raiz do projeto:
+   banco e segredo JWT. O arquivo é lido automaticamente quando existe. Para o primeiro admin, veja abaixo.
+2. Primeiro admin (banco novo, sem ninguém com senha): a API não cria admin sozinha. Gere o hash BCrypt da senha
+   (por exemplo `htpasswd -bnBC 10 "" 'senha-com-8-ou-mais' | tr -d ':\n'`) e rode no banco, você mesmo:
+   `UPDATE public.pessoa SET senha_hash = '<hash>', papel = 'ADMIN', ativo = true WHERE email = '<seu e-mail>';`
+   As variáveis `AUTH_ADMIN_EMAIL` e `AUTH_ADMIN_SENHA` não existem mais e podem sair do `.env`.
+3. Com o diretório de trabalho na raiz do projeto:
    ```bash
    mvn spring-boot:run
    ```
-3. No front (`casa`), aponte `VITE_API_BASE_URL=http://localhost:8080/casa-api/` no `.env.local`.
+4. No front (`casa`), aponte `VITE_API_BASE_URL=http://localhost:8080/casa-api/` no `.env.local`.
 
 ## Configuração
 
@@ -72,7 +76,6 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `SPRING_DATASOURCE_PASSWORD` | sim | — | Senha do banco |
 | `JWT_SECRET` | sim | — | Segredo HS256 dos tokens; **mínimo 32 caracteres** (a API não sobe sem) |
 | `JWT_EXPIRACAO_HORAS` | não | `8` | Validade do token |
-| `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_SENHA` | não | — | Na subida, se a pessoa com esse e-mail ainda não tem senha, recebe essa senha e o papel `ADMIN` |
 | `API_KEY` | não | vazio | Chave do cabeçalho `X-API-KEY` para integrações; vazio desliga |
 | `CORS_URL` | não | `http://localhost:3000` | Origens permitidas, separadas por vírgula |
 | `SWAGGER_ENABLED` | não | `false` | `true` liga o Swagger UI e o `/v3/api-docs` (só no desenvolvimento) |
@@ -559,7 +562,7 @@ src/main/java/com/kowalski/casaapi/
 │   ├── dto/          # DTOs de integração (leitura do inversor)
 │   └── handler/      # ApiExceptionHandler: exceção → status + {"mensagem"}
 ├── business/
-│   ├── auth/         # Login, JWT, usuário logado e admin inicial
+│   ├── auth/         # Login, JWT e usuário logado
 │   ├── service/      # Regras de negócio (interfaces + impl/)
 │   ├── repository/   # Spring Data JPA
 │   ├── dao/          # Consultas nativas (filtros e totais de despesas)
@@ -595,6 +598,9 @@ com a estrutura do banco (`src/test/resources/e2e/estrutura.sql`, gerada com `pg
 mínimos de `dados.sql`) e um MariaDB vazio, sobe a API inteira e a testa por HTTP, apagando tudo no fim. Precisa de
 Docker; não toca nos bancos de produção. Ao criar tabelas novas, gere o `estrutura.sql` de novo. O hook pre-commit
 roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes E2E dele (`CASA_API_DIR`).
+O admin de teste (`admin@e2e.local`) nasce no `dados.sql` com papel ADMIN e **sem senha**: a cada rodada o `rodar.sh`
+sorteia a senha e grava o hash BCrypt (com `pgcrypto`, criada e apagada na hora) só no banco temporário, e os testes a
+recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 ## Notas de desempenho
 
@@ -609,6 +615,24 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 10.0.2 — 15/12/2026
+
+Os testes e2e passam a usar, para o admin de teste, uma senha nova sorteada a cada rodada, e o repositório deixa de guardar senha fixa ou hash.
+
+- Removido o hash bcrypt fixo do admin de teste em src/test/resources/e2e/dados.sql: a pessoa admin@e2e.local agora é criada sem senha.
+- Script e2e/rodar.sh agora define a senha do admin de teste a cada rodada (derivada da senha sorteada), gravando o hash com pgcrypto, que é removido logo depois.
+- Variável E2E_SENHA dos testes e2e agora recebe a senha sorteada no lugar do valor fixo.
+
+### 10.0.1 — 15/12/2026
+
+A API deixa de criar o administrador inicial na inicialização a partir de variáveis de ambiente; o primeiro admin agora é cadastrado direto no banco.
+
+- Removida a criação automática do admin inicial (classe AdminInicial), que definia senha e papel ADMIN da pessoa indicada em AUTH_ADMIN_EMAIL na subida da API
+- Variáveis de ambiente AUTH_ADMIN_EMAIL e AUTH_ADMIN_SENHA (propriedades auth.admin.email/senha) não são mais lidas. Sugestão: tirá-las do .env do servidor. Em instalação nova, o primeiro administrador precisa ser criado direto no banco (senha_hash e papel ADMIN na tabela pessoa)
+- Removidos os métodos Pessoa.tornarAdmin e PessoaService.definirComoAdmin, junto com os testes deles; os testes passam a usar definirPapel(Papel.ADMIN)
+- Testes e2e: o admin de teste nasce no dados.sql sem senha; o rodar.sh sorteia a senha a cada rodada e grava o hash só no banco temporário (nenhuma senha nem hash no git), e os testes leem E2E_EMAIL e E2E_SENHA
+- Removido o bloco auth.admin do config/dev-secrets.example.yaml e incluído .env.bak-* no .gitignore
 
 ### 10.0.0 — 14/12/2026
 

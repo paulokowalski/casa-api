@@ -73,9 +73,6 @@ auth:
     jwt:
         secret: ${JWT_SECRET:}
         expiracao-horas: ${JWT_EXPIRACAO_HORAS:8}
-    admin:
-        email: ${AUTH_ADMIN_EMAIL:}
-        senha: ${AUTH_ADMIN_SENHA:}
 
 app:
     cors:

@@ -118,13 +118,6 @@ public class PessoaService {
         return pessoaRepository.findAllById(ids);
     }
 
-    @Transactional
-    public void definirComoAdmin(Pessoa pessoa, String senha) {
-        pessoa.definirSenha(senha, passwordEncoder);
-        pessoa.tornarAdmin();
-        pessoaRepository.save(pessoa);
-    }
-
     private Pessoa buscar(Long id) {
         return pessoaRepository.findById(id).orElseThrow(() -> new RecursoNaoEncontradoException("Pessoa não encontrada"));
     }

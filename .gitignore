@@ -9,3 +9,4 @@ config/dev-secrets.yaml
 
 # Grafo do graphify (gerado localmente)
 graphify-out/
+.env.bak-*
