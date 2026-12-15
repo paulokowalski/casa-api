@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.arcondicionado;
 
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Horas;
@@ -36,6 +37,7 @@ public class ArCondicionadoController {
     private static final int DIAS_PADRAO = 30;
 
     private final ArCondicionadoService arCondicionadoService;
+    private final ControleDoAr controleDoAr;
     private final Clock relogio;
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -59,6 +61,18 @@ public class ArCondicionadoController {
     @ApiResponse(responseCode = "400", description = "Aparelho inválido ou potência fora de 100 a 20.000 W")
     public void definirPotenciaNominal(@RequestBody PotenciaNominal etiqueta) {
         arCondicionadoService.definirPotenciaNominal(etiqueta.aparelho(), etiqueta.watts());
+    }
+
+    @PostMapping(path = "/comando", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Mandar um comando a um ar",
+            description = "Ligar, desligar, ajustar a temperatura ou trocar o modo, pela API do Home Assistant. "
+                    + "A tela vê o resultado na próxima leitura (até 1 minuto).")
+    @ApiResponse(responseCode = "204", description = "Enviado ao Home Assistant")
+    @ApiResponse(responseCode = "400", description = "Comando inválido ou recusado pelo ar")
+    @ApiResponse(responseCode = "503", description = "Home Assistant fora do ar, sem HA_URL/HA_TOKEN ou token recusado")
+    public void comando(@RequestBody Comando comando) {
+        controleDoAr.enviar(comando);
     }
 
     @GetMapping

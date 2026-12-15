@@ -61,6 +61,16 @@ public final class ArCondicionadoDtos {
     public record PotenciaNominal(String aparelho, @Schema(description = "W; null apaga") Double watts) {
     }
 
+    @Schema(description = "Comando para um ar, enviado ao Home Assistant")
+    public record Comando(
+            @Schema(example = "climate.ar_condicionado_quarto") String aparelho,
+            Acao acao,
+            @Schema(description = "°C, de 16 a 30; só em TEMPERATURA", example = "23") Double temperatura,
+            @Schema(description = "cool, heat, dry, fan_only, heat_cool ou auto; só em MODO", example = "cool") String modo) {
+
+        public enum Acao { LIGAR, DESLIGAR, TEMPERATURA, MODO }
+    }
+
     public enum Nivel { CRITICO, ATENCAO, AVISO }
 
     public enum TipoAlerta { COMPRESSOR_NO_MAXIMO, AJUSTE_BAIXO, SEM_LEITURA }

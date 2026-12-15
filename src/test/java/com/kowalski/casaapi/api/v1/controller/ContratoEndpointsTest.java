@@ -79,6 +79,7 @@ class ContratoEndpointsTest {
     @MockitoBean InternetService internetService;
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean ArCondicionadoService arCondicionadoService;
+    @MockitoBean com.kowalski.casaapi.arcondicionado.ControleDoAr controleDoAr;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
@@ -872,6 +873,42 @@ class ContratoEndpointsTest {
                             .contentType(JSON).content("{\"aparelho\":\"climate.q\",\"watts\":1500}"))
                     .andExpect(status().isNoContent());
             verify(arCondicionadoService).definirPotenciaNominal("climate.q", 1500.0);
+        }
+
+        @Test
+        void mandaOComandoParaOHa() throws Exception {
+            mvc.perform(post("/v1/ar-condicionado/comando").contentType(JSON)
+                            .content("{\"aparelho\":\"climate.q\",\"acao\":\"TEMPERATURA\",\"temperatura\":23}"))
+                    .andExpect(status().isNoContent());
+            verify(controleDoAr).enviar(new ArCondicionadoDtos.Comando("climate.q",
+                    ArCondicionadoDtos.Comando.Acao.TEMPERATURA, 23.0, null));
+        }
+
+        @Test
+        void comandoRecusadoDa400ComAMensagem() throws Exception {
+            org.mockito.Mockito.doThrow(new IllegalArgumentException("O ar não aceitou esse comando"))
+                    .when(controleDoAr).enviar(org.mockito.ArgumentMatchers.any());
+            mvc.perform(post("/v1/ar-condicionado/comando").contentType(JSON)
+                            .content("{\"aparelho\":\"climate.q\",\"acao\":\"MODO\",\"modo\":\"heat\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O ar não aceitou esse comando"));
+        }
+
+        @Test
+        void acaoDesconhecidaDa400SemChamarOHa() throws Exception {
+            mvc.perform(post("/v1/ar-condicionado/comando").contentType(JSON)
+                            .content("{\"aparelho\":\"climate.q\",\"acao\":\"XPTO\"}"))
+                    .andExpect(status().isBadRequest());
+            org.mockito.Mockito.verifyNoInteractions(controleDoAr);
+        }
+
+        @Test
+        void haForaDoArNoComandoDa503() throws Exception {
+            org.mockito.Mockito.doThrow(new ServicoIndisponivelException("Home Assistant indisponível no momento", null))
+                    .when(controleDoAr).enviar(org.mockito.ArgumentMatchers.any());
+            mvc.perform(post("/v1/ar-condicionado/comando").contentType(JSON)
+                            .content("{\"aparelho\":\"climate.q\",\"acao\":\"LIGAR\"}"))
+                    .andExpect(status().isServiceUnavailable());
         }
 
         @Test
