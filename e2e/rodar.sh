@@ -62,7 +62,7 @@ docker run --rm --network "$REDE" -v casa-m2:/root/.m2 -v "$RAIZ:/app" -w /app \
   -e HA_DATASOURCE_PASSWORD="$SENHA" \
   -e HA_SENSOR_ENERGIA=sensor.energia_teste -e HA_SENSOR_POTENCIA=sensor.potencia_teste \
   -e JWT_SECRET="e2e-segredo-do-jwt-com-mais-de-32-caracteres-$SENHA" \
-  -e AUTH_ADMIN_EMAIL=admin@e2e.local -e AUTH_ADMIN_SENHA="admin-$SENHA" \
+  -e E2E_EMAIL=admin@e2e.local -e E2E_SENHA=admin-e2e-senha-de-teste \
   -e API_KEY="chave-e2e-$SENHA" \
   -e CRESCIMENTO_FOTOS_DIRETORIO=/tmp/fotos-e2e \
   "maven:3.9-eclipse-temurin-$JAVA" sh -c \

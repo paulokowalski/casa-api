@@ -1,4 +1,5 @@
-INSERT INTO public.pessoa (nome, email) VALUES ('ADMIN E2E', 'admin@e2e.local');
+INSERT INTO public.pessoa (nome, email, senha_hash, papel)
+VALUES ('ADMIN E2E', 'admin@e2e.local', '$2a$10$i8Y6mtSTHQ7rF/.Gnq./QemGtlMuOkPROds9aLCtI4zydbT1Fd59W', 'ADMIN');
 
 INSERT INTO passagens.robo (id, sincronizado_em, intervalo_horas, moeda) VALUES (1, now(), 6, 'BRL');
 

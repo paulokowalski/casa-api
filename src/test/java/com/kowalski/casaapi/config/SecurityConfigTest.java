@@ -2,7 +2,6 @@ package com.kowalski.casaapi.config;
 
 import com.kowalski.casaapi.auth.AuthController;
 import com.kowalski.casaapi.compra.CompraController;
-import com.kowalski.casaapi.auth.AdminInicial;
 import com.kowalski.casaapi.auth.AuthService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.kowalski.casaapi.geracao.GeracaoController;
@@ -62,7 +61,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.pihole.PiholeController.class,
         com.kowalski.casaapi.geracao.TarifaEnergiaController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
-        UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class, AdminInicial.class})
+        UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class})
 @TestPropertySource(properties = {
         "auth.jwt.secret=segredo-de-teste-com-mais-de-32-caracteres",
         "api.key=chave-integracao"

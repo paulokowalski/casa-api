@@ -45,7 +45,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        AuthProperties props = new AuthProperties(new AuthProperties.Jwt(SEGREDO, 8), null);
+        AuthProperties props = new AuthProperties(new AuthProperties.Jwt(SEGREDO, 8));
         jwtConfig = new JwtConfig(props);
         service = new AuthService(repo, new UsuarioLogado(), encoder, jwtConfig.jwtEncoder(), props, relogio);
 

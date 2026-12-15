@@ -54,12 +54,16 @@ sem a pasta montada (e2e, testes locais), o log de erros das telas fica dentro d
 ### Desenvolvimento local
 
 1. Copie `config/dev-secrets.example.yaml` para `config/dev-secrets.yaml` (fora do git) e preencha
-   banco, segredo JWT e e-mail/senha do admin inicial. O arquivo é lido automaticamente quando existe.
-2. Com o diretório de trabalho na raiz do projeto:
+   banco e segredo JWT. O arquivo é lido automaticamente quando existe. Para o primeiro admin, veja abaixo.
+2. Primeiro admin (banco novo, sem ninguém com senha): a API não cria admin sozinha. Gere o hash BCrypt da senha
+   (por exemplo `htpasswd -bnBC 10 "" 'senha-com-8-ou-mais' | tr -d ':\n'`) e rode no banco, você mesmo:
+   `UPDATE public.pessoa SET senha_hash = '<hash>', papel = 'ADMIN', ativo = true WHERE email = '<seu e-mail>';`
+   As variáveis `AUTH_ADMIN_EMAIL` e `AUTH_ADMIN_SENHA` não existem mais e podem sair do `.env`.
+3. Com o diretório de trabalho na raiz do projeto:
    ```bash
    mvn spring-boot:run
    ```
-3. No front (`casa`), aponte `VITE_API_BASE_URL=http://localhost:8080/casa-api/` no `.env.local`.
+4. No front (`casa`), aponte `VITE_API_BASE_URL=http://localhost:8080/casa-api/` no `.env.local`.
 
 ## Configuração
 
@@ -72,7 +76,6 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `SPRING_DATASOURCE_PASSWORD` | sim | — | Senha do banco |
 | `JWT_SECRET` | sim | — | Segredo HS256 dos tokens; **mínimo 32 caracteres** (a API não sobe sem) |
 | `JWT_EXPIRACAO_HORAS` | não | `8` | Validade do token |
-| `AUTH_ADMIN_EMAIL` / `AUTH_ADMIN_SENHA` | não | — | Na subida, se a pessoa com esse e-mail ainda não tem senha, recebe essa senha e o papel `ADMIN` |
 | `API_KEY` | não | vazio | Chave do cabeçalho `X-API-KEY` para integrações; vazio desliga |
 | `CORS_URL` | não | `http://localhost:3000` | Origens permitidas, separadas por vírgula |
 | `SWAGGER_ENABLED` | não | `false` | `true` liga o Swagger UI e o `/v3/api-docs` (só no desenvolvimento) |
@@ -559,7 +562,7 @@ src/main/java/com/kowalski/casaapi/
 │   ├── dto/          # DTOs de integração (leitura do inversor)
 │   └── handler/      # ApiExceptionHandler: exceção → status + {"mensagem"}
 ├── business/
-│   ├── auth/         # Login, JWT, usuário logado e admin inicial
+│   ├── auth/         # Login, JWT e usuário logado
 │   ├── service/      # Regras de negócio (interfaces + impl/)
 │   ├── repository/   # Spring Data JPA
 │   ├── dao/          # Consultas nativas (filtros e totais de despesas)
@@ -609,6 +612,16 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 10.0.1 — 15/12/2026
+
+A API deixa de criar o administrador inicial na inicialização a partir de variáveis de ambiente; o primeiro admin agora é cadastrado direto no banco.
+
+- Removida a criação automática do admin inicial (classe AdminInicial), que definia senha e papel ADMIN da pessoa indicada em AUTH_ADMIN_EMAIL na subida da API
+- Variáveis de ambiente AUTH_ADMIN_EMAIL e AUTH_ADMIN_SENHA (propriedades auth.admin.email/senha) não são mais lidas. Sugestão: tirá-las do .env do servidor. Em instalação nova, o primeiro administrador precisa ser criado direto no banco (senha_hash e papel ADMIN na tabela pessoa)
+- Removidos os métodos Pessoa.tornarAdmin e PessoaService.definirComoAdmin, junto com os testes deles; os testes passam a usar definirPapel(Papel.ADMIN)
+- Testes e2e: o admin de teste já entra no dados.sql com senha e papel ADMIN, e o rodar.sh passou a usar E2E_EMAIL e E2E_SENHA
+- Removido o bloco auth.admin do config/dev-secrets.example.yaml e incluído .env.bak-* no .gitignore
 
 ### 10.0.0 — 14/12/2026
 

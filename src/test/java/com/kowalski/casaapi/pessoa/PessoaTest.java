@@ -54,17 +54,6 @@ class PessoaTest {
     }
 
     @Test
-    void tornarAdminTambemAtiva() {
-        Pessoa pessoa = new Pessoa();
-        pessoa.desativar();
-
-        pessoa.tornarAdmin();
-
-        assertThat(pessoa.ehAdmin()).isTrue();
-        assertThat(pessoa.isAtivo()).isTrue();
-    }
-
-    @Test
     void tarifaArredondaParaQuatroCasas() {
         Pessoa pessoa = new Pessoa();
 
