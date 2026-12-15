@@ -598,6 +598,9 @@ com a estrutura do banco (`src/test/resources/e2e/estrutura.sql`, gerada com `pg
 mínimos de `dados.sql`) e um MariaDB vazio, sobe a API inteira e a testa por HTTP, apagando tudo no fim. Precisa de
 Docker; não toca nos bancos de produção. Ao criar tabelas novas, gere o `estrutura.sql` de novo. O hook pre-commit
 roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes E2E dele (`CASA_API_DIR`).
+O admin de teste (`admin@e2e.local`) nasce no `dados.sql` com papel ADMIN e **sem senha**: a cada rodada o `rodar.sh`
+sorteia a senha e grava o hash BCrypt (com `pgcrypto`, criada e apagada na hora) só no banco temporário, e os testes a
+recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 ## Notas de desempenho
 
@@ -613,6 +616,14 @@ roda esse script antes de cada commit, e o casa usa a mesma estrutura nos testes
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.0.2 — 15/12/2026
+
+Os testes e2e passam a usar, para o admin de teste, uma senha nova sorteada a cada rodada, e o repositório deixa de guardar senha fixa ou hash.
+
+- Removido o hash bcrypt fixo do admin de teste em src/test/resources/e2e/dados.sql: a pessoa admin@e2e.local agora é criada sem senha.
+- Script e2e/rodar.sh agora define a senha do admin de teste a cada rodada (derivada da senha sorteada), gravando o hash com pgcrypto, que é removido logo depois.
+- Variável E2E_SENHA dos testes e2e agora recebe a senha sorteada no lugar do valor fixo.
+
 ### 10.0.1 — 15/12/2026
 
 A API deixa de criar o administrador inicial na inicialização a partir de variáveis de ambiente; o primeiro admin agora é cadastrado direto no banco.
@@ -620,7 +631,7 @@ A API deixa de criar o administrador inicial na inicialização a partir de vari
 - Removida a criação automática do admin inicial (classe AdminInicial), que definia senha e papel ADMIN da pessoa indicada em AUTH_ADMIN_EMAIL na subida da API
 - Variáveis de ambiente AUTH_ADMIN_EMAIL e AUTH_ADMIN_SENHA (propriedades auth.admin.email/senha) não são mais lidas. Sugestão: tirá-las do .env do servidor. Em instalação nova, o primeiro administrador precisa ser criado direto no banco (senha_hash e papel ADMIN na tabela pessoa)
 - Removidos os métodos Pessoa.tornarAdmin e PessoaService.definirComoAdmin, junto com os testes deles; os testes passam a usar definirPapel(Papel.ADMIN)
-- Testes e2e: o admin de teste já entra no dados.sql com senha e papel ADMIN, e o rodar.sh passou a usar E2E_EMAIL e E2E_SENHA
+- Testes e2e: o admin de teste nasce no dados.sql sem senha; o rodar.sh sorteia a senha a cada rodada e grava o hash só no banco temporário (nenhuma senha nem hash no git), e os testes leem E2E_EMAIL e E2E_SENHA
 - Removido o bloco auth.admin do config/dev-secrets.example.yaml e incluído .env.bak-* no .gitignore
 
 ### 10.0.0 — 14/12/2026
