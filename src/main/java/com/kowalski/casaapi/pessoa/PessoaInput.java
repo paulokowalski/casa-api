@@ -1,12 +1,15 @@
 package com.kowalski.casaapi.pessoa;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 
 import java.math.BigDecimal;
 
 @Schema(description = "Dados da pessoa")
 public record PessoaInput(
+        @NotBlank(message = "O nome é obrigatório")
         @Schema(description = "Nome, único; é por ele que as compras indicam a pessoa (nomePessoaCompra)", example = "PAULO") String nome,
+        @NotBlank(message = "O e-mail é obrigatório")
         @Schema(description = "E-mail de login (único)", example = "paulo@exemplo.com") String email,
         @Schema(description = "Senha de acesso (mínimo 8 caracteres); vazia mantém a atual") String senha,
         @Schema(description = "ADMIN ou USUARIO; nulo mantém o atual (novo = USUARIO)", example = "USUARIO") Papel papel,

@@ -627,6 +627,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.4 — 17/12/2026
+
+O cadastro e a alteração de pessoas agora validam nome e e-mail obrigatórios na entrada da API, com Bean Validation, antes de chegar à regra de negócio.
+
+- Campos nome e e-mail do PessoaInput validados com @NotBlank: ausentes ou em branco retornam 400 com a mensagem "O nome é obrigatório" / "O e-mail é obrigatório"
+- Validação ativada com @Valid nos endpoints POST /v1/pessoas e PUT /v1/pessoas/{id}
+- Removidas do PessoaService as checagens manuais de dados nulos, nome e e-mail, que agora ficam no DTO
+- Senha vazia continua permitida na alteração para manter a senha atual
+- Novos testes: PessoaInputTest para as regras do DTO e casos de 400 em ContratoEndpointsTest que confirmam que o serviço não é chamado
+
 ### 10.1.3 — 17/12/2026
 
 A gravação da situação da fatura agora recusa com erro 400 os pedidos que não dizem se a fatura está paga.

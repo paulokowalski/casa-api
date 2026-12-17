@@ -804,6 +804,22 @@ class ContratoEndpointsTest {
             mvc.perform(delete("/v1/pessoas/1")).andExpect(status().isNoContent());
             verify(pessoaService).excluir(1L);
         }
+
+        @Test
+        void criarSemNomeDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/pessoas").contentType(JSON).content("{\"nome\":\" \",\"email\":\"ana@x.com\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O nome é obrigatório"));
+            verifyNoInteractions(pessoaService);
+        }
+
+        @Test
+        void atualizarSemEmailDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/pessoas/1").contentType(JSON).content("{\"nome\":\"Ana\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O e-mail é obrigatório"));
+            verifyNoInteractions(pessoaService);
+        }
     }
 
     @Nested

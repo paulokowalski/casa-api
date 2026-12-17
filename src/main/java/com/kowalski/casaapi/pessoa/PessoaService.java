@@ -40,9 +40,9 @@ public class PessoaService {
     public PessoaResponse atualizar(Long id, PessoaInput input) {
         Pessoa pessoa = buscar(id);
         if (ehVoceMesmo(pessoa)) {
-            Assert.isTrue(input == null || input.papel() == null || input.papel() == Papel.ADMIN,
+            Assert.isTrue(input.papel() == null || input.papel() == Papel.ADMIN,
                     "Você não pode remover o seu próprio acesso de admin.");
-            Assert.isTrue(input == null || input.ativo() == null || input.ativo(), "Você não pode desativar a si mesmo.");
+            Assert.isTrue(input.ativo() == null || input.ativo(), "Você não pode desativar a si mesmo.");
         }
         aplicar(pessoa, input);
         return PessoaResponse.de(pessoaRepository.save(pessoa));
@@ -127,9 +127,6 @@ public class PessoaService {
     }
 
     private void aplicar(Pessoa pessoa, PessoaInput in) {
-        Assert.notNull(in, "Os dados da pessoa são obrigatórios");
-        Assert.hasText(in.nome(), "O nome é obrigatório");
-        Assert.hasText(in.email(), "O e-mail é obrigatório");
         pessoaRepository.findByEmailIgnoreCase(in.email().trim())
                 .filter(outra -> !outra.getId().equals(pessoa.getId()))
                 .ifPresent(_ -> {
