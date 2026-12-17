@@ -18,7 +18,6 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 @Slf4j
 @Service
@@ -27,7 +26,6 @@ public class VentilacaoService {
     static final int MAX_DIAS_CONSULTA = 366;
     static final Duration DESATUALIZADO = Duration.ofMinutes(3);
     static final int FOLGA_PERIODO_MIN = 2;
-    static final Set<String> ESTADOS = Set.of("on", "off", "unavailable", "unknown");
     private static final String LIGADA = "on";
 
     private final VentilacaoRepository repository;
@@ -43,9 +41,6 @@ public class VentilacaoService {
     }
 
     public void registrar(Leitura recebida) {
-        Assert.notNull(recebida, "Leitura obrigatória");
-        Assert.isTrue(recebida.tomada() != null && ESTADOS.contains(recebida.tomada()),
-                "tomada deve ser um de " + ESTADOS);
         Leitura l = new Leitura(recebida.tomada(), recebida.precisa(), recebida.automatica(),
                 temperatura(recebida.soc()), temperatura(recebida.hds()), temperatura(recebida.nvme()),
                 limite(recebida.limiteSoc()), limite(recebida.limiteHds()), limite(recebida.limiteNvme()));

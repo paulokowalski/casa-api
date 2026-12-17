@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -40,7 +41,7 @@ public class VentilacaoController {
     @ApiResponse(responseCode = "204", description = "Gravada")
     @ApiResponse(responseCode = "400", description = "Estado da tomada inválido")
     @ApiResponse(responseCode = "503", description = "Banco do monitoramento indisponível")
-    public void registrar(@RequestBody VentilacaoResponse.Leitura leitura) {
+    public void registrar(@Valid @RequestBody VentilacaoResponse.Leitura leitura) {
         ventilacaoService.registrar(leitura);
     }
 

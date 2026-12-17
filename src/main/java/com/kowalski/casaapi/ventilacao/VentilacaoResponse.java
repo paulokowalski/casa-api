@@ -1,12 +1,16 @@
 package com.kowalski.casaapi.ventilacao;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
 public final class VentilacaoResponse {
+
+    private static final String TOMADA_DESCONHECIDA = "tomada deve ser um de [on, off, unavailable, unknown]";
 
     private VentilacaoResponse() {
     }
@@ -16,6 +20,7 @@ public final class VentilacaoResponse {
 
     @Schema(description = "Leitura que o Home Assistant envia a cada minuto e quando a tomada muda")
     public record Leitura(
+            @NotNull(message = TOMADA_DESCONHECIDA) @Pattern(regexp = "on|off|unavailable|unknown", message = TOMADA_DESCONHECIDA)
             @Schema(description = "Estado da tomada das ventoinhas no HA: on, off, unavailable ou unknown", example = "on")
             String tomada,
             @Schema(description = "binary_sensor.servidor_precisa_ventilacao ligado") Boolean precisa,
