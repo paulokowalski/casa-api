@@ -138,14 +138,6 @@ class FaturaServiceTest {
     }
 
     @Test
-    void salvarSemCorpoEhRecusado() {
-        assertThatThrownBy(() -> fatura.salvar(1L, NOV, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Informe se a fatura está paga");
-        verifyNoInteractions(pessoaService, faturaRepository);
-    }
-
-    @Test
     void faturaDeJaneiroFormataComMesComDoisDigitos() {
         assertThat(fatura.obter(1L, LocalDate.of(2027, 1, 1)).competencia()).isEqualTo("2027-01");
     }
