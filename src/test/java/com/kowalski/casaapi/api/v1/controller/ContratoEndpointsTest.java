@@ -1315,4 +1315,88 @@ class ContratoEndpointsTest {
                     .andExpect(jsonPath("$.mensagem").exists());
         }
     }
+
+    @Nested
+    class Crescimento {
+
+        private final String crianca = "/v1/crescimento/criancas/" + UUID.randomUUID();
+        private final LocalDate amanha = LocalDate.now(RelogioConfig.FUSO_DA_CASA).plusDays(1);
+
+        @Test
+        void familiaSemNomeDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/crescimento/familias").contentType(JSON).content("{\"nome\":\"  \"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o nome da família"));
+            verifyNoInteractions(familiaService);
+        }
+
+        @Test
+        void familiaTiraOsEspacosDoNome() throws Exception {
+            mvc.perform(post("/v1/crescimento/familias").contentType(JSON).content("{\"nome\":\" Família Silva \"}"))
+                    .andExpect(status().isCreated());
+            verify(familiaService).criar(new com.kowalski.casaapi.crescimento.familia.FamiliaDtos.NovaFamilia("Família Silva"));
+        }
+
+        @Test
+        void membroSemPapelDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/crescimento/familias/" + UUID.randomUUID() + "/membros").contentType(JSON).content("{\"usuarioId\":2}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o usuário e o papel"));
+            verifyNoInteractions(familiaService);
+        }
+
+        @Test
+        void criancaNascidaAmanhaDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/crescimento/familias/" + UUID.randomUUID() + "/criancas").contentType(JSON)
+                            .content("{\"nome\":\"Ana\",\"nascimento\":\"" + amanha + "\",\"sexo\":\"F\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A data de nascimento não pode ser no futuro"));
+            verifyNoInteractions(criancaService);
+        }
+
+        @Test
+        void criancaComPesoEmGramasDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca).contentType(JSON)
+                            .content("{\"nome\":\"Ana\",\"nascimento\":\"2026-04-15\",\"sexo\":\"F\",\"pesoNascerKg\":3250}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O peso ao nascer deve estar em kg, por exemplo 3,25"));
+            verifyNoInteractions(criancaService);
+        }
+
+        @Test
+        void vacinaNoFuturoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca + "/vacinas/bcg").contentType(JSON).content("{\"aplicadaEm\":\"" + amanha + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A data não pode ser no futuro"));
+            verifyNoInteractions(vacinaService);
+        }
+
+        @Test
+        void vacinaSemCorpoContinuaValendoHoje() throws Exception {
+            mvc.perform(put(crianca + "/vacinas/bcg")).andExpect(status().isOk());
+            verify(vacinaService).aplicar(any(), eq("bcg"), org.mockito.ArgumentMatchers.isNull());
+        }
+
+        @Test
+        void vacinaExtraSemNomeDa400SemChamarOServico() throws Exception {
+            mvc.perform(post(crianca + "/vacinas/extras").contentType(JSON).content("{\"nome\":\" \"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o nome da vacina"));
+            verifyNoInteractions(vacinaService);
+        }
+
+        @Test
+        void marcoComAnotacaoLongaDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca + "/marcos/sorriso-social").contentType(JSON).content("{\"nota\":\"" + "n".repeat(501) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A anotação pode ter até 500 caracteres"));
+            verifyNoInteractions(marcoService);
+        }
+
+        @Test
+        void marcoSemCorpoContinuaValendoHoje() throws Exception {
+            mvc.perform(put(crianca + "/marcos/sorriso-social")).andExpect(status().isOk());
+            verify(marcoService).marcar(any(), eq("sorriso-social"), org.mockito.ArgumentMatchers.isNull());
+        }
+    }
 }

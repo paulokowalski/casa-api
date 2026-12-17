@@ -166,26 +166,12 @@ class VacinaServiceTest {
     }
 
     @Test
-    void aplicarAntesDoNascimentoOuNoFuturoEhRecusado() {
+    void aplicarAntesDoNascimentoEhRecusado() {
         prepararGravacao();
 
         assertThatThrownBy(() -> service.aplicar(criancaId, "bcg", new VacinaInput(NASC.minusDays(1), null, null)))
                 .hasMessage("A data é anterior ao nascimento");
-        assertThatThrownBy(() -> service.aplicar(criancaId, "bcg", new VacinaInput(HOJE.plusDays(1), null, null)))
-                .hasMessage("A data não pode ser no futuro");
         verify(repositorio, never()).save(any());
-    }
-
-    @Test
-    void loteELocalTemTamanhoMaximo() {
-        prepararGravacao();
-
-        service.aplicar(criancaId, "bcg", new VacinaInput(HOJE, "x".repeat(40), "y".repeat(80)));
-        assertThatThrownBy(() -> service.aplicar(criancaId, "bcg", new VacinaInput(HOJE, "x".repeat(41), null)))
-                .hasMessage("O lote pode ter até 40 caracteres");
-        assertThatThrownBy(() -> service.aplicar(criancaId, "bcg", new VacinaInput(HOJE, null, "y".repeat(81))))
-                .hasMessage("O local pode ter até 80 caracteres");
-        verify(repositorio, times(1)).save(any());
     }
 
     @Test
@@ -219,20 +205,6 @@ class VacinaServiceTest {
         assertThat(v.getVacinaId()).matches("extra-[0-9a-f]{10}");
         assertThat(v.getNome()).isEqualTo("Meningocócica B");
         assertThat(r.id()).isEqualTo(v.getVacinaId());
-    }
-
-    @Test
-    void extraPrecisaDeNomeAte80Caracteres() {
-        prepararGravacao();
-
-        assertThatThrownBy(() -> service.aplicarExtra(criancaId, null)).hasMessage("Informe a vacina");
-        assertThatThrownBy(() -> service.aplicarExtra(criancaId, new VacinaExtraInput("  ", HOJE, null, null)))
-                .hasMessage("Informe o nome da vacina");
-        assertThatThrownBy(() -> service.aplicarExtra(criancaId, new VacinaExtraInput("x".repeat(81), HOJE, null, null)))
-                .hasMessage("O nome da vacina pode ter até 80 caracteres");
-        assertThatThrownBy(() -> service.aplicarExtra(criancaId, new VacinaExtraInput("Gripe", HOJE.plusDays(1), null, null)))
-                .hasMessage("A data não pode ser no futuro");
-        verify(repositorio, never()).save(any());
     }
 
     @Test

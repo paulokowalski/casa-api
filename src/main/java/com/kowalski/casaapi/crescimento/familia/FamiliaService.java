@@ -35,9 +35,7 @@ public class FamiliaService {
 
     @Transactional
     public FamiliaResponse criar(NovaFamilia dados) {
-        String nome = dados == null || dados.nome() == null ? "" : dados.nome().trim();
-        if (nome.isEmpty()) throw new IllegalArgumentException("Informe o nome da família");
-        if (nome.length() > 80) throw new IllegalArgumentException("O nome da família pode ter até 80 caracteres");
+        String nome = dados.nome();
         Instant agora = relogio.instant();
         Familia f = new Familia();
         f.setNome(nome);
@@ -55,8 +53,6 @@ public class FamiliaService {
     @Transactional
     public FamiliaResponse salvarMembro(UUID familiaId, NovoMembro dados) {
         acesso.exigirEscrita(familiaId);
-        if (dados == null || dados.usuarioId() == null || dados.papel() == null)
-            throw new IllegalArgumentException("Informe o usuário e o papel");
         if (!usuarios.existe(dados.usuarioId())) throw new IllegalArgumentException("Usuário não encontrado");
         FamiliaMembro m = membros.findByFamiliaIdAndUsuarioId(familiaId, dados.usuarioId()).orElseGet(() -> {
             FamiliaMembro novo = new FamiliaMembro();

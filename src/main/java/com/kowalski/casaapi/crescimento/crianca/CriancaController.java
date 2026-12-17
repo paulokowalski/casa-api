@@ -3,6 +3,7 @@ package com.kowalski.casaapi.crescimento.crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaDtos.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,7 +29,7 @@ public class CriancaController {
     @PostMapping("/familias/{familiaId}/criancas")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastrar criança", description = "Só responsáveis.")
-    public CriancaResponse criar(@PathVariable UUID familiaId, @RequestBody CriancaInput dados) {
+    public CriancaResponse criar(@PathVariable UUID familiaId, @Valid @RequestBody CriancaInput dados) {
         return service.criar(familiaId, dados);
     }
 
@@ -40,7 +41,7 @@ public class CriancaController {
 
     @PutMapping("/criancas/{id}")
     @Operation(summary = "Alterar dados da criança", description = "Só responsáveis. Também define a foto de perfil (fotoId).")
-    public CriancaResponse atualizar(@PathVariable UUID id, @RequestBody CriancaInput dados) {
+    public CriancaResponse atualizar(@PathVariable UUID id, @Valid @RequestBody CriancaInput dados) {
         return service.atualizar(id, dados);
     }
 

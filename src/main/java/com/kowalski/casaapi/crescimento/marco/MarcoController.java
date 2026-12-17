@@ -3,6 +3,7 @@ package com.kowalski.casaapi.crescimento.marco;
 import com.kowalski.casaapi.crescimento.marco.MarcoDtos.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,7 +28,7 @@ public class MarcoController {
 
     @PutMapping("/{marcoId}")
     @Operation(summary = "Marcar como atingido", description = "Sem data, usa hoje. Só responsáveis.")
-    public MarcoResponse marcar(@PathVariable UUID criancaId, @PathVariable String marcoId, @RequestBody(required = false) MarcoInput dados) {
+    public MarcoResponse marcar(@PathVariable UUID criancaId, @PathVariable String marcoId, @Valid @RequestBody(required = false) MarcoInput dados) {
         return service.marcar(criancaId, marcoId, dados);
     }
 

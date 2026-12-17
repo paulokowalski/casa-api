@@ -1,6 +1,9 @@
 package com.kowalski.casaapi.crescimento.vacina;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -11,12 +14,37 @@ public final class VacinaDtos {
     }
 
     @Schema(description = "Dose aplicada")
-    public record VacinaInput(@Schema(description = "Padrão: hoje") LocalDate aplicadaEm, String lote,
-                              @Schema(description = "Unidade de saúde ou clínica") String local) {
+    public record VacinaInput(@PastOrPresent(message = NO_FUTURO) @Schema(description = "Padrão: hoje") LocalDate aplicadaEm,
+                              @Size(max = 40, message = LOTE_LONGO) String lote,
+                              @Size(max = 80, message = LOCAL_LONGO) @Schema(description = "Unidade de saúde ou clínica") String local) {
+
+        public VacinaInput {
+            lote = semEspacosEmVolta(lote);
+            local = semEspacosEmVolta(local);
+        }
     }
 
     @Schema(description = "Vacina fora do calendário do SUS (particular, campanha...)")
-    public record VacinaExtraInput(@Schema(example = "Meningocócica B") String nome, LocalDate aplicadaEm, String lote, String local) {
+    public record VacinaExtraInput(@NotBlank(message = "Informe o nome da vacina")
+                                   @Size(max = 80, message = "O nome da vacina pode ter até {max} caracteres")
+                                   @Schema(example = "Meningocócica B") String nome,
+                                   @PastOrPresent(message = NO_FUTURO) LocalDate aplicadaEm,
+                                   @Size(max = 40, message = LOTE_LONGO) String lote,
+                                   @Size(max = 80, message = LOCAL_LONGO) String local) {
+
+        public VacinaExtraInput {
+            nome = semEspacosEmVolta(nome);
+            lote = semEspacosEmVolta(lote);
+            local = semEspacosEmVolta(local);
+        }
+    }
+
+    private static final String NO_FUTURO = "A data não pode ser no futuro";
+    private static final String LOTE_LONGO = "O lote pode ter até 40 caracteres";
+    private static final String LOCAL_LONGO = "O local pode ter até 80 caracteres";
+
+    private static String semEspacosEmVolta(String texto) {
+        return texto == null ? null : texto.strip();
     }
 
     public enum SituacaoVacina {
