@@ -88,9 +88,6 @@ class ControleDoArTest {
     @Test
     void recusaComandoInvalidoSemChamarOHa() {
         for (Comando c : List.of(
-                new Comando("light.sala", Acao.LIGAR, null, null),
-                new Comando(null, Acao.LIGAR, null, null),
-                new Comando("climate.quarto", null, null, null),
                 new Comando("climate.quarto", Acao.TEMPERATURA, null, null),
                 new Comando("climate.quarto", Acao.TEMPERATURA, 15.5, null),
                 new Comando("climate.quarto", Acao.TEMPERATURA, 30.5, null),

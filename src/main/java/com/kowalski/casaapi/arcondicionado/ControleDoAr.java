@@ -16,13 +16,11 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /** Manda comandos aos ares pela API REST do Home Assistant (serviços climate.*). */
 @Component
 public class ControleDoAr {
 
-    private static final Pattern APARELHO = Pattern.compile("climate\\.[a-z0-9_]{1,90}");
     private static final Set<String> MODOS = Set.of("cool", "heat", "dry", "fan_only", "heat_cool", "auto");
     private static final double TEMPERATURA_MINIMA = 16;
     private static final double TEMPERATURA_MAXIMA = 30;
@@ -43,8 +41,6 @@ public class ControleDoAr {
     }
 
     public void enviar(Comando c) {
-        Assert.isTrue(c.aparelho() != null && APARELHO.matcher(c.aparelho()).matches(), "Aparelho inválido");
-        Assert.notNull(c.acao(), "Informe a ação: LIGAR, DESLIGAR, TEMPERATURA ou MODO");
         Map<String, Object> corpo = new LinkedHashMap<>();
         corpo.put("entity_id", c.aparelho());
         String servico = switch (c.acao()) {

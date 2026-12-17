@@ -627,6 +627,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.5 — 17/12/2026
+
+Os endpoints do ar-condicionado agora validam aparelho, ação e potência da etiqueta já na entrada com Bean Validation, e recusam envios inválidos antes de chegar ao serviço ou ao Home Assistant.
+
+- Validação do POST /v1/ar-condicionado passada para o DTO Envio/Leitura: lista de aparelhos obrigatória, nenhuma leitura nula e aparelho no formato climate.xxx do Home Assistant
+- Validação do PUT /v1/ar-condicionado/potencia-nominal passada para o DTO PotenciaNominal: aparelho climate.* e potência entre 100 e 20.000 W (null continua apagando)
+- Validação do POST /v1/ar-condicionado/comando passada para o DTO Comando: aparelho climate.* e ação obrigatória (LIGAR, DESLIGAR, TEMPERATURA ou MODO)
+- Removidas as checagens repetidas em ArCondicionadoService e ControleDoAr; as mensagens de erro 400 continuam as mesmas
+- Novos testes ArCondicionadoDtosTest e testes de contrato garantindo que envios inválidos dão 400 sem chamar o serviço nem o Home Assistant
+
 ### 10.1.4 — 17/12/2026
 
 O cadastro e a alteração de pessoas agora validam nome e e-mail obrigatórios na entrada da API, com Bean Validation, antes de chegar à regra de negócio.

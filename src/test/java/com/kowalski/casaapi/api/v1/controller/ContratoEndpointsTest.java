@@ -960,8 +960,41 @@ class ContratoEndpointsTest {
         void leituraInvalidaDa400() throws Exception {
             org.mockito.Mockito.doThrow(new IllegalArgumentException("modo deve ser um de ..."))
                     .when(arCondicionadoService).registrar(org.mockito.ArgumentMatchers.any());
-            mvc.perform(post("/v1/ar-condicionado").contentType(JSON).content("{\"aparelhos\":[]}"))
+            mvc.perform(post("/v1/ar-condicionado").contentType(JSON)
+                            .content("{\"aparelhos\":[{\"aparelho\":\"climate.q\",\"modo\":\"turbo\"}]}"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("modo deve ser um de ..."));
+        }
+
+        @Test
+        void envioSemAparelhosDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/ar-condicionado").contentType(JSON).content("{\"aparelhos\":[]}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Envie ao menos um aparelho"));
+            verifyNoInteractions(arCondicionadoService);
+        }
+
+        @Test
+        void leituraDeAparelhoInvalidoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/ar-condicionado").contentType(JSON)
+                            .content("{\"aparelhos\":[{\"aparelho\":\"sensor.q\",\"modo\":\"cool\"}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("aparelho deve ser o entity_id de um clima do Home Assistant (climate.xxx)"));
+            verifyNoInteractions(arCondicionadoService);
+        }
+
+        @Test
+        void etiquetaForaDaFaixaDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/ar-condicionado/potencia-nominal").contentType(JSON).content("{\"aparelho\":\"climate.q\",\"watts\":99}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A potência da etiqueta deve ficar entre 100 e 20000 W"));
+            verifyNoInteractions(arCondicionadoService);
+        }
+
+        @Test
+        void comandoSemAcaoDa400SemChamarOHa() throws Exception {
+            mvc.perform(post("/v1/ar-condicionado/comando").contentType(JSON).content("{\"aparelho\":\"climate.q\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe a ação: LIGAR, DESLIGAR, TEMPERATURA ou MODO"));
+            verifyNoInteractions(controleDoAr);
         }
 
         @Test
