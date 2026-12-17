@@ -627,6 +627,15 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.6 — 17/12/2026
+
+A leitura da ventilação enviada pelo Home Assistant agora é validada na entrada da API, com a mesma mensagem de erro de antes.
+
+- Validação do campo "tomada" no POST /v1/servidor/ventilacao movida para o DTO VentilacaoResponse.Leitura com Bean Validation (@NotNull e @Pattern on|off|unavailable|unknown)
+- Leitura sem tomada ou com estado desconhecido agora responde 400 antes de chegar ao serviço, com a mesma mensagem "tomada deve ser um de [on, off, unavailable, unknown]"
+- Removida do VentilacaoService a checagem manual com Assert e a constante ESTADOS
+- Novos testes: LeituraDaVentilacaoTest (estados aceitos e recusados, inclusive vazio, maiúsculas e espaços) e casos de contrato do endpoint em ContratoEndpointsTest
+
 ### 10.1.5 — 17/12/2026
 
 Os endpoints do ar-condicionado agora validam aparelho, ação e potência da etiqueta já na entrada com Bean Validation, e recusam envios inválidos antes de chegar ao serviço ou ao Home Assistant.

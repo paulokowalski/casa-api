@@ -939,6 +939,29 @@ class ContratoEndpointsTest {
             mvc.perform(get("/v1/servidor/ventilacao/dias")).andExpect(status().isOk());
             verify(ventilacaoService).dias(LocalDate.now(RelogioConfig.FUSO_DA_CASA).minusDays(29), LocalDate.now(RelogioConfig.FUSO_DA_CASA));
         }
+
+        @Test
+        void leituraValidaChegaAoServico() throws Exception {
+            mvc.perform(post("/v1/servidor/ventilacao").contentType(JSON).content("{\"tomada\":\"on\"}"))
+                    .andExpect(status().isNoContent());
+            verify(ventilacaoService).registrar(new VentilacaoResponse.Leitura("on", null, null, null, null, null, null, null, null));
+        }
+
+        @Test
+        void leituraSemTomadaDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/servidor/ventilacao").contentType(JSON).content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("tomada deve ser um de [on, off, unavailable, unknown]"));
+            verifyNoInteractions(ventilacaoService);
+        }
+
+        @Test
+        void leituraComTomadaDesconhecidaDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/servidor/ventilacao").contentType(JSON).content("{\"tomada\":\"ligada\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("tomada deve ser um de [on, off, unavailable, unknown]"));
+            verifyNoInteractions(ventilacaoService);
+        }
     }
 
     @Nested
