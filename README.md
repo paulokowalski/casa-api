@@ -42,9 +42,9 @@ recebem 502 do nginx.
 As senhas ficam só no `.env`: `MONITOR_DATASOURCE_PASSWORD` e, da geração solar, `HA_DATASOURCE_URL` e
 `HA_DATASOURCE_PASSWORD` (gravadas pelo `/root/configurar-casa-ha.sh`) e, dos comandos dos ares, `HA_TOKEN`
 (token de longa duração do HA; de preferência de um usuário do HA só para isso, sem ser administrador). A pasta das fotos do Crescimento
-(`/mnt/media/crescimento`, montada em `/dados/crescimento`) usa `create_host_path: false`: se o disco não estiver
-montado, o container não sobe, em vez de gravar as fotos no lugar errado. Depois de remontar o disco, o
-`remontar-discos` reinicia o container.
+(`/opt/crescimento`, no NVMe, montada em `/dados/crescimento`) usa `create_host_path: false`: se a pasta não
+existir, o container não sobe, em vez de gravar as fotos no lugar errado. Até 2026-12 ela ficava no HD de mídia
+(que entra em repouso e atrasava a primeira foto); a mudança de pasta está em "Mudar a pasta das fotos".
 
 O container roda sem root, com o usuário `casa` (UID 10001). As pastas em que a API grava precisam ser desse
 usuário: a das fotos do Crescimento (a do parágrafo acima) e a do log de erros das telas (`/var/log/casa-api`), com
@@ -377,7 +377,7 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 - **Alertas** (`/resumo`): medida fora de P3–P97, duas linhas de percentil cruzadas, peso que caiu, ganho de peso
   abaixo do esperado e pesagem atrasada.
 - **Fotos em disco** atrás de `FotoStorage` (`DiscoFotoStorage` hoje; S3/MinIO no produto):
-  - pasta `CRESCIMENTO_FOTOS_DIRETORIO` (no servidor, `/mnt/media/crescimento` montada em `/dados/crescimento`), com o
+  - pasta `CRESCIMENTO_FOTOS_DIRETORIO` (no servidor, `/opt/crescimento` no NVMe, montada em `/dados/crescimento`), com o
     arquivo `.armazenamento-crescimento`. Sem ele a API responde 503 em vez de gravar no lugar errado (disco caído);
   - cada foto vira 3 JPEGs (`original`, `media` 1600 px, `mini` 480 px) em `{familia}/{crianca}/{ano}/{uuid}-{variante}.jpg`,
     endireitados pela orientação EXIF e **sem metadados** (a localização GPS é descartada). A data em que foi tirada é
@@ -391,8 +391,8 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
     então ela fica no cache privado do navegador por um ano (`private, immutable`) e abre na hora da segunda vez em diante;
   - limite de 25 MB por foto (Spring) e 30 MB no nginx do front; fotos acima de 16 MP são reduzidas na leitura
     (`CRESCIMENTO_FOTO_MAX_MEGAPIXELS`), uma por vez, para caber nos 512 MB de heap;
-  - backup: `/mnt/media/crescimento` entra no restic diário (`/usr/local/sbin/backup-servidor.sh`), com a cópia no hd320;
-    se `/mnt/media` cair e voltar, o `remontar-discos.sh` reinicia o casa-api para o bind enxergar o disco de novo.
+  - backup: a pasta das fotos entra no restic diário junto com o `/opt` (`/usr/local/sbin/backup-servidor.sh`), com a
+    cópia no hd320; se o NVMe cair e voltar, os containers precisam reiniciar (o `remontar-discos.sh` avisa).
 
 | Endpoint (`/v1/crescimento/...`) | |
 |---|---|
@@ -439,6 +439,13 @@ de IA, e o `SemIaTest` falha se qualquer código da API mencionar um serviço de
 **Para levar a outro projeto:** copie o pacote `crescimento`, `resources/crescimento`, `db/crescimento` e os testes;
 implemente `UsuarioAtual`/`DiretorioUsuarios` com o login do produto; exporte o schema (`pg_dump -n crescimento`) e a
 pasta das fotos.
+
+**Mudar a pasta das fotos** (feito em 12/2026, do HD de mídia para `/opt/crescimento` no NVMe). Quem roda é o usuário
+(a pasta tem dados pessoais): parar a API (`docker compose stop casa-api`), copiar com `rsync -aHAX` mantendo o dono
+`10001:10001` e o arquivo `.armazenamento-crescimento`, conferir com `rsync -aHAXn --checksum --delete` (não pode
+listar nada), trocar o `source` do volume no `docker-compose.yml`, subir com `docker compose up -d casa-api` e conferir
+o health e uma foto na tela. Conferir que a pasta nova entra no backup (dentro do `/opt` ela já entra) e tirar a antiga
+do `backup-servidor.sh`; manter a antiga por alguns dias antes de apagar.
 
 ## Autenticação e permissões
 
