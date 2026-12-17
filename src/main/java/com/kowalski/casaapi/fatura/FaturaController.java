@@ -4,6 +4,7 @@ import com.kowalski.casaapi.pessoa.UsuarioLogado;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -33,7 +34,7 @@ public class FaturaController {
     public FaturaResponse salvar(@Parameter(description = "Ano", example = "2026") @PathVariable int ano,
                                  @Parameter(description = "Mês (1 a 12)", example = "11") @PathVariable int mes,
                                  @Parameter(description = "Id da pessoa", example = "1") @RequestParam Long pessoaId,
-                                 @RequestBody FaturaInput input) {
+                                 @Valid @RequestBody FaturaInput input) {
         return faturaService.salvar(usuarioLogado.pessoaId(pessoaId), de(ano, mes), input);
     }
 }

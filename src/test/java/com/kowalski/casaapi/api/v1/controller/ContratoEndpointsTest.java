@@ -415,6 +415,14 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void faturaSemDizerSeEstaPagaDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/faturas/2026/11").param("pessoaId", "1").contentType(JSON).content("{\"dataPagamento\":\"2026-11-10\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe se a fatura está paga"));
+            verifyNoInteractions(faturaService);
+        }
+
+        @Test
         void renda() throws Exception {
             when(rendaService.obter(1L, LocalDate.of(2026, 2, 1)))
                     .thenReturn(new RendaResponse("2026-02", new BigDecimal("5000.00"), "2026-01", true, false));

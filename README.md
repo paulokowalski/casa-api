@@ -627,6 +627,15 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.3 — 17/12/2026
+
+A gravação da situação da fatura agora recusa com erro 400 os pedidos que não dizem se a fatura está paga.
+
+- Endpoint PUT /v1/faturas/{ano}/{mes} agora valida o corpo com Bean Validation: o campo "paga" é obrigatório e, se faltar, a resposta é 400 com a mensagem "Informe se a fatura está paga", sem chamar o serviço
+- Campo "paga" de FaturaInput passou de boolean para Boolean com @NotNull e aparece como obrigatório no Swagger: antes, quando ele não vinha, era tratado como false
+- Removida do FaturaService a checagem manual de corpo nulo, agora coberta pela validação do DTO
+- Novos testes de FaturaInput e do contrato do endpoint para a fatura enviada sem o campo "paga"
+
 ### 10.1.2 — 17/12/2026
 
 As contas agora têm os campos obrigatórios validados logo na entrada da API, que devolve 400 com a mensagem do problema antes de chegar ao serviço.

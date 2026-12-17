@@ -40,7 +40,6 @@ public class FaturaService {
     @Transactional
     public FaturaResponse salvar(Long pessoaId, LocalDate competencia, FaturaInput input) {
         Assert.notNull(pessoaId, "A pessoa é obrigatória");
-        Assert.notNull(input, "Informe se a fatura está paga");
         pessoaService.garantirQueExiste(pessoaId);
         var id = new FaturaPaga.Id(pessoaId, competencia);
         if (input.paga()) {
