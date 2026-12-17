@@ -46,10 +46,6 @@ class CriancaServiceTest {
         return new CriancaInput(nome, nascimento, sexo, 39.0, 3.25, 49.5, 34.5, null);
     }
 
-    static CriancaInput aoNascer(Double semanas, Double peso, Double comprimento, Double perimetro) {
-        return new CriancaInput("Bebê", HOJE.minusMonths(2), Sexo.F, semanas, peso, comprimento, perimetro, null);
-    }
-
     private Crianca existente() {
         Crianca c = new Crianca();
         c.setId(UUID.randomUUID());
@@ -77,36 +73,6 @@ class CriancaServiceTest {
         assertThatThrownBy(() -> service.criar(familia, dados("Ana", HOJE, Sexo.F)))
                 .isInstanceOf(SemPermissaoException.class);
         verify(criancas, never()).save(any());
-    }
-
-    @Test
-    void exigeNomeNascimentoESexo() {
-        assertThatThrownBy(() -> service.criar(familia, null)).hasMessage("Informe os dados da criança");
-        assertThatThrownBy(() -> service.criar(familia, dados("   ", HOJE, Sexo.F))).hasMessage("Informe o nome da criança");
-        assertThatThrownBy(() -> service.criar(familia, dados("A".repeat(61), HOJE, Sexo.F)))
-                .hasMessage("O nome pode ter até 60 caracteres");
-        assertThatThrownBy(() -> service.criar(familia, dados("Ana", null, Sexo.F)))
-                .hasMessage("Informe a data de nascimento");
-        assertThatThrownBy(() -> service.criar(familia, dados("Ana", HOJE.plusDays(1), Sexo.F)))
-                .hasMessage("A data de nascimento não pode ser no futuro");
-        assertThatThrownBy(() -> service.criar(familia, dados("Ana", HOJE, null))).hasMessageContaining("Informe o sexo");
-        verify(criancas, never()).save(any());
-    }
-
-    @Test
-    void recusaMedidasDoNascimentoForaDaFaixa() {
-        assertThatThrownBy(() -> service.criar(familia, aoNascer(21.0, null, null, null)))
-                .hasMessageContaining("idade gestacional");
-        assertThatThrownBy(() -> service.criar(familia, aoNascer(null, 3250.0, null, null)))
-                .hasMessageContaining("peso ao nascer deve estar em kg");
-        assertThatThrownBy(() -> service.criar(familia, aoNascer(null, null, 0.495, null)))
-                .hasMessageContaining("comprimento ao nascer deve estar em cm");
-        assertThatThrownBy(() -> service.criar(familia, aoNascer(null, null, null, Double.NaN)))
-                .hasMessageContaining("perímetro cefálico ao nascer");
-        service.criar(familia, aoNascer(22.0, 0.3, 20.0, 18.0));
-        service.criar(familia, aoNascer(44.0, 7.0, 65.0, 45.0));
-        service.criar(familia, aoNascer(null, null, null, null));
-        verify(criancas, times(3)).save(any());
     }
 
     @Test

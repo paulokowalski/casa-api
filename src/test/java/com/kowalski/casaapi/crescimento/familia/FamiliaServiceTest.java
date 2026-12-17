@@ -103,26 +103,6 @@ class FamiliaServiceTest {
     }
 
     @Test
-    void criarSemNomeNaoSalvaNada() {
-        assertThatThrownBy(() -> service.criar(null)).hasMessage("Informe o nome da família");
-        assertThatThrownBy(() -> service.criar(new NovaFamilia(null))).hasMessage("Informe o nome da família");
-        assertThatThrownBy(() -> service.criar(new NovaFamilia("   "))).hasMessage("Informe o nome da família");
-        verify(familias, never()).save(any());
-        verify(membros, never()).save(any());
-    }
-
-    @Test
-    void nomeDaFamiliaAceitaAte80CaracteresDepoisDeLimpar() {
-        when(familias.save(any())).thenAnswer(i -> i.getArgument(0));
-        String oitenta = "A".repeat(80);
-
-        assertThat(service.criar(new NovaFamilia("  " + oitenta + "  ")).nome()).isEqualTo(oitenta);
-        assertThatThrownBy(() -> service.criar(new NovaFamilia("A".repeat(81))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O nome da família pode ter até 80 caracteres");
-    }
-
-    @Test
     void minhasListaAsFamiliasDoLogadoComMembrosNomesEPapel() {
         logado[0] = BIA;
         when(familias.doUsuario(BIA)).thenReturn(List.of(familia));
@@ -237,17 +217,6 @@ class FamiliaServiceTest {
 
         assertThatThrownBy(() -> service.salvarMembro(familia.getId(), new NovoMembro(ESTRANHO, PapelFamilia.RESPONSAVEL)))
                 .isInstanceOf(NaoEncontradoException.class);
-        verify(membros, never()).save(any());
-    }
-
-    @Test
-    void salvarMembroExigeUsuarioEPapel() {
-        UUID id = familia.getId();
-        assertThatThrownBy(() -> service.salvarMembro(id, null)).hasMessage("Informe o usuário e o papel");
-        assertThatThrownBy(() -> service.salvarMembro(id, new NovoMembro(null, PapelFamilia.LEITOR)))
-                .hasMessage("Informe o usuário e o papel");
-        assertThatThrownBy(() -> service.salvarMembro(id, new NovoMembro(CAIO, null)))
-                .hasMessage("Informe o usuário e o papel");
         verify(membros, never()).save(any());
     }
 

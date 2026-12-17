@@ -2,6 +2,8 @@ package com.kowalski.casaapi.crescimento.marco;
 
 import com.kowalski.casaapi.crescimento.marco.CatalogoMarcos.Area;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -12,8 +14,14 @@ public final class MarcoDtos {
     }
 
     @Schema(description = "Marco atingido")
-    public record MarcoInput(@Schema(description = "Padrão: hoje") LocalDate atingidoEm,
+    public record MarcoInput(@PastOrPresent(message = "A data não pode ser no futuro")
+                             @Schema(description = "Padrão: hoje") LocalDate atingidoEm,
+                             @Size(max = 500, message = "A anotação pode ter até {max} caracteres")
                              @Schema(description = "Anotação opcional") String nota) {
+
+        public MarcoInput {
+            if (nota != null) nota = nota.strip();
+        }
     }
 
     public enum SituacaoFaixa { PASSADA, ATUAL, PROXIMA, FUTURA }

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.comum;
 
+import org.springframework.boot.validation.autoconfigure.ValidationConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -14,5 +15,10 @@ public class RelogioConfig {
     @Bean
     public Clock relogio() {
         return Clock.system(FUSO_DA_CASA);
+    }
+
+    @Bean
+    public ValidationConfigurationCustomizer relogioNaValidacao(Clock relogio) {
+        return configuracao -> configuracao.clockProvider(() -> relogio);
     }
 }

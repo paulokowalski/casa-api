@@ -43,9 +43,7 @@ public class MarcoService {
         LocalDate hoje = LocalDate.now(relogio);
         LocalDate data = dados == null || dados.atingidoEm() == null ? hoje : dados.atingidoEm();
         if (data.isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
-        if (data.isAfter(hoje)) throw new IllegalArgumentException("A data não pode ser no futuro");
-        String nota = dados == null || dados.nota() == null || dados.nota().isBlank() ? null : dados.nota().trim();
-        if (nota != null && nota.length() > 500) throw new IllegalArgumentException("A anotação pode ter até 500 caracteres");
+        String nota = dados == null || dados.nota() == null || dados.nota().isBlank() ? null : dados.nota();
         MarcoAtingido m = repositorio.findByCriancaIdAndMarcoId(criancaId, marcoId).orElseGet(() -> {
             MarcoAtingido novo = new MarcoAtingido();
             novo.setCriancaId(criancaId);

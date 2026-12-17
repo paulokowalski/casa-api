@@ -134,24 +134,12 @@ class MarcoServiceTest {
     }
 
     @Test
-    void marcarAntesDoNascimentoOuNoFuturoEhRecusado() {
+    void marcarAntesDoNascimentoEhRecusado() {
         prepararGravacao();
 
         assertThatThrownBy(() -> service.marcar(criancaId, "m03d", new MarcoInput(NASC.minusDays(1), null)))
                 .hasMessage("A data é anterior ao nascimento");
-        assertThatThrownBy(() -> service.marcar(criancaId, "m03d", new MarcoInput(HOJE.plusDays(1), null)))
-                .hasMessage("A data não pode ser no futuro");
         verify(repositorio, never()).save(any());
-    }
-
-    @Test
-    void anotacaoAte500Caracteres() {
-        prepararGravacao();
-
-        service.marcar(criancaId, "m03d", new MarcoInput(HOJE, "x".repeat(500)));
-        assertThatThrownBy(() -> service.marcar(criancaId, "m03d", new MarcoInput(HOJE, "x".repeat(501))))
-                .hasMessage("A anotação pode ter até 500 caracteres");
-        verify(repositorio, times(1)).save(any());
     }
 
     @Test

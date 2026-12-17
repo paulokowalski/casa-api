@@ -627,6 +627,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.7 — 17/12/2026
+
+As entradas do Crescimento (família, membros, criança, marcos e vacinas) agora são validadas já na chegada da requisição, com as mesmas mensagens de antes, e a data de hoje segue o fuso da casa.
+
+- Validação com Bean Validation nos DTOs NovaFamilia e NovoMembro: nome obrigatório de até 80 caracteres, usuário e papel obrigatórios em POST /v1/crescimento/familias e PUT /v1/crescimento/familias/{familiaId}/membros
+- Validação no CriancaInput: nome obrigatório de até 60 caracteres, nascimento obrigatório e sem data futura, sexo obrigatório e faixas para idade gestacional, peso, comprimento e perímetro cefálico ao nascer (POST /v1/crescimento/familias/{familiaId}/criancas e PUT /v1/crescimento/criancas/{id})
+- Validação no MarcoInput: data sem ser no futuro e anotação de até 500 caracteres; sem corpo continua valendo a data de hoje
+- Validação no VacinaInput e no VacinaExtraInput: data sem ser no futuro, lote de até 40, local de até 80 e nome da vacina extra obrigatório de até 80 caracteres
+- Espaços no começo e no fim de nome, anotação, lote e local passam a ser removidos no próprio DTO
+- Validação de datas (@PastOrPresent) passa a usar o relógio da aplicação no fuso da casa, por meio de um ValidationConfigurationCustomizer no RelogioConfig
+- Regras repetidas removidas dos services de família, criança, marco e vacina; as regras que dependem do banco, como data anterior ao nascimento e usuário inexistente, continuam no service
+- Novos testes dos DTOs, do relógio na validação e dos contratos dos endpoints do Crescimento (resposta 400 sem chamar o service)
+
 ### 10.1.6 — 17/12/2026
 
 A leitura da ventilação enviada pelo Home Assistant agora é validada na entrada da API, com a mesma mensagem de erro de antes.

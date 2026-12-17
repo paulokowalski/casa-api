@@ -47,9 +47,7 @@ public class VacinaService {
     @Transactional
     public ExtraResponse aplicarExtra(UUID criancaId, VacinaExtraInput dados) {
         Crianca c = criancas.carregar(criancaId, true);
-        if (dados == null) throw new IllegalArgumentException("Informe a vacina");
-        String nome = limpo(dados.nome(), 80, "O nome da vacina pode ter até 80 caracteres");
-        if (nome == null) throw new IllegalArgumentException("Informe o nome da vacina");
+        String nome = dados.nome();
         byte[] b = new byte[5];
         ALEATORIO.nextBytes(b);
         VacinaAplicada v = gravar(c, "extra-" + HexFormat.of().formatHex(b), nome, dados.aplicadaEm(), dados.lote(), dados.local());
@@ -68,7 +66,6 @@ public class VacinaService {
         LocalDate hoje = LocalDate.now(relogio);
         if (data == null) data = hoje;
         if (data.isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
-        if (data.isAfter(hoje)) throw new IllegalArgumentException("A data não pode ser no futuro");
         VacinaAplicada v = repositorio.findByCriancaIdAndVacinaId(c.getId(), vacinaId).orElseGet(() -> {
             VacinaAplicada n = new VacinaAplicada();
             n.setCriancaId(c.getId());
@@ -79,8 +76,8 @@ public class VacinaService {
         });
         v.setNome(nome);
         v.setAplicadaEm(data);
-        v.setLote(limpo(lote, 40, "O lote pode ter até 40 caracteres"));
-        v.setLocal(limpo(local, 80, "O local pode ter até 80 caracteres"));
+        v.setLote(vazioViraNulo(lote));
+        v.setLocal(vazioViraNulo(local));
         v.setAtualizadoEm(relogio.instant());
         return repositorio.save(v);
     }
@@ -132,10 +129,7 @@ public class VacinaService {
         return new ExtraResponse(v.getVacinaId(), v.getNome(), v.getAplicadaEm(), v.getLote(), v.getLocal());
     }
 
-    private static String limpo(String s, int max, String mensagem) {
-        if (s == null || s.isBlank()) return null;
-        s = s.trim();
-        if (s.length() > max) throw new IllegalArgumentException(mensagem);
-        return s;
+    private static String vazioViraNulo(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 }

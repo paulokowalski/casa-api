@@ -3,6 +3,7 @@ package com.kowalski.casaapi.crescimento.familia;
 import com.kowalski.casaapi.crescimento.familia.FamiliaDtos.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -28,13 +29,13 @@ public class FamiliaController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Criar família", description = "O usuário logado entra como responsável.")
-    public FamiliaResponse criar(@RequestBody NovaFamilia dados) {
+    public FamiliaResponse criar(@Valid @RequestBody NovaFamilia dados) {
         return service.criar(dados);
     }
 
     @PutMapping("/{familiaId}/membros")
     @Operation(summary = "Adicionar membro ou trocar o papel", description = "Só responsáveis. LEITOR só vê os dados.")
-    public FamiliaResponse salvarMembro(@PathVariable UUID familiaId, @RequestBody NovoMembro dados) {
+    public FamiliaResponse salvarMembro(@PathVariable UUID familiaId, @Valid @RequestBody NovoMembro dados) {
         return service.salvarMembro(familiaId, dados);
     }
 

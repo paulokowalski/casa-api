@@ -84,28 +84,13 @@ public class CriancaService {
     }
 
     private void aplicar(Crianca c, CriancaInput d) {
-        if (d == null) throw new IllegalArgumentException("Informe os dados da criança");
-        String nome = d.nome() == null ? "" : d.nome().trim();
-        if (nome.isEmpty()) throw new IllegalArgumentException("Informe o nome da criança");
-        if (nome.length() > 60) throw new IllegalArgumentException("O nome pode ter até 60 caracteres");
-        if (d.nascimento() == null) throw new IllegalArgumentException("Informe a data de nascimento");
-        if (d.nascimento().isAfter(LocalDate.now(relogio))) throw new IllegalArgumentException("A data de nascimento não pode ser no futuro");
-        if (d.sexo() == null) throw new IllegalArgumentException("Informe o sexo (as curvas da OMS são diferentes para meninos e meninas)");
-        faixa(d.idadeGestacionalSemanas(), 22, 44, "A idade gestacional deve estar entre 22 e 44 semanas");
-        faixa(d.pesoNascerKg(), 0.3, 7, "O peso ao nascer deve estar em kg, por exemplo 3,25");
-        faixa(d.comprimentoNascerCm(), 20, 65, "O comprimento ao nascer deve estar em cm, por exemplo 49,5");
-        faixa(d.perimetroNascerCm(), 18, 45, "O perímetro cefálico ao nascer deve estar em cm, por exemplo 34,5");
-        c.setNome(nome);
+        c.setNome(d.nome());
         c.setNascimento(d.nascimento());
         c.setSexo(d.sexo());
         c.setIdadeGestacionalSemanas(d.idadeGestacionalSemanas());
         c.setPesoNascerKg(d.pesoNascerKg());
         c.setComprimentoNascerCm(d.comprimentoNascerCm());
         c.setPerimetroNascerCm(d.perimetroNascerCm());
-    }
-
-    static void faixa(Double v, double min, double max, String mensagem) {
-        if (v != null && (v.isNaN() || v < min || v > max)) throw new IllegalArgumentException(mensagem);
     }
 
     private CriancaResponse resposta(Crianca c, boolean podeEditar) {
