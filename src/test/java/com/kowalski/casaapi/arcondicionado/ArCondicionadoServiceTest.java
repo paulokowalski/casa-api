@@ -21,7 +21,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -93,27 +92,6 @@ class ArCondicionadoServiceTest {
             ArgumentCaptor<Leitura> l = ArgumentCaptor.forClass(Leitura.class);
             verify(repository, times(4)).gravar(any(), any(), l.capture(), any());
             assertThat(l.getAllValues()).extracting(Leitura::potencia).containsExactly(1169.4, null, null, null);
-        }
-
-        @Test
-        void envioVazioOuNuloERecusado() {
-            assertThatThrownBy(() -> service.registrar(null)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.registrar(new Envio(null))).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.registrar(new Envio(List.of()))).isInstanceOf(IllegalArgumentException.class);
-            List<Leitura> comNulo = new ArrayList<>();
-            comNulo.add(null);
-            assertThatThrownBy(() -> service.registrar(new Envio(comNulo))).isInstanceOf(IllegalArgumentException.class);
-            verify(repository, never()).gravar(any(), any(), any(), any());
-        }
-
-        @Test
-        void aparelhoQueNaoEClimaDoHaERecusado() {
-            for (String aparelho : Arrays.asList(null, "", "sensor.quarto", "climate.Quarto", "climate.a;drop",
-                    "climate." + "a".repeat(100))) {
-                assertThatThrownBy(() -> service.registrar(new Envio(List.of(leitura(aparelho, "Q", "cool", 23.0, 25.0, null)))))
-                        .as(aparelho).isInstanceOf(IllegalArgumentException.class);
-            }
-            verify(repository, never()).gravar(any(), any(), any(), any());
         }
 
         @Test
@@ -272,14 +250,6 @@ class ArCondicionadoServiceTest {
             service.definirPotenciaNominal(QUARTO, null);
 
             verify(repository).definirPotenciaNominal(QUARTO, null);
-        }
-
-        @Test
-        void etiquetaForaDaFaixaOuArInvalidoERecusado() {
-            assertThatThrownBy(() -> service.definirPotenciaNominal(QUARTO, 99.0)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.definirPotenciaNominal(QUARTO, 20_001.0)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.definirPotenciaNominal("sensor.x", 1000.0)).isInstanceOf(IllegalArgumentException.class);
-            verify(repository, never()).definirPotenciaNominal(any(), any());
         }
 
         @Test

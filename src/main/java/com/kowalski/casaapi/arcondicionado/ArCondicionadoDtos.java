@@ -1,6 +1,12 @@
 package com.kowalski.casaapi.arcondicionado;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -8,11 +14,18 @@ import java.util.List;
 
 public final class ArCondicionadoDtos {
 
+    static final String CLIMA_DO_HA = "climate\\.[a-z0-9_]{1,90}";
+    private static final String LEITURA_DE_OUTRO_APARELHO = "aparelho deve ser o entity_id de um clima do Home Assistant (climate.xxx)";
+    private static final String ETIQUETA_DE_OUTRO_APARELHO = "aparelho deve ser um climate.* do Home Assistant";
+    private static final String ETIQUETA_FORA_DA_FAIXA = "A potência da etiqueta deve ficar entre 100 e 20000 W";
+    private static final String COMANDO_PARA_OUTRO_APARELHO = "Aparelho inválido";
+
     private ArCondicionadoDtos() {
     }
 
     @Schema(description = "Leitura de um ar-condicionado no minuto")
     public record Leitura(
+            @NotNull(message = LEITURA_DE_OUTRO_APARELHO) @Pattern(regexp = CLIMA_DO_HA, message = LEITURA_DE_OUTRO_APARELHO)
             @Schema(description = "entity_id do clima no Home Assistant", example = "climate.ar_condicionado_quarto")
             String aparelho,
             @Schema(description = "Nome amigável no HA", example = "Quarto") String nome,
@@ -25,7 +38,9 @@ public final class ArCondicionadoDtos {
     }
 
     @Schema(description = "Leituras que o Home Assistant envia a cada minuto, uma por aparelho")
-    public record Envio(List<Leitura> aparelhos) {
+    public record Envio(
+            @NotEmpty(message = "Envie ao menos um aparelho")
+            List<@NotNull(message = "Leitura obrigatória") @Valid Leitura> aparelhos) {
     }
 
     @Schema(description = "Situação de um aparelho agora")
@@ -58,13 +73,18 @@ public final class ArCondicionadoDtos {
     }
 
     @Schema(description = "Potência da etiqueta de um ar")
-    public record PotenciaNominal(String aparelho, @Schema(description = "W; null apaga") Double watts) {
+    public record PotenciaNominal(
+            @NotNull(message = ETIQUETA_DE_OUTRO_APARELHO) @Pattern(regexp = CLIMA_DO_HA, message = ETIQUETA_DE_OUTRO_APARELHO)
+            String aparelho,
+            @DecimalMin(value = "100", message = ETIQUETA_FORA_DA_FAIXA) @DecimalMax(value = "20000", message = ETIQUETA_FORA_DA_FAIXA)
+            @Schema(description = "W; null apaga") Double watts) {
     }
 
     @Schema(description = "Comando para um ar, enviado ao Home Assistant")
     public record Comando(
+            @NotNull(message = COMANDO_PARA_OUTRO_APARELHO) @Pattern(regexp = CLIMA_DO_HA, message = COMANDO_PARA_OUTRO_APARELHO)
             @Schema(example = "climate.ar_condicionado_quarto") String aparelho,
-            Acao acao,
+            @NotNull(message = "Informe a ação: LIGAR, DESLIGAR, TEMPERATURA ou MODO") Acao acao,
             @Schema(description = "°C, de 16 a 30; só em TEMPERATURA", example = "23") Double temperatura,
             @Schema(description = "cool, heat, dry, fan_only, heat_cool ou auto; só em MODO", example = "cool") String modo) {
 

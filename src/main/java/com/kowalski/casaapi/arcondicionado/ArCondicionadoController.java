@@ -10,6 +10,7 @@ import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ResumoDia;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -48,7 +49,7 @@ public class ArCondicionadoController {
     @ApiResponse(responseCode = "204", description = "Gravadas")
     @ApiResponse(responseCode = "400", description = "Aparelho ou modo inválido")
     @ApiResponse(responseCode = "503", description = "Banco do monitoramento indisponível")
-    public void registrar(@RequestBody Envio envio) {
+    public void registrar(@Valid @RequestBody Envio envio) {
         arCondicionadoService.registrar(envio);
     }
 
@@ -59,7 +60,7 @@ public class ArCondicionadoController {
                     + "watts null apaga.")
     @ApiResponse(responseCode = "204", description = "Gravada")
     @ApiResponse(responseCode = "400", description = "Aparelho inválido ou potência fora de 100 a 20.000 W")
-    public void definirPotenciaNominal(@RequestBody PotenciaNominal etiqueta) {
+    public void definirPotenciaNominal(@Valid @RequestBody PotenciaNominal etiqueta) {
         arCondicionadoService.definirPotenciaNominal(etiqueta.aparelho(), etiqueta.watts());
     }
 
@@ -71,7 +72,7 @@ public class ArCondicionadoController {
     @ApiResponse(responseCode = "204", description = "Enviado ao Home Assistant")
     @ApiResponse(responseCode = "400", description = "Comando inválido ou recusado pelo ar")
     @ApiResponse(responseCode = "503", description = "Home Assistant fora do ar, sem HA_URL/HA_TOKEN ou token recusado")
-    public void comando(@RequestBody Comando comando) {
+    public void comando(@Valid @RequestBody Comando comando) {
         controleDoAr.enviar(comando);
     }
 

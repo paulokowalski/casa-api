@@ -32,7 +32,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -40,11 +39,9 @@ public class ArCondicionadoService {
 
     static final int MAX_DIAS_CONSULTA = 366;
     static final int TAMANHO_NOME = 100;
-    private static final Pattern APARELHO = Pattern.compile("climate\\.[a-z0-9_]{1,90}");
     private static final double TEMPERATURA_MINIMA = -40;
     private static final double TEMPERATURA_MAXIMA = 80;
     private static final double POTENCIA_MAXIMA = 20_000;
-    private static final double POTENCIA_NOMINAL_MINIMA = 100;
     private static final int DIAS_DE_HISTORICO = 30;
 
     private record Regua(LocalDate dia, int versao, Map<String, Double> nominais, Map<String, Double> referencias) {
@@ -66,8 +63,6 @@ public class ArCondicionadoService {
     }
 
     public void registrar(Envio envio) {
-        Assert.isTrue(envio != null && envio.aparelhos() != null && !envio.aparelhos().isEmpty(),
-                "Envie ao menos um aparelho");
         List<Leitura> leituras = envio.aparelhos().stream().map(ArCondicionadoService::validada).toList();
         LocalDateTime agora = LocalDateTime.now(relogio);
         tabelas.consultar(() -> {
@@ -80,9 +75,6 @@ public class ArCondicionadoService {
     }
 
     public void definirPotenciaNominal(String aparelho, Double watts) {
-        Assert.isTrue(aparelho != null && APARELHO.matcher(aparelho).matches(), "aparelho deve ser um climate.* do Home Assistant");
-        Assert.isTrue(watts == null || (watts >= POTENCIA_NOMINAL_MINIMA && watts <= POTENCIA_MAXIMA),
-                "A potência da etiqueta deve ficar entre %.0f e %.0f W".formatted(POTENCIA_NOMINAL_MINIMA, POTENCIA_MAXIMA));
         tabelas.consultar(() -> {
             repository.definirPotenciaNominal(aparelho, watts);
             return null;
@@ -174,9 +166,6 @@ public class ArCondicionadoService {
     }
 
     private static Leitura validada(Leitura l) {
-        Assert.notNull(l, "Leitura obrigatória");
-        Assert.isTrue(l.aparelho() != null && APARELHO.matcher(l.aparelho()).matches(),
-                "aparelho deve ser o entity_id de um clima do Home Assistant (climate.xxx)");
         Assert.isTrue(Esforco.MODOS.contains(l.modo()), "modo deve ser um de " + Esforco.MODOS);
         return new Leitura(l.aparelho(), nome(l.nome()), l.modo(), temperatura(l.ajustado()), temperatura(l.ambiente()),
                 percentual(l.filtro()), potencia(l.potencia()));

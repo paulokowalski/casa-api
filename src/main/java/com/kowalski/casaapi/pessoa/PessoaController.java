@@ -2,6 +2,7 @@ package com.kowalski.casaapi.pessoa;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ public class PessoaController {
             description = "Nome e e-mail são obrigatórios e o e-mail não pode repetir. "
                     + "Com `senha` (mínimo 8 caracteres), a pessoa passa a poder entrar.")
     @ApiResponse(responseCode = "201", description = "Pessoa cadastrada")
-    public PessoaResponse criar(@RequestBody PessoaInput input) {
+    public PessoaResponse criar(@Valid @RequestBody PessoaInput input) {
         return pessoaService.criar(input);
     }
 
@@ -42,7 +43,7 @@ public class PessoaController {
     @ApiResponse(responseCode = "200", description = "Pessoa alterada")
     @ApiResponse(responseCode = "404", description = "Pessoa não encontrada")
     public PessoaResponse atualizar(@Parameter(description = "Id da pessoa", example = "1") @PathVariable Long id,
-                                    @RequestBody PessoaInput input) {
+                                    @Valid @RequestBody PessoaInput input) {
         return pessoaService.atualizar(id, input);
     }
 
