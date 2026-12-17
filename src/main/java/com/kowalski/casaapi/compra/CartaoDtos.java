@@ -1,6 +1,11 @@
 package com.kowalski.casaapi.compra;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -14,13 +19,25 @@ import java.util.UUID;
 
 public final class CartaoDtos {
 
+    static final int TAMANHO_MAXIMO_NOME = 60;
+    private static final String DIA_INVALIDO = "O dia de vencimento vai de 1 a 31";
+
     private CartaoDtos() {
     }
 
     @Schema(description = "Cartão de crédito usado nas compras")
-    public record CartaoInput(@Schema(example = "NUBANK") String nome,
+    public record CartaoInput(@Schema(example = "NUBANK")
+                              @NotBlank(message = "Informe o nome do cartão")
+                              @Size(max = TAMANHO_MAXIMO_NOME, message = "O nome pode ter até {max} caracteres")
+                              String nome,
                               @Schema(description = "Dia em que vence a fatura (1 a 31); vazio = fatura fora da agenda", example = "10")
+                              @Min(value = 1, message = DIA_INVALIDO)
+                              @Max(value = 31, message = DIA_INVALIDO)
                               Integer diaVencimento) {
+
+        public CartaoInput {
+            if (nome != null) nome = nome.strip();
+        }
     }
 
     @Schema(description = "Cartão de crédito")
@@ -53,7 +70,9 @@ public final class CartaoDtos {
     }
 
     @Schema(description = "Marca a fatura do cartão num mês como paga ou não paga")
-    public record SituacaoDaFaturaInput(@Schema(example = "true", requiredMode = Schema.RequiredMode.REQUIRED) Boolean paga,
+    public record SituacaoDaFaturaInput(@Schema(example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+                                        @NotNull(message = "Informe se a fatura está paga")
+                                        Boolean paga,
                                         @Schema(description = "Data do pagamento (aaaa-mm-dd); vazio = hoje", example = "2026-12-10")
                                         LocalDate dataPagamento) {
     }

@@ -210,6 +210,22 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void criarSemNomeDoProdutoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/compras").contentType(JSON).content(COMPRA.replace("\"tv\"", "\" \"")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O nome do produto é obrigatório"));
+            verifyNoInteractions(compraService);
+        }
+
+        @Test
+        void editarComParcelasDemaisDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/compras/" + UUID.randomUUID()).contentType(JSON).content(COMPRA.replace("\"numeroParcelas\":2", "\"numeroParcelas\":121")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O número de parcelas deve ser no máximo 120"));
+            verifyNoInteractions(compraService);
+        }
+
+        @Test
         void corpoIlegivelDa400() throws Exception {
             mvc.perform(post("/v1/compras").contentType(JSON).content("{nao é json"))
                     .andExpect(status().isBadRequest())
@@ -251,6 +267,41 @@ class ContratoEndpointsTest {
         void urlAntigaNaoExisteMais() throws Exception {
             mvc.perform(get("/v1/compra/2026/11/ANA/TODOS/TODOS")).andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.mensagem").exists());
+        }
+    }
+
+    @Nested
+    class Cartoes {
+
+        @Test
+        void criarSemNomeDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/cartoes").contentType(JSON).content("{\"nome\":\"\",\"diaVencimento\":10}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o nome do cartão"));
+            verifyNoInteractions(cartaoService);
+        }
+
+        @Test
+        void atualizarComDiaInvalidoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/cartoes/" + UUID.randomUUID()).contentType(JSON).content("{\"nome\":\"C6\",\"diaVencimento\":32}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O dia de vencimento vai de 1 a 31"));
+            verifyNoInteractions(cartaoService);
+        }
+
+        @Test
+        void marcarFaturaSemDizerSeEstaPagaDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/cartoes/" + UUID.randomUUID() + "/faturas/2026/12").contentType(JSON).content("{\"dataPagamento\":\"2026-12-10\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe se a fatura está paga"));
+            verifyNoInteractions(cartaoService);
+        }
+
+        @Test
+        void criarValidoChamaOServicoComONomeSemEspacos() throws Exception {
+            mvc.perform(post("/v1/cartoes").contentType(JSON).content("{\"nome\":\"  NUBANK \",\"diaVencimento\":10}"))
+                    .andExpect(status().isCreated());
+            verify(cartaoService).criar(new CartaoDtos.CartaoInput("NUBANK", 10));
         }
     }
 

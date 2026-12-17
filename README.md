@@ -627,6 +627,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.1 — 17/12/2026
+
+As validações de compras e cartões passaram para o Bean Validation nos controllers, então dados inválidos voltam 400 com as mesmas mensagens antes de chegar ao serviço.
+
+- Validação de entrada com @Valid em POST/PUT /v1/compras, POST/PUT /v1/cartoes e PUT /v1/cartoes/{id}/faturas/{ano}/{mes}
+- Campos obrigatórios e limites da compra (nome do produto, valor até ±9.999.999.999.999,99, data, parcelas de 1 a 120, pessoa, cartão e categoria) passados para anotações no CompraInput
+- Nome do cartão (obrigatório, até 60 caracteres e sem espaços nas pontas), dia de vencimento de 1 a 31 e campo "paga" da fatura validados por anotações no CartaoDtos
+- Mantidas no serviço só as regras de negócio: valor diferente de zero, até 2 casas decimais, parcela sem valor zerado, lista de pessoas válida e nome de cartão sem repetição
+- Removidas as validações manuais que ficaram duplicadas no CartaoService e no CompraService
+- Novos testes do contrato HTTP (400 sem chamar o serviço) e das anotações (CartaoDtosTest e CompraInputTest)
+
 ### 10.1.0 — 15/12/2026
 
 Agora dá para controlar os ares-condicionados pela API: ligar, desligar, ajustar a temperatura e trocar o modo pelo Home Assistant.

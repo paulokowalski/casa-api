@@ -158,14 +158,11 @@ class CompraServiceTest {
     }
 
     @Test
-    void salvarValidaOsCamposObrigatorios() {
+    void salvarSemNenhumaPessoaNaListaNaoGrava() {
         Login.comoAna();
-        assertThatThrownBy(() -> service.salvar(input("Ana", "10", 0))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.salvar(input(" ", "10", 1))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.salvar(new CompraInput(" ", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, "Ana", tipoId, categoriaId)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.salvar(new CompraInput("geladeira", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, "Ana", tipoId, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("categoria");
+        assertThatThrownBy(() -> service.salvar(input(" , ", "10", 1)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O nome da pessoa é obrigatório");
         verify(compraRepository, never()).save(any());
     }
 
@@ -430,14 +427,6 @@ class CompraServiceTest {
     }
 
     @Test
-    void salvarSemDadosERecusado() {
-        Login.comoAna();
-        assertThatThrownBy(() -> service.salvar(null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Os dados da compra são obrigatórios");
-    }
-
-    @Test
     void usuarioCadastraDivisaoEmQueNaoEOPrimeiroEOsCentavosFicamComOPrimeiro() {
         Login.comoAna();
         service.salvar(input("Bruno, Ana", "0.05", 1));
@@ -477,17 +466,6 @@ class CompraServiceTest {
         assertThatThrownBy(() -> service.editar(UUID.randomUUID(), input("Ana", "10", 1)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
         verify(compraRepository, never()).save(any());
-    }
-
-    @Test
-    void editarSemDadosERecusado() {
-        Login.comoAna();
-        Compra c = compraDe("ANA");
-
-        assertThatThrownBy(() -> service.editar(c.getId(), null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Os dados da compra são obrigatórios");
-        verify(parcelaRepository, never()).apagarParcelasDaCompra(any());
     }
 
     @Test

@@ -3,6 +3,9 @@ package com.kowalski.casaapi.compra;
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.support.Login;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -24,6 +27,12 @@ class CompraInputTest {
         return new CompraInput("geladeira", new BigDecimal(valor), DATA, parcelas, pessoas, TIPO, CATEGORIA);
     }
 
+    private static final Validator VALIDADOR = Validation.buildDefaultValidatorFactory().getValidator();
+
+    private static List<String> mensagens(CompraInput input) {
+        return VALIDADOR.validate(input).stream().map(ConstraintViolation::getMessage).toList();
+    }
+
     private static void validarEDividir(CompraInput input) {
         input.validar();
         input.dividirEntrePessoas();
@@ -31,7 +40,21 @@ class CompraInputTest {
 
     @Test
     void compraValidaPassaNaValidacao() {
+        assertThat(mensagens(input("Ana", "100.00", 1))).isEmpty();
         assertThatNoException().isThrownBy(() -> input("Ana", "100.00", 1).validar());
+    }
+
+    @Test
+    void pessoaEmBrancoERecusadaNaValidacao() {
+        assertThat(mensagens(input("  ", "100.00", 1))).containsExactly("O nome da pessoa é obrigatório");
+    }
+
+    @Test
+    void listaDePessoasSoComVirgulasERecusadaPelaRegraDaCompra() {
+        assertThat(mensagens(input(" , ", "100.00", 1))).isEmpty();
+        assertThatThrownBy(() -> input(" , ", "100.00", 1).validar())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("O nome da pessoa é obrigatório");
     }
 
     @Test
@@ -44,44 +67,32 @@ class CompraInputTest {
 
     @Test
     void valorAcimaDoQueOBancoGuardaERecusadoTambemNoEstorno() {
-        assertThatNoException().isThrownBy(() -> input("Ana", "9999999999999.99", 1).validar());
-        assertThatNoException().isThrownBy(() -> input("Ana", "-9999999999999.99", 1).validar());
-        assertThatThrownBy(() -> input("Ana", "10000000000000.00", 1).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O valor do produto deve ser no máximo 9.999.999.999.999,99");
-        assertThatThrownBy(() -> input("Ana", "-10000000000000", 1).validar())
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(mensagens(input("Ana", "9999999999999.99", 1))).isEmpty();
+        assertThat(mensagens(input("Ana", "-9999999999999.99", 1))).isEmpty();
+        assertThat(mensagens(input("Ana", "10000000000000.00", 1))).containsExactly("O valor do produto deve ser no máximo 9.999.999.999.999,99");
+        assertThat(mensagens(input("Ana", "-10000000000000", 1))).containsExactly("O valor do produto deve ser no máximo 9.999.999.999.999,99");
     }
 
     @Test
     void zeroParcelasERecusado() {
-        assertThatThrownBy(() -> input("Ana", "100.00", 0).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O número de parcelas deve ser maior que zero");
+        assertThat(mensagens(input("Ana", "100.00", 0))).containsExactly("O número de parcelas deve ser maior que zero");
     }
 
     @Test
     void ateCentoEVinteParcelasEAceitoEAcimaERecusado() {
-        input("Ana", "100.00", 120).validar();
-        assertThatThrownBy(() -> input("Ana", "100.00", 121).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O número de parcelas deve ser no máximo 120");
-        assertThatThrownBy(() -> input("Ana", "100.00", 50_000_000).validar())
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(mensagens(input("Ana", "100.00", 120))).isEmpty();
+        assertThat(mensagens(input("Ana", "100.00", 121))).containsExactly("O número de parcelas deve ser no máximo 120");
+        assertThat(mensagens(input("Ana", "100.00", 50_000_000))).containsExactly("O número de parcelas deve ser no máximo 120");
     }
 
     @Test
     void parcelasNegativasSaoRecusadas() {
-        assertThatThrownBy(() -> input("Ana", "100.00", -3).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O número de parcelas deve ser maior que zero");
+        assertThat(mensagens(input("Ana", "100.00", -3))).containsExactly("O número de parcelas deve ser maior que zero");
     }
 
     @Test
     void numeroDeParcelasAusenteERecusadoComoErroDeValidacao() {
-        assertThatThrownBy(() -> input("Ana", "100.00", null).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O número de parcelas é obrigatório");
+        assertThat(mensagens(input("Ana", "100.00", null))).containsExactly("O número de parcelas é obrigatório");
     }
 
     @Test
@@ -202,44 +213,32 @@ class CompraInputTest {
 
     @Test
     void nomeDoProdutoEmBrancoERecusado() {
-        assertThatThrownBy(() -> new CompraInput("  ", BigDecimal.TEN, DATA, 1, "Ana", TIPO, CATEGORIA).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O nome do produto é obrigatório");
+        assertThat(mensagens(new CompraInput("  ", BigDecimal.TEN, DATA, 1, "Ana", TIPO, CATEGORIA))).containsExactly("O nome do produto é obrigatório");
     }
 
     @Test
     void cartaoAusenteERecusado() {
-        assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", null, CATEGORIA).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O tipo de lançamento é obrigatório");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", null, CATEGORIA))).containsExactly("O tipo de lançamento é obrigatório");
     }
 
     @Test
     void categoriaAusenteERecusada() {
-        assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", TIPO, null).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Escolha a categoria da compra");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", TIPO, null))).containsExactly("Escolha a categoria da compra");
     }
 
     @Test
     void pessoaAusenteERecusada() {
-        assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O nome da pessoa é obrigatório");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA))).containsExactly("O nome da pessoa é obrigatório");
     }
 
     @Test
     void valorAusenteERecusado() {
-        assertThatThrownBy(() -> new CompraInput("geladeira", null, DATA, 1, "Ana", TIPO, CATEGORIA).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O valor do produto é obrigatório");
+        assertThat(mensagens(new CompraInput("geladeira", null, DATA, 1, "Ana", TIPO, CATEGORIA))).containsExactly("O valor do produto é obrigatório");
     }
 
     @Test
     void dataDaCompraAusenteERecusada() {
-        assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, null, 1, "Ana", TIPO, CATEGORIA).validar())
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A data da compra é obrigatória");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, null, 1, "Ana", TIPO, CATEGORIA))).containsExactly("A data da compra é obrigatória");
     }
 
     @Test

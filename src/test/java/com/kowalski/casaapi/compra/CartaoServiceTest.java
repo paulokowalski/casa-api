@@ -44,20 +44,17 @@ class CartaoServiceTest {
     }
 
     @Test
-    void diaDeVencimentoEOpcionalMasVaiDe1A31() {
+    void diaDeVencimentoEOpcional() {
         when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
 
         assertThat(service.criar(new CartaoInput("INTER", null)).diaVencimento()).isNull();
-        assertThatThrownBy(() -> service.criar(new CartaoInput("C6", 0))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.criar(new CartaoInput("C6", 32))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    void naoRepeteNomeNemAceitaVazio() {
+    void naoRepeteNome() {
         when(cartoes.existsByNomeIgnoreCase("nubank")).thenReturn(true);
 
         assertThatThrownBy(() -> service.criar(new CartaoInput("nubank", 5))).hasMessageContaining("Já existe");
-        assertThatThrownBy(() -> service.criar(new CartaoInput(" ", 5))).isInstanceOf(IllegalArgumentException.class);
         verify(cartoes, never()).save(any());
     }
 
@@ -186,17 +183,6 @@ class CartaoServiceTest {
     }
 
     @Test
-    void faturaSemDizerSeEstaPagaERecusadaSemApagarOPagamento() {
-        TipoLancamento c = cartao("C6", 10);
-
-        assertThatThrownBy(() -> service.marcarFatura(c.getId(), LocalDate.of(2026, 12, 1), new SituacaoDaFaturaInput(null, LocalDate.of(2026, 12, 10))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Informe se a fatura está paga");
-        verify(pagamentos, never()).deleteById(any());
-        verify(pagamentos, never()).save(any());
-    }
-
-    @Test
     void naoMarcaFaturaDeCartaoInexistente() {
         assertThatThrownBy(() -> service.marcarFatura(UUID.randomUUID(), LocalDate.of(2026, 12, 1), new SituacaoDaFaturaInput(true, null)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
@@ -209,34 +195,6 @@ class CartaoServiceTest {
 
         assertThat(service.criar(new CartaoInput("INTER", 1)).diaVencimento()).isEqualTo(1);
         assertThat(service.criar(new CartaoInput("C6", 31)).diaVencimento()).isEqualTo(31);
-    }
-
-    @Test
-    void nomeComAte60CaracteresEAceitoEComMaisERecusado() {
-        when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        assertThat(service.criar(new CartaoInput("A".repeat(60), 5)).nome()).hasSize(60);
-        assertThatThrownBy(() -> service.criar(new CartaoInput("A".repeat(61), 5)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O nome pode ter até 60 caracteres");
-    }
-
-    @Test
-    void espacosEmVoltaNaoContamNoLimiteDoNome() {
-        when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        assertThat(service.criar(new CartaoInput("  " + "A".repeat(60) + "  ", 5)).nome()).hasSize(60);
-    }
-
-    @Test
-    void criarSemDadosERecusado() {
-        assertThatThrownBy(() -> service.criar(null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Informe o nome do cartão");
-        assertThatThrownBy(() -> service.criar(new CartaoInput(null, 5)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Informe o nome do cartão");
-        verify(cartoes, never()).save(any());
     }
 
     @Test
@@ -261,17 +219,6 @@ class CartaoServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Já existe um cartão com esse nome");
         assertThat(c.getNome()).isEqualTo("NUBANK");
-    }
-
-    @Test
-    void atualizarComDiaInvalidoNaoMudaOCartao() {
-        TipoLancamento c = cartao("NUBANK", 5);
-        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
-
-        assertThatThrownBy(() -> service.atualizar(c.getId(), new CartaoInput("NUBANK", 32)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("O dia de vencimento vai de 1 a 31");
-        assertThat(c.getDiaVencimento()).isEqualTo(5);
     }
 
     @Test
@@ -303,14 +250,6 @@ class CartaoServiceTest {
         assertThat(r.mes()).isEqualTo(11);
         assertThat(r.dataPagamento()).isEqualTo(LocalDate.of(2026, 11, 10));
         verify(pagamentos).save(argThat(p -> p.getDataPagamento().equals(LocalDate.of(2026, 11, 10))));
-    }
-
-    @Test
-    void marcarFaturaSemDadosERecusado() {
-        assertThatThrownBy(() -> service.marcarFatura(UUID.randomUUID(), LocalDate.of(2026, 12, 1), null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Informe se a fatura está paga");
-        verifyNoInteractions(pagamentos);
     }
 
     @Test
