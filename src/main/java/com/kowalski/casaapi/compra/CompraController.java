@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -72,7 +73,7 @@ public class CompraController {
                     + "Valor negativo registra estorno/crédito.")
     @ApiResponse(responseCode = "201", description = "Compra cadastrada")
     @ApiResponse(responseCode = "404", description = "Tipo de lançamento (cartão) ou categoria não encontrados")
-    public MensagemResponse criar(@RequestBody CompraInput input) {
+    public MensagemResponse criar(@Valid @RequestBody CompraInput input) {
         compraService.salvar(input);
         return new MensagemResponse("Cadastro realizado com sucesso.");
     }
@@ -82,7 +83,7 @@ public class CompraController {
     @ApiResponse(responseCode = "200", description = "Compra editada")
     @ApiResponse(responseCode = "404", description = "Compra não encontrada (ou de outra pessoa)")
     public MensagemResponse editar(@Parameter(description = "Id da compra") @PathVariable UUID id,
-                                   @RequestBody CompraInput input) {
+                                   @Valid @RequestBody CompraInput input) {
         compraService.editar(id, input);
         return new MensagemResponse("Compra editada com sucesso.");
     }

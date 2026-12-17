@@ -23,8 +23,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CartaoService {
 
-    static final int TAMANHO_MAXIMO_NOME = 60;
-
     private final TipoLancamentoRepository cartoes;
     private final CompraRepository compras;
     private final CompraParcelaRepository parcelas;
@@ -50,7 +48,6 @@ public class CartaoService {
 
     @Transactional
     public SituacaoDaFatura marcarFatura(UUID id, LocalDate competencia, SituacaoDaFaturaInput dados) {
-        if (dados == null || dados.paga() == null) throw new IllegalArgumentException("Informe se a fatura está paga");
         buscar(id);
         var chave = new FaturaPagaDoCartao.Id(id, competencia);
         if (!dados.paga()) {
@@ -64,17 +61,15 @@ public class CartaoService {
 
     @Transactional
     public CartaoResponse criar(CartaoInput dados) {
-        String nome = nomeValido(dados);
-        if (cartoes.existsByNomeIgnoreCase(nome)) throw new IllegalArgumentException("Já existe um cartão com esse nome");
-        return resposta(cartoes.save(TipoLancamento.novo(nome, diaValido(dados.diaVencimento()))));
+        if (cartoes.existsByNomeIgnoreCase(dados.nome())) throw new IllegalArgumentException("Já existe um cartão com esse nome");
+        return resposta(cartoes.save(TipoLancamento.novo(dados.nome(), dados.diaVencimento())));
     }
 
     @Transactional
     public CartaoResponse atualizar(UUID id, CartaoInput dados) {
         TipoLancamento c = buscar(id);
-        String nome = nomeValido(dados);
-        if (cartoes.existsByNomeIgnoreCaseAndIdNot(nome, id)) throw new IllegalArgumentException("Já existe um cartão com esse nome");
-        c.alterar(nome, diaValido(dados.diaVencimento()));
+        if (cartoes.existsByNomeIgnoreCaseAndIdNot(dados.nome(), id)) throw new IllegalArgumentException("Já existe um cartão com esse nome");
+        c.alterar(dados.nome(), dados.diaVencimento());
         return resposta(c);
     }
 
@@ -93,18 +88,5 @@ public class CartaoService {
 
     private CartaoResponse resposta(TipoLancamento c) {
         return new CartaoResponse(c.getId(), c.getNome(), c.getDiaVencimento(), compras.countByTipoLancamentoId(c.getId()));
-    }
-
-    private static String nomeValido(CartaoInput dados) {
-        if (dados == null || dados.nome() == null || dados.nome().isBlank()) throw new IllegalArgumentException("Informe o nome do cartão");
-        String nome = dados.nome().strip();
-        if (nome.length() > TAMANHO_MAXIMO_NOME)
-            throw new IllegalArgumentException("O nome pode ter até " + TAMANHO_MAXIMO_NOME + " caracteres");
-        return nome;
-    }
-
-    private static Integer diaValido(Integer dia) {
-        if (dia != null && (dia < 1 || dia > 31)) throw new IllegalArgumentException("O dia de vencimento vai de 1 a 31");
-        return dia;
     }
 }

@@ -83,7 +83,7 @@ public class CompraService {
 
     @Transactional
     public void salvar(CompraInput input) {
-        validar(input);
+        input.validar();
         List<CompraInput> porPessoa = input.dividirEntrePessoas();
         if (porPessoa.stream().noneMatch(parte -> usuarioLogado.podeAcessarNome(parte.nomePessoaCompra()))) {
             throw new AccessDeniedException("Você só pode cadastrar compras das quais faz parte");
@@ -97,7 +97,7 @@ public class CompraService {
 
     @Transactional
     public void editar(UUID id, CompraInput input) {
-        validar(input);
+        input.validar();
         Assert.isTrue(input.dividirEntrePessoas().size() == 1, "Na edição a compra é de uma pessoa só");
         Compra compra = buscarDoUsuarioParaAlterar(id);
         if (!UsuarioLogado.mesmoNome(input.nomePessoaCompra(), compra.getPessoa().getNome())) {
@@ -119,11 +119,6 @@ public class CompraService {
             return;
         }
         compraRepository.delete(compra);
-    }
-
-    private static void validar(CompraInput input) {
-        Assert.notNull(input, "Os dados da compra são obrigatórios");
-        input.validar();
     }
 
     private DadosDaCompra dadosDe(CompraInput input) {

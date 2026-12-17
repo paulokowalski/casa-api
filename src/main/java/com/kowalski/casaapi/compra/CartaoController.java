@@ -6,6 +6,7 @@ import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -48,20 +49,20 @@ public class CartaoController {
     public SituacaoDaFatura marcarFatura(@PathVariable UUID id,
                                          @Parameter(description = "Ano", example = "2026") @PathVariable int ano,
                                          @Parameter(description = "Mês (1 a 12)", example = "12") @PathVariable int mes,
-                                         @RequestBody SituacaoDaFaturaInput dados) {
+                                         @Valid @RequestBody SituacaoDaFaturaInput dados) {
         return service.marcarFatura(id, de(ano, mes), dados);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastrar cartão")
-    public CartaoResponse criar(@RequestBody CartaoInput dados) {
+    public CartaoResponse criar(@Valid @RequestBody CartaoInput dados) {
         return service.criar(dados);
     }
 
     @PutMapping("/{id}")
     @Operation(summary = "Alterar cartão", description = "O dia de vencimento é o que a agenda usa para a fatura.")
-    public CartaoResponse atualizar(@PathVariable UUID id, @RequestBody CartaoInput dados) {
+    public CartaoResponse atualizar(@PathVariable UUID id, @Valid @RequestBody CartaoInput dados) {
         return service.atualizar(id, dados);
     }
 
