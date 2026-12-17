@@ -77,8 +77,6 @@ public class ContaService {
 
     @Transactional
     public ContaResponse antecipar(UUID id, AntecipacaoInput input) {
-        Assert.notNull(input, "Informe as parcelas antecipadas");
-        Assert.notNull(input.parcelas(), "Informe quantas parcelas foram antecipadas");
         Conta conta = buscarConta(id);
         LocalDate mesAtual = atual(relogio);
         conta.anteciparUltimas(input.parcelas(), mesAtual);
@@ -136,7 +134,6 @@ public class ContaService {
 
     @Transactional
     public LancamentoResponse atualizarLancamento(UUID id, LancamentoInput input) {
-        Assert.notNull(input, "Informe o que alterar");
         ContaLancamento lancamento = lancamentoRepository.findById(id)
                 .filter(l -> usuarioLogado.podeAcessar(l.getConta().getPessoa().getId()))
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Lançamento " + id + " não encontrado"));
@@ -213,8 +210,6 @@ public class ContaService {
     }
 
     private void validarDono(ContaInput input) {
-        Assert.notNull(input, "Os dados da conta são obrigatórios");
-        Assert.notNull(input.pessoaId(), "A pessoa é obrigatória");
         usuarioLogado.pessoaId(input.pessoaId());
     }
 

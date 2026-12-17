@@ -60,6 +60,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({UsuarioLogado.class, com.kowalski.casaapi.comum.RelogioConfig.class, com.kowalski.casaapi.crescimento.comum.CrescimentoConfig.class})
 class ContratoEndpointsTest {
 
+    private static final String CONTA_VALIDA = """
+            {"pessoaId":1,"descricao":"Internet","tipo":"RECORRENTE","valor":129.90,"diaVencimento":10,"competenciaInicio":"2026-01"}""";
+
     private static final String JSON = MediaType.APPLICATION_JSON_VALUE;
 
     @Autowired MockMvc mvc;
@@ -449,7 +452,46 @@ class ContratoEndpointsTest {
             mvc.perform(get("/v1/contas").param("pessoaId", "1")).andExpect(status().isOk());
             verify(contaService).listar(1L);
 
-            mvc.perform(post("/v1/contas").contentType(JSON).content("{\"descricao\":\"x\"}")).andExpect(status().isCreated());
+            mvc.perform(post("/v1/contas").contentType(JSON).content(CONTA_VALIDA)).andExpect(status().isCreated());
+        }
+
+        @Test
+        void criarSemDescricaoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/contas").contentType(JSON).content(CONTA_VALIDA.replace("\"Internet\"", "\" \"")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A descrição é obrigatória"));
+            verifyNoInteractions(contaService);
+        }
+
+        @Test
+        void editarComValorZeroDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/contas/" + UUID.randomUUID()).contentType(JSON).content(CONTA_VALIDA.replace("129.90", "0")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O valor deve ser maior que zero"));
+            verifyNoInteractions(contaService);
+        }
+
+        @Test
+        void criarTiraOsEspacosDaDescricao() throws Exception {
+            mvc.perform(post("/v1/contas").contentType(JSON).content(CONTA_VALIDA.replace("\"Internet\"", "\"  Internet \"")))
+                    .andExpect(status().isCreated());
+            verify(contaService).criar(argThat(c -> c.descricao().equals("Internet")));
+        }
+
+        @Test
+        void anteciparSemParcelasDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/contas/" + UUID.randomUUID() + "/antecipacao").contentType(JSON).content("{\"valorPago\":10}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe quantas parcelas foram antecipadas"));
+            verifyNoInteractions(contaService);
+        }
+
+        @Test
+        void lancamentoComValorNegativoDa400SemChamarOServico() throws Exception {
+            mvc.perform(patch("/v1/contas/lancamentos/" + UUID.randomUUID()).contentType(JSON).content("{\"valor\":-1}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O valor deve ser maior que zero"));
+            verifyNoInteractions(contaService);
         }
 
         @Test
@@ -762,7 +804,7 @@ class ContratoEndpointsTest {
         @Test
         void editarRepassaOMesDeInicio() throws Exception {
             UUID id = UUID.randomUUID();
-            mvc.perform(put("/v1/contas/" + id).param("aPartirDe", "2026-12").contentType(JSON).content("{\"descricao\":\"x\"}"))
+            mvc.perform(put("/v1/contas/" + id).param("aPartirDe", "2026-12").contentType(JSON).content(CONTA_VALIDA))
                     .andExpect(status().isOk());
             verify(contaService).editar(eq(id), any(), eq(LocalDate.of(2026, 12, 1)));
         }
@@ -770,7 +812,7 @@ class ContratoEndpointsTest {
         @Test
         void editarSemMesDeInicioPassaNulo() throws Exception {
             UUID id = UUID.randomUUID();
-            mvc.perform(put("/v1/contas/" + id).contentType(JSON).content("{\"descricao\":\"x\"}")).andExpect(status().isOk());
+            mvc.perform(put("/v1/contas/" + id).contentType(JSON).content(CONTA_VALIDA)).andExpect(status().isOk());
             verify(contaService).editar(eq(id), any(), isNull());
         }
 

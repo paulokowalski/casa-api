@@ -27,6 +27,7 @@ public class Conta {
 
     static final int TAMANHO_MAXIMO_DESCRICAO = 120;
     static final int MAXIMO_DE_PARCELAS = 600;
+    static final String VALOR_MAIOR_QUE_ZERO = "O valor deve ser maior que zero";
     private static final DateTimeFormatter MES_ANO = DateTimeFormatter.ofPattern("MM/yyyy");
 
     @Id
@@ -93,7 +94,7 @@ public class Conta {
         Assert.isTrue(dados.descricao().trim().length() <= TAMANHO_MAXIMO_DESCRICAO,
                 "A descrição deve ter até " + TAMANHO_MAXIMO_DESCRICAO + " caracteres");
         Assert.notNull(dados.tipo(), "O tipo é obrigatório (RECORRENTE, PARCELADA ou UNICA)");
-        Assert.isTrue(dados.valor() != null && dados.valor().signum() > 0, "O valor deve ser maior que zero");
+        Assert.isTrue(dados.valor() != null && dados.valor().signum() > 0, VALOR_MAIOR_QUE_ZERO);
         Assert.isTrue(dados.diaVencimento() != null && dados.diaVencimento() >= 1 && dados.diaVencimento() <= 31,
                 "O dia do vencimento deve estar entre 1 e 31");
         Assert.isTrue(dados.jurosMes() == null || dados.jurosMes().signum() >= 0, "Os juros não podem ser negativos");
