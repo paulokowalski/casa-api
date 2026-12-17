@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -37,7 +38,7 @@ public class ContaController {
     @Operation(summary = "Cadastrar conta")
     @ApiResponse(responseCode = "201", description = "Conta cadastrada")
     @ApiResponse(responseCode = "404", description = "Pessoa ou categoria não encontradas")
-    public ContaResponse criar(@RequestBody ContaInput input) {
+    public ContaResponse criar(@Valid @RequestBody ContaInput input) {
         return contaService.criar(input);
     }
 
@@ -49,7 +50,7 @@ public class ContaController {
     @ApiResponse(responseCode = "200", description = "Conta editada")
     @ApiResponse(responseCode = "404", description = "Conta não encontrada (ou de outra pessoa)")
     public ContaResponse editar(@Parameter(description = "Id da conta") @PathVariable UUID id,
-                                @RequestBody ContaInput input,
+                                @Valid @RequestBody ContaInput input,
                                 @Parameter(description = "Mês (aaaa-mm) a partir do qual a mudança vale", example = "2026-12")
                                 @RequestParam(required = false) String aPartirDe) {
         return contaService.editar(id, input, parseOuNulo(aPartirDe, "aPartirDe"));
@@ -64,7 +65,7 @@ public class ContaController {
     @ApiResponse(responseCode = "400", description = "Conta não parcelada ou quantidade fora do possível")
     @ApiResponse(responseCode = "404", description = "Conta não encontrada (ou de outra pessoa)")
     public ContaResponse antecipar(@Parameter(description = "Id da conta") @PathVariable UUID id,
-                                   @RequestBody AntecipacaoInput input) {
+                                   @Valid @RequestBody AntecipacaoInput input) {
         return contaService.antecipar(id, input);
     }
 
@@ -122,7 +123,7 @@ public class ContaController {
     @ApiResponse(responseCode = "200", description = "Lançamento atualizado")
     @ApiResponse(responseCode = "404", description = "Lançamento não encontrado (ou de outra pessoa)")
     public LancamentoResponse atualizarLancamento(@Parameter(description = "Id do lançamento") @PathVariable UUID id,
-                                                  @RequestBody LancamentoInput input) {
+                                                  @Valid @RequestBody LancamentoInput input) {
         return contaService.atualizarLancamento(id, input);
     }
 }

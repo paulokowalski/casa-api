@@ -627,6 +627,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.2 — 17/12/2026
+
+As contas agora têm os campos obrigatórios validados logo na entrada da API, que devolve 400 com a mensagem do problema antes de chegar ao serviço.
+
+- Bean Validation (@Valid) nos endpoints POST /v1/contas, PUT /v1/contas/{id}, POST /v1/contas/{id}/antecipacao e PATCH /v1/contas/lancamentos/{id}
+- ContaInput valida pessoa, descrição (obrigatória, até 120 caracteres), tipo, valor maior que zero, dia do vencimento de 1 a 31, competenciaInicio obrigatória e juros não negativos
+- Espaços no começo e no fim da descrição da conta passam a ser removidos antes da validação
+- AntecipacaoInput exige a quantidade de parcelas e, quando o valor pago vem preenchido, ele precisa ser maior que zero
+- LancamentoInput recusa valor zero ou negativo
+- Removidas do ContaService as checagens de nulo que a validação do DTO passou a fazer; a mensagem "O valor deve ser maior que zero" virou uma constante reaproveitada
+- Novos testes de validação dos DTOs (EntradasDaContaTest) e de contrato dos endpoints de contas para os casos de 400
+
 ### 10.1.1 — 17/12/2026
 
 As validações de compras e cartões passaram para o Bean Validation nos controllers, então dados inválidos voltam 400 com as mesmas mensagens antes de chegar ao serviço.

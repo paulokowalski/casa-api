@@ -49,7 +49,7 @@ public class ContaLancamento {
     private boolean baixaManual;
 
     public void registrarValorReal(BigDecimal valorReal) {
-        Assert.isTrue(valorReal.signum() > 0, "O valor deve ser maior que zero");
+        Assert.isTrue(valorReal.signum() > 0, Conta.VALOR_MAIOR_QUE_ZERO);
         this.valor = valorReal;
         this.valorEstimado = false;
     }
