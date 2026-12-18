@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.despesa;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -41,9 +42,9 @@ class DespesaServiceTest {
 
     @Test
     void validaOsParametros() {
-        assertThatThrownBy(() -> service.buscarDespesasAnuais("", "ANA")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.buscarDespesasAnuais("2026", " ")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.buscarDespesasAnuais("26", "ANA")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.buscarDespesasAnuais("", "ANA")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> service.buscarDespesasAnuais("2026", " ")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> service.buscarDespesasAnuais("26", "ANA")).isInstanceOf(RegraDeNegocioException.class);
         verifyNoInteractions(repository);
     }
 }

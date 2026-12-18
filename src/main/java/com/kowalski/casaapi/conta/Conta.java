@@ -1,12 +1,12 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -90,15 +90,15 @@ public class Conta {
     }
 
     public void alterar(DadosDaConta dados) {
-        Assert.hasText(dados.descricao(), "A descrição é obrigatória");
-        Assert.isTrue(dados.descricao().trim().length() <= TAMANHO_MAXIMO_DESCRICAO,
+        Regra.exigirTexto(dados.descricao(), "A descrição é obrigatória");
+        Regra.exigir(dados.descricao().trim().length() <= TAMANHO_MAXIMO_DESCRICAO,
                 "A descrição deve ter até " + TAMANHO_MAXIMO_DESCRICAO + " caracteres");
-        Assert.notNull(dados.tipo(), "O tipo é obrigatório (RECORRENTE, PARCELADA ou UNICA)");
-        Assert.isTrue(dados.valor() != null && dados.valor().signum() > 0, VALOR_MAIOR_QUE_ZERO);
-        Assert.isTrue(dados.diaVencimento() != null && dados.diaVencimento() >= 1 && dados.diaVencimento() <= 31,
+        Regra.exigirInformado(dados.tipo(), "O tipo é obrigatório (RECORRENTE, PARCELADA ou UNICA)");
+        Regra.exigir(dados.valor() != null && dados.valor().signum() > 0, VALOR_MAIOR_QUE_ZERO);
+        Regra.exigir(dados.diaVencimento() != null && dados.diaVencimento() >= 1 && dados.diaVencimento() <= 31,
                 "O dia do vencimento deve estar entre 1 e 31");
-        Assert.isTrue(dados.jurosMes() == null || dados.jurosMes().signum() >= 0, "Os juros não podem ser negativos");
-        Assert.notNull(dados.inicio(), "O primeiro mês é obrigatório");
+        Regra.exigir(dados.jurosMes() == null || dados.jurosMes().signum() >= 0, "Os juros não podem ser negativos");
+        Regra.exigirInformado(dados.inicio(), "O primeiro mês é obrigatório");
 
         Periodo periodo = switch (dados.tipo()) {
             case PARCELADA -> manterEncerramento(periodoParcelado(dados, parcelasAntecipadas), dados.inicio());
@@ -169,16 +169,16 @@ public class Conta {
     }
 
     public void anteciparUltimas(int quantidade, LocalDate mesAtual) {
-        Assert.isTrue(tipo == TipoConta.PARCELADA, "Só dá para antecipar parcelas de uma conta parcelada");
+        Regra.exigir(tipo == TipoConta.PARCELADA, "Só dá para antecipar parcelas de uma conta parcelada");
         int maximo = parcelasAntecipaveisEm(mesAtual);
-        Assert.isTrue(maximo > 0, "Não há parcelas futuras para antecipar");
-        Assert.isTrue(quantidade >= 1 && quantidade <= maximo, "Dá para antecipar de 1 a " + maximo + " parcelas");
+        Regra.exigir(maximo > 0, "Não há parcelas futuras para antecipar");
+        Regra.exigir(quantidade >= 1 && quantidade <= maximo, "Dá para antecipar de 1 a " + maximo + " parcelas");
         parcelasAntecipadas += quantidade;
         competenciaFim = competenciaFim.minusMonths(quantidade);
     }
 
     public void desfazerAntecipacao() {
-        Assert.isTrue(parcelasAntecipadas > 0, "Esta conta não tem parcelas antecipadas");
+        Regra.exigir(parcelasAntecipadas > 0, "Esta conta não tem parcelas antecipadas");
         if (!foiEncerradaAntesDoFim()) competenciaFim = competenciaFim.plusMonths(parcelasAntecipadas);
         parcelasAntecipadas = 0;
     }
@@ -213,12 +213,12 @@ public class Conta {
     }
 
     private static Periodo periodoParcelado(DadosDaConta dados, int antecipadas) {
-        Assert.isTrue(dados.totalParcelas() != null && dados.totalParcelas() >= 1, "Informe o total de parcelas");
+        Regra.exigir(dados.totalParcelas() != null && dados.totalParcelas() >= 1, "Informe o total de parcelas");
         int inicial = Objects.requireNonNullElse(dados.parcelaInicial(), 1);
         int total = dados.totalParcelas();
-        Assert.isTrue(total <= MAXIMO_DE_PARCELAS, "O total de parcelas deve ser no máximo " + MAXIMO_DE_PARCELAS);
-        Assert.isTrue(inicial >= 1 && inicial <= total, "A parcela atual deve estar entre 1 e o total de parcelas");
-        Assert.isTrue(total - inicial >= antecipadas,
+        Regra.exigir(total <= MAXIMO_DE_PARCELAS, "O total de parcelas deve ser no máximo " + MAXIMO_DE_PARCELAS);
+        Regra.exigir(inicial >= 1 && inicial <= total, "A parcela atual deve estar entre 1 e o total de parcelas");
+        Regra.exigir(total - inicial >= antecipadas,
                 "Esta conta tem " + antecipadas + " parcelas antecipadas: desfaça a antecipação antes de diminuir as parcelas");
         return new Periodo(dados.inicio().plusMonths((long) total - inicial - antecipadas), inicial, total);
     }
@@ -226,13 +226,13 @@ public class Conta {
     private Periodo manterEncerramento(Periodo novo, LocalDate novoInicio) {
         if (tipo != TipoConta.PARCELADA || competenciaFim == null || !foiEncerradaAntesDoFim()) return novo;
         if (!competenciaFim.isBefore(novo.fim())) return novo;
-        Assert.isTrue(!competenciaFim.isBefore(novoInicio),
+        Regra.exigir(!competenciaFim.isBefore(novoInicio),
                 "Esta conta foi encerrada em " + MES_ANO.format(competenciaFim) + ": o primeiro mês não pode ser depois disso");
         return new Periodo(competenciaFim, novo.parcelaInicial(), novo.totalParcelas());
     }
 
     private static Periodo periodoRecorrente(DadosDaConta dados) {
-        Assert.isTrue(dados.fim() == null || !dados.fim().isBefore(dados.inicio()), "O último mês deve ser depois do primeiro");
+        Regra.exigir(dados.fim() == null || !dados.fim().isBefore(dados.inicio()), "O último mês deve ser depois do primeiro");
         return new Periodo(dados.fim(), null, null);
     }
 

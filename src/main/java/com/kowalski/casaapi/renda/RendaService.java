@@ -1,10 +1,10 @@
 package com.kowalski.casaapi.renda;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,7 +18,7 @@ public class RendaService {
 
     @Transactional(readOnly = true)
     public RendaResponse obter(Long pessoaId, LocalDate competencia) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
         return rendaRepository
                 .findFirstByIdPessoaIdAndIdCompetenciaLessThanEqualOrderByIdCompetenciaDesc(pessoaId, competencia)
                 .filter(renda -> renda.getValor().signum() > 0)
@@ -29,7 +29,7 @@ public class RendaService {
 
     @Transactional
     public RendaResponse salvar(Long pessoaId, LocalDate competencia, RendaInput input) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
         pessoaService.garantirQueExiste(pessoaId);
         var id = new RendaMensal.Id(pessoaId, competencia);
         var valor = input == null || input.semValorProprio() ? BigDecimal.ZERO : input.valor();

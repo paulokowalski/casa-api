@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -23,7 +24,7 @@ class ContaTest {
         assertThat(Conta.nova(dados(TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), null, 1, 600), AGORA).getCompetenciaFim())
                 .isEqualTo(LocalDate.of(2075, 12, 1));
         assertThatThrownBy(() -> Conta.nova(dados(TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), null, 1, 601), AGORA))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O total de parcelas deve ser no máximo 600");
     }
 

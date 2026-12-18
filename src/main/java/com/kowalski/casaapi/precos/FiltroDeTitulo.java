@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.precos;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import java.text.Normalizer;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,13 +26,13 @@ public final class FiltroDeTitulo {
             String termo = normalizar(digitado);
             if (termo.isEmpty()) continue;
             if (termo.length() > MAX_LETRAS_TERMO) {
-                throw new IllegalArgumentException(campo + ": cada termo pode ter até " + MAX_LETRAS_TERMO + " letras");
+                throw new RegraDeNegocioException(campo + ": cada termo pode ter até " + MAX_LETRAS_TERMO + " letras");
             }
             validarExpressao(termo, campo);
             termos.add(termo);
         }
         if (termos.size() > MAX_TERMOS) {
-            throw new IllegalArgumentException(campo + ": no máximo " + MAX_TERMOS + " termos");
+            throw new RegraDeNegocioException(campo + ": no máximo " + MAX_TERMOS + " termos");
         }
         return List.copyOf(termos);
     }
@@ -47,7 +48,7 @@ public final class FiltroDeTitulo {
         try {
             Pattern.compile(termo);
         } catch (PatternSyntaxException _) {
-            throw new IllegalArgumentException(campo + ": termo inválido \"" + termo + "\" (confira parênteses e barras)");
+            throw new RegraDeNegocioException(campo + ": termo inválido \"" + termo + "\" (confira parênteses e barras)");
         }
     }
 }

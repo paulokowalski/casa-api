@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.support.Login;
@@ -53,14 +54,14 @@ class CompraInputTest {
     void listaDePessoasSoComVirgulasERecusadaPelaRegraDaCompra() {
         assertThat(mensagens(input(" , ", "100.00", 1))).isEmpty();
         assertThatThrownBy(() -> input(" , ", "100.00", 1).validar())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O nome da pessoa é obrigatório");
     }
 
     @Test
     void valorComMaisDeDuasCasasERecusado() {
         assertThatThrownBy(() -> input("Ana", "10.005", 1).validar())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O valor do produto deve ter no máximo 2 casas decimais");
         assertThatNoException().isThrownBy(() -> input("Ana", "10.5000", 1).validar());
     }
@@ -98,13 +99,13 @@ class CompraInputTest {
     @Test
     void nomeDePessoaSoComVirgulasERecusadoComoErroDeValidacao() {
         assertThatThrownBy(() -> validarEDividir(input(",", "100.00", 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
     void nomeDePessoaSoComVirgulasEEspacosERecusadoComoErroDeValidacao() {
         assertThatThrownBy(() -> validarEDividir(input(" , , ", "100.00", 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
@@ -200,14 +201,14 @@ class CompraInputTest {
     @Test
     void mesmaPessoaRepetidaERecusada() {
         assertThatThrownBy(() -> input("Ana,Ana", "100.00", 1).dividirEntrePessoas())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A mesma pessoa aparece mais de uma vez na compra");
     }
 
     @Test
     void mesmaPessoaComMaiusculasEEspacosDiferentesERecusada() {
         assertThatThrownBy(() -> input("Ana, ANA ,Bruno", "100.00", 1).dividirEntrePessoas())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A mesma pessoa aparece mais de uma vez na compra");
     }
 
@@ -244,17 +245,17 @@ class CompraInputTest {
     @Test
     void dividirSemPessoaERecusado() {
         assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA).dividirEntrePessoas())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O nome da pessoa é obrigatório");
     }
 
     @Test
     void divisaoEmQueAlgumaParteFicariaComZeroERecusada() {
         assertThatThrownBy(() -> input("Ana,Bruno,Caio", "0.01", 1).dividirEntrePessoas())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O valor é pequeno demais para dividir entre 3 pessoas: alguma parte ficaria com R$ 0,00");
         assertThatThrownBy(() -> input("Ana,Bruno,Caio", "-0.02", 1).dividirEntrePessoas())
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
@@ -269,10 +270,10 @@ class CompraInputTest {
     @Test
     void parcelamentoEmQueAlgumaParcelaFicariaComZeroERecusado() {
         assertThatThrownBy(() -> input("Ana", "0.01", 3).validar())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O valor é pequeno demais para 3 parcelas: alguma parcela ficaria com R$ 0,00");
         assertThatThrownBy(() -> input("Ana", "-0.02", 3).validar())
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatNoException().isThrownBy(() -> input("Ana", "0.03", 3).validar());
     }
 
@@ -282,7 +283,7 @@ class CompraInputTest {
 
         assertThatNoException().isThrownBy(compra::validar);
         assertThatThrownBy(compra::dividirEntrePessoas)
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O valor é pequeno demais para 3 parcelas: alguma parcela ficaria com R$ 0,00");
         assertThatNoException().isThrownBy(() -> validarEDividir(input("Ana,Bruno", "0.06", 3)));
     }
@@ -290,7 +291,7 @@ class CompraInputTest {
     @Test
     void compraDeValorZeroERecusadaEEstornoContinuaValendo() {
         assertThatThrownBy(() -> input("Ana", "0.00", 1).validar())
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O valor do produto não pode ser zero");
         assertThatNoException().isThrownBy(() -> input("Ana", "-0.01", 1).validar());
     }

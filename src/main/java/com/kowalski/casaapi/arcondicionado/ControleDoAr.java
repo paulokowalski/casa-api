@@ -1,12 +1,13 @@
 package com.kowalski.casaapi.arcondicionado;
 
+import com.kowalski.casaapi.comum.Regra;
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.homeassistant.HomeAssistantProperties;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.util.Assert;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
@@ -47,13 +48,13 @@ public class ControleDoAr {
             case LIGAR -> "turn_on";
             case DESLIGAR -> "turn_off";
             case TEMPERATURA -> {
-                Assert.isTrue(c.temperatura() != null && c.temperatura() >= TEMPERATURA_MINIMA
+                Regra.exigir(c.temperatura() != null && c.temperatura() >= TEMPERATURA_MINIMA
                         && c.temperatura() <= TEMPERATURA_MAXIMA, "Temperatura deve ficar entre 16 e 30 °C");
                 corpo.put("temperature", c.temperatura());
                 yield "set_temperature";
             }
             case MODO -> {
-                Assert.isTrue(c.modo() != null && MODOS.contains(c.modo()), "Modo deve ser um de " + MODOS);
+                Regra.exigir(c.modo() != null && MODOS.contains(c.modo()), "Modo deve ser um de " + MODOS);
                 corpo.put("hvac_mode", c.modo());
                 yield "set_hvac_mode";
             }
@@ -67,7 +68,7 @@ public class ControleDoAr {
         } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
             throw new ServicoIndisponivelException("O Home Assistant recusou o token (HA_TOKEN)", e);
         } catch (HttpClientErrorException e) {
-            throw new IllegalArgumentException("O ar não aceitou esse comando", e);
+            throw new RegraDeNegocioException("O ar não aceitou esse comando", e);
         } catch (HttpServerErrorException e) {
             throw new ServicoIndisponivelException(
                     "O Home Assistant não conseguiu falar com o ar; tente de novo ou veja o aparelho no app do fabricante", e);

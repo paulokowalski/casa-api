@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.geracao;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +56,7 @@ public class GeracaoService {
         SortedMap<YearMonth, BigDecimal> producao = relatorio.producaoPorCompetencia();
         YearMonth mesAtual = YearMonth.now(relogio);
         if (producao.lastKey().isAfter(mesAtual))
-            throw new IllegalArgumentException("O relatório tem produção em um mês que ainda não chegou: " + producao.lastKey());
+            throw new RegraDeNegocioException("O relatório tem produção em um mês que ainda não chegou: " + producao.lastKey());
         Instant agora = relogio.instant();
         Map<YearMonth, GeracaoSolarMensal> existentes = importadas
                 .findAllById(producao.keySet().stream().map(m -> m.atDay(1)).toList()).stream()

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.carro.CarroService;
 import com.kowalski.casaapi.carro.ValorFipeDoMes;
 import com.kowalski.casaapi.carro.ValorRegistrado;
@@ -62,7 +63,7 @@ class VeiculoServiceTest {
         when(veiculos.existsByCodigoFipe("005329-5")).thenReturn(true);
 
         assertThatThrownBy(() -> service.criar(AMAROK_DA_CASA))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("já está cadastrado");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("já está cadastrado");
         verify(tabelaFipe, never()).consultar(anyString(), anyString());
     }
 
@@ -71,7 +72,7 @@ class VeiculoServiceTest {
         when(tabelaFipe.consultar("005329-5", "2011-3")).thenReturn(AMAROK);
         when(veiculos.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("ux_veiculo_codigo_fipe"));
 
-        assertThatThrownBy(() -> service.criar(AMAROK_DA_CASA)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.criar(AMAROK_DA_CASA)).isInstanceOf(RegraDeNegocioException.class);
         verify(carros, never()).registrar(any());
     }
 

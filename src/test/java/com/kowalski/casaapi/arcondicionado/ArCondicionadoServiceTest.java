@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.arcondicionado;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
@@ -98,7 +99,7 @@ class ArCondicionadoServiceTest {
         void modoDesconhecidoERecusadoSemGravarNenhum() {
             assertThatThrownBy(() -> service.registrar(new Envio(List.of(leitura(QUARTO, "Q", "cool", 23.0, 25.0, null),
                     leitura("climate.b", "B", "turbo", 23.0, 25.0, null)))))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("modo");
+                    .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("modo");
             verify(repository, never()).gravar(any(), any(), any(), any());
         }
 
@@ -338,10 +339,10 @@ class ArCondicionadoServiceTest {
 
         @Test
         void intervaloInvertidoOuLongoDemaisERecusado() {
-            assertThatThrownBy(() -> service.dias(HOJE, HOJE.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.dias(HOJE.minusDays(366), HOJE)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.horas(HOJE, HOJE.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.horas(HOJE.minusDays(366), HOJE)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> service.dias(HOJE, HOJE.minusDays(1))).isInstanceOf(RegraDeNegocioException.class);
+            assertThatThrownBy(() -> service.dias(HOJE.minusDays(366), HOJE)).isInstanceOf(RegraDeNegocioException.class);
+            assertThatThrownBy(() -> service.horas(HOJE, HOJE.minusDays(1))).isInstanceOf(RegraDeNegocioException.class);
+            assertThatThrownBy(() -> service.horas(HOJE.minusDays(366), HOJE)).isInstanceOf(RegraDeNegocioException.class);
             assertThat(service.dias(HOJE.minusDays(365), HOJE)).isEmpty();
         }
 

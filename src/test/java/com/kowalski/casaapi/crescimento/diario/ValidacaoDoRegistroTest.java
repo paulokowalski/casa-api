@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.diario;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.ItemLinhaDoTempo;
@@ -82,7 +83,7 @@ class ValidacaoDoRegistroTest {
 
     private void recusa(RegistroInput dados, String mensagem) {
         assertThatThrownBy(() -> service.salvar(crianca, null, dados))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(mensagem);
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage(mensagem);
     }
 
 

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.foto;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
@@ -45,8 +46,8 @@ public class FotoService {
 
     public FotoResponse enviar(UUID criancaId, byte[] dados) {
         Crianca c = Objects.requireNonNull(tx.execute(_ -> crianca(criancaId, true)));
-        if (dados == null || dados.length == 0) throw new IllegalArgumentException("Escolha uma foto");
-        if (dados.length > TAMANHO_MAXIMO) throw new IllegalArgumentException("A foto é grande demais. O limite é de 25 MB por foto.");
+        if (dados == null || dados.length == 0) throw new RegraDeNegocioException("Escolha uma foto");
+        if (dados.length > TAMANHO_MAXIMO) throw new RegraDeNegocioException("A foto é grande demais. O limite é de 25 MB por foto.");
         String sha = sha256(dados);
         var existente = tx.execute(_ -> fotos.findByCriancaIdAndSha256(criancaId, sha).map(f -> resposta(f, true)));
         if (existente != null && existente.isPresent()) return existente.get();
@@ -113,14 +114,14 @@ public class FotoService {
     @Transactional
     public void definirFotosDoRegistro(Crianca c, UUID registroId, List<UUID> ids) {
         List<UUID> lista = ids == null ? List.of() : ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
-        if (lista.size() > MAX_FOTOS_REGISTRO) throw new IllegalArgumentException("Cada registro pode ter até " + MAX_FOTOS_REGISTRO + " fotos");
+        if (lista.size() > MAX_FOTOS_REGISTRO) throw new RegraDeNegocioException("Cada registro pode ter até " + MAX_FOTOS_REGISTRO + " fotos");
         java.util.Map<UUID, Foto> porId = new java.util.HashMap<>();
         fotos.findAllById(lista).forEach(f -> porId.put(f.getId(), f));
         for (int i = 0; i < lista.size(); i++) {
             Foto f = porId.get(lista.get(i));
-            if (f == null || !f.getCriancaId().equals(c.getId())) throw new IllegalArgumentException("Foto não encontrada para esta criança");
+            if (f == null || !f.getCriancaId().equals(c.getId())) throw new RegraDeNegocioException("Foto não encontrada para esta criança");
             if (f.getRegistroId() != null && !f.getRegistroId().equals(registroId))
-                throw new IllegalArgumentException("Uma das fotos já está em outro registro");
+                throw new RegraDeNegocioException("Uma das fotos já está em outro registro");
             f.setRegistroId(registroId);
             f.setOrdem((short) i);
         }
@@ -160,7 +161,7 @@ public class FotoService {
 
     public void exigirDaCrianca(UUID fotoId, UUID criancaId) {
         fotos.findById(fotoId).filter(f -> f.getCriancaId().equals(criancaId))
-                .orElseThrow(() -> new IllegalArgumentException("A foto de perfil precisa ser uma foto desta criança"));
+                .orElseThrow(() -> new RegraDeNegocioException("A foto de perfil precisa ser uma foto desta criança"));
     }
 
     public FotoResponse resposta(UUID fotoId) {

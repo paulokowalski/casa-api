@@ -49,6 +49,11 @@ class ApiExceptionHandlerValidacaoTest {
                     "duplicate key", new java.sql.SQLException("duplicate key", "23505"), "uq_tipo_lancamento_nome"));
         }
 
+        @PostMapping("/regra")
+        void regraRecusada() {
+            throw new RegraDeNegocioException("Cada bebê no colo precisa de um adulto");
+        }
+
         @PostMapping("/repetido")
         void outroRepetido() {
             throw new DataIntegrityViolationException("duplicate key", new org.hibernate.exception.ConstraintViolationException(
@@ -96,5 +101,12 @@ class ApiExceptionHandlerValidacaoTest {
         mvc.perform(get("/parcelas").param("quantidade", "0"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.mensagem").value("Informe ao menos uma parcela"));
+    }
+
+    @Test
+    void regraDeNegocioRecusadaResponde400ComAMensagemDaRegra() throws Exception {
+        mvc.perform(post("/regra"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("Cada bebê no colo precisa de um adulto"));
     }
 }

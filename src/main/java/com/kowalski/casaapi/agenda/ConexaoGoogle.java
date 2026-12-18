@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.agenda;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.agenda.GoogleDtos.*;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import lombok.RequiredArgsConstructor;
@@ -67,17 +68,17 @@ public class ConexaoGoogle {
         Codigo codigo = lerCodigo(dados == null ? null : dados.endereco());
         Pendente pendente = pendentes.remove(pessoaId);
         if (pendente == null || pendente.criadoEm().plus(VALIDADE_DO_PEDIDO).isBefore(Instant.now(relogio)))
-            throw new IllegalArgumentException("O pedido expirou. Clique em \"Conectar Google\" de novo.");
+            throw new RegraDeNegocioException("O pedido expirou. Clique em \"Conectar Google\" de novo.");
         if (codigo.estado() != null && !codigo.estado().equals(pendente.estado()))
-            throw new IllegalArgumentException("Esse endereço é de outro pedido. Clique em \"Conectar Google\" de novo.");
+            throw new RegraDeNegocioException("Esse endereço é de outro pedido. Clique em \"Conectar Google\" de novo.");
         Token token;
         try {
             token = google.trocarCodigo(codigo.codigo(), pendente.verificador());
         } catch (GoogleApi.AcessoNegado e) {
-            throw new IllegalArgumentException("O Google não aceitou o código. Clique em \"Conectar Google\" de novo.");
+            throw new RegraDeNegocioException("O Google não aceitou o código. Clique em \"Conectar Google\" de novo.");
         }
         if (token.refreshToken() == null)
-            throw new IllegalArgumentException("O Google não mandou o acesso permanente. Tire o acesso do app em "
+            throw new RegraDeNegocioException("O Google não mandou o acesso permanente. Tire o acesso do app em "
                     + "myaccount.google.com/permissions e conecte de novo.");
         String email = google.calendarios(token.accessToken()).stream().filter(c -> Boolean.TRUE.equals(c.primary()))
                 .map(Calendario::id).findFirst().orElse(null);
@@ -93,7 +94,7 @@ public class ConexaoGoogle {
 
     public void sincronizar() {
         Long pessoaId = eu();
-        if (!contas.existsById(pessoaId)) throw new IllegalArgumentException("Conecte o Google antes");
+        if (!contas.existsById(pessoaId)) throw new RegraDeNegocioException("Conecte o Google antes");
         sincronizacao.sincronizarEmSegundoPlano(pessoaId);
     }
 
@@ -116,18 +117,18 @@ public class ConexaoGoogle {
     }
 
     static Codigo lerCodigo(String texto) {
-        if (texto == null || texto.isBlank()) throw new IllegalArgumentException("Cole o endereço da página que abriu depois de autorizar");
+        if (texto == null || texto.isBlank()) throw new RegraDeNegocioException("Cole o endereço da página que abriu depois de autorizar");
         String t = texto.strip();
-        if (t.contains("error=")) throw new IllegalArgumentException("O acesso não foi autorizado no Google");
+        if (t.contains("error=")) throw new RegraDeNegocioException("O acesso não foi autorizado no Google");
         if (t.contains("code=")) {
             var parametros = UriComponentsBuilder.fromUriString(t).build().getQueryParams();
             String codigo = parametros.getFirst("code");
-            if (codigo == null || codigo.isBlank()) throw new IllegalArgumentException("Não achei o código no endereço colado");
+            if (codigo == null || codigo.isBlank()) throw new RegraDeNegocioException("Não achei o código no endereço colado");
             String estado = parametros.getFirst("state");
             return new Codigo(decodificar(codigo), estado == null ? null : decodificar(estado));
         }
         if (t.matches("[A-Za-z0-9/_.\\-]{10,}")) return new Codigo(t, null);
-        throw new IllegalArgumentException("Não reconheci o endereço. Copie o endereço inteiro da página do 127.0.0.1");
+        throw new RegraDeNegocioException("Não reconheci o endereço. Copie o endereço inteiro da página do 127.0.0.1");
     }
 
     private static String decodificar(String s) {
@@ -135,7 +136,7 @@ public class ConexaoGoogle {
     }
 
     private void exigirConfigurado() {
-        if (!props.configurado()) throw new IllegalArgumentException("O Google Agenda não está configurado no servidor");
+        if (!props.configurado()) throw new RegraDeNegocioException("O Google Agenda não está configurado no servidor");
     }
 
     private Long eu() {

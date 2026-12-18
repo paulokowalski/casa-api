@@ -22,9 +22,9 @@ class CompetenciasTest {
     @Test
     void formatoInvalidoDizQualCampo() {
         assertThatThrownBy(() -> Competencias.parse("11/2026", "ate"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ate");
-        assertThatThrownBy(() -> Competencias.parse(null, "de")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> Competencias.de(2026, 13)).isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("ate");
+        assertThatThrownBy(() -> Competencias.parse(null, "de")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> Competencias.de(2026, 13)).isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.fatura;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import com.kowalski.casaapi.pessoa.PessoaService;
@@ -79,7 +80,7 @@ class FaturaServiceTest {
     @Test
     void obterSemPessoaEhRecusado() {
         assertThatThrownBy(() -> fatura.obter(null, NOV))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A pessoa é obrigatória");
         verifyNoInteractions(faturaRepository);
     }
@@ -132,7 +133,7 @@ class FaturaServiceTest {
     @Test
     void salvarSemPessoaEhRecusado() {
         assertThatThrownBy(() -> fatura.salvar(null, NOV, new FaturaInput(true, DIA_10)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A pessoa é obrigatória");
         verifyNoInteractions(pessoaService, faturaRepository);
     }

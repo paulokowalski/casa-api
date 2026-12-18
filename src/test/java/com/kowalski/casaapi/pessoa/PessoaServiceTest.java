@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.pessoa;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.support.Login;
 import org.junit.jupiter.api.AfterEach;
@@ -160,7 +161,7 @@ class PessoaServiceTest {
         when(repository.findByNomeIgnoreCase("ZECA")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.buscarPorNome(" ZECA "))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Não existe pessoa cadastrada com o nome ZECA");
     }
 
@@ -177,7 +178,7 @@ class PessoaServiceTest {
         when(repository.findByNomeIgnoreCase("Ana")).thenReturn(Optional.of(Login.pessoa(9, "ANA")));
 
         assertThatThrownBy(() -> service.criar(new PessoaInput(" Ana ", "nova@x.com", null, null, null, null, null)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Já existe uma pessoa com este nome.");
         verify(repository, never()).save(any());
     }
@@ -197,7 +198,7 @@ class PessoaServiceTest {
         when(repository.findByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.of(Login.pessoa(9, "OUTRA")));
 
         assertThatThrownBy(() -> service.criar(new PessoaInput("Ana", "ana@x.com", null, null, null, null, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Já existe uma pessoa com este e-mail.");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Já existe uma pessoa com este e-mail.");
     }
 
     @Test
@@ -207,7 +208,7 @@ class PessoaServiceTest {
         when(repository.findByEmailIgnoreCase("bruno@x.com")).thenReturn(Optional.of(Login.pessoa(Login.BRUNO_ID, "BRUNO")));
 
         assertThatThrownBy(() -> service.atualizar(Login.ANA_ID, new PessoaInput("Ana Nova", " bruno@x.com ", null, null, null, null, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Já existe uma pessoa com este e-mail.");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Já existe uma pessoa com este e-mail.");
 
         assertThat(ana.getEmail()).isEqualTo(emailDaAna);
         assertThat(ana.getNome()).isEqualTo("ANA");
@@ -229,10 +230,10 @@ class PessoaServiceTest {
         cadastrada(Login.ADMIN_ID, "ADMIN");
 
         assertThatThrownBy(() -> service.atualizar(Login.ADMIN_ID, new PessoaInput("Admin", "a@x.com", null, Papel.USUARIO, null, null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.atualizar(Login.ADMIN_ID, new PessoaInput("Admin", "a@x.com", null, null, false, null, null)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.excluir(Login.ADMIN_ID)).isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> service.excluir(Login.ADMIN_ID)).isInstanceOf(RegraDeNegocioException.class);
         verify(repository, never()).delete(any());
     }
 

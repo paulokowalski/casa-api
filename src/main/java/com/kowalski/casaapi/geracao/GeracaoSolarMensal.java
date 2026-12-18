@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.geracao;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -45,9 +46,9 @@ public class GeracaoSolarMensal {
 
     void atualizar(BigDecimal energiaKwh, Instant agora) {
         BigDecimal arredondada = arredondada(energiaKwh);
-        if (arredondada.signum() <= 0) throw new IllegalArgumentException("A energia do mês precisa ser maior que zero");
+        if (arredondada.signum() <= 0) throw new RegraDeNegocioException("A energia do mês precisa ser maior que zero");
         if (arredondada.compareTo(ENERGIA_MAXIMA_KWH) > 0)
-            throw new IllegalArgumentException("A energia do mês passa do máximo de " + ENERGIA_MAXIMA_KWH.toPlainString() + " kWh");
+            throw new RegraDeNegocioException("A energia do mês passa do máximo de " + ENERGIA_MAXIMA_KWH.toPlainString() + " kWh");
         this.energiaKwh = arredondada;
         this.importadoEm = agora;
     }

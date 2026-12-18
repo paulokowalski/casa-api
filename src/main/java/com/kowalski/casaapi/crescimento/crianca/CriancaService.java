@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.crianca;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.crianca.CriancaDtos.*;
 import com.kowalski.casaapi.crescimento.familia.AcessoFamilia;
@@ -59,7 +60,7 @@ public class CriancaService {
         c.setCriadoEm(relogio.instant());
         c.setAtualizadoEm(c.getCriadoEm());
         aplicar(c, dados);
-        if (dados.fotoId() != null) throw new IllegalArgumentException("Envie a foto de perfil depois de cadastrar a criança");
+        if (dados.fotoId() != null) throw new RegraDeNegocioException("Envie a foto de perfil depois de cadastrar a criança");
         return resposta(criancas.save(c), true);
     }
 

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.pihole;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.PiholeRecusouException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
@@ -154,7 +155,7 @@ public class ClientePihole {
             case HttpClientErrorException.Unauthorized _ -> senhaRecusada();
             case HttpClientErrorException.NotFound _ -> new RecursoNaoEncontradoException("Não encontrado no Pi-hole");
             case HttpClientErrorException.BadRequest erro ->
-                    new IllegalArgumentException("O Pi-hole recusou o pedido: " + mensagemDoPihole(erro));
+                    new RegraDeNegocioException("O Pi-hole recusou o pedido: " + mensagemDoPihole(erro));
             case HttpClientErrorException.Forbidden erro ->
                     new PiholeRecusouException("O Pi-hole não permitiu essa ação: " + mensagemDoPihole(erro));
             case HttpClientErrorException.Conflict erro ->

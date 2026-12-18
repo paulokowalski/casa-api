@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.support.Login;
 import org.junit.jupiter.api.Test;
 
@@ -60,10 +61,10 @@ class CompraTest {
         Compra compra = cancelada();
 
         assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 2/6 DE 100,05]", "50.00", 2)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O valor de uma compra cancelada não pode ser mudado; reverta o cancelamento para editar o valor");
         assertThatThrownBy(() -> compra.alterar(dados("tv", "90.00", 6)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThat(compra.getValorProduto()).isEqualByComparingTo("33.37");
     }
 
@@ -96,9 +97,9 @@ class CompraTest {
         Compra compra = cancelada();
 
         assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 7/6 DE 100,05]", "116.72", 7)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 0/6 DE 100,05]", "0.00", 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThat(compra.getValorProduto()).isEqualByComparingTo("33.37");
     }
 
@@ -111,7 +112,7 @@ class CompraTest {
 
         assertThat(compra.getNomeProduto()).isEqualTo("TELEVISÃO [CANCELADA 2/6 DE 99,96]");
         assertThatThrownBy(() -> compra.alterar(dados("televisão [CANCELADA 2/6 DE 500,00]", "33.32", 2)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
@@ -132,9 +133,9 @@ class CompraTest {
 
         assertThat(compra.getValorProduto()).isEqualByComparingTo("50.04");
         assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 4/6 DE 100,05]", "70.00", 4)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> compra.alterar(dados("tv [CANCELADA 4/6 DE 200,00]", "133.36", 4)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test

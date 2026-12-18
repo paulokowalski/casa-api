@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
@@ -216,7 +217,7 @@ class CartaoServiceTest {
         when(cartoes.existsByNomeIgnoreCaseAndIdNot("C6", c.getId())).thenReturn(true);
 
         assertThatThrownBy(() -> service.atualizar(c.getId(), new CartaoInput("C6", 5)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Já existe um cartão com esse nome");
         assertThat(c.getNome()).isEqualTo("NUBANK");
     }
@@ -234,7 +235,7 @@ class CartaoServiceTest {
         when(compras.countByTipoLancamentoId(c.getId())).thenReturn(1L);
 
         assertThatThrownBy(() -> service.excluir(c.getId()))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O cartão tem 1 compra e não pode ser excluído");
         verify(cartoes, never()).delete(any());
     }

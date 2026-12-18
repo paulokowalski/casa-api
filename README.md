@@ -627,6 +627,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.11 — 17/12/2026
+
+As regras de negócio da API agora usam uma exceção própria e continuam respondendo 400 com a mesma mensagem, sem mudar o que o usuário vê.
+
+- Nova exceção RegraDeNegocioException e utilitário Regra (exigir, exigirTexto, exigirInformado) em comum, no lugar de IllegalArgumentException e Assert do Spring nos serviços
+- Tratamento da RegraDeNegocioException adicionado ao ApiExceptionHandler e ao CrescimentoExceptionHandler, que continuam respondendo HTTP 400 com a mensagem da regra
+- Refatorados os serviços de agenda/Google, ar-condicionado, compras, cartões, contas, despesas, fatura, geração solar, internet, orçamento, passagens, pessoas, Pi-hole, preços, renda, servidor, veículos/FIPE e ventilação
+- Refatorados os serviços do Crescimento (criança, diário, exame, família, foto, marco, medição e vacina), com uma RegraDeNegocioException própria do módulo
+- Testes atualizados para a nova exceção e novos testes RegraTest e CrescimentoExceptionHandlerTest
+
 ### 10.1.10 — 17/12/2026
 
 As medições, os registros do diário, o álbum e os exames do Crescimento agora são validados já na entrada da API, com as mesmas mensagens de erro de antes.

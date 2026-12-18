@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.vacina;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
@@ -65,7 +66,7 @@ public class VacinaService {
     private VacinaAplicada gravar(Crianca c, String vacinaId, String nome, LocalDate data, String lote, String local) {
         LocalDate hoje = LocalDate.now(relogio);
         if (data == null) data = hoje;
-        if (data.isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
+        if (data.isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
         VacinaAplicada v = repositorio.findByCriancaIdAndVacinaId(c.getId(), vacinaId).orElseGet(() -> {
             VacinaAplicada n = new VacinaAplicada();
             n.setCriancaId(c.getId());

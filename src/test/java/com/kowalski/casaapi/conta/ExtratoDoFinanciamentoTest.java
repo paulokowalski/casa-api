@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.conta.ExtratoDoFinanciamento.Parcela;
 import com.kowalski.casaapi.conta.ExtratoDoFinanciamento.Situacao;
 import org.junit.jupiter.api.Test;
@@ -137,6 +138,6 @@ class ExtratoDoFinanciamentoTest {
         conta.setTipo(TipoConta.RECORRENTE);
 
         assertThatThrownBy(() -> ExtratoDoFinanciamento.de(conta, List.of(), HOJE))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 }

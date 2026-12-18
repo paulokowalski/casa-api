@@ -3,6 +3,7 @@ package com.kowalski.casaapi.crescimento.api;
 import com.kowalski.casaapi.crescimento.comum.ArmazenamentoIndisponivelException;
 import com.kowalski.casaapi.crescimento.comum.FotoInvalidaException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -25,6 +26,11 @@ public class CrescimentoExceptionHandler {
     @ExceptionHandler(NaoEncontradoException.class)
     public ResponseEntity<ErroCrescimento> naoEncontrado(NaoEncontradoException e) {
         return erro(HttpStatus.NOT_FOUND, e.getMessage());
+    }
+
+    @ExceptionHandler(RegraDeNegocioException.class)
+    public ResponseEntity<ErroCrescimento> regraRecusada(RegraDeNegocioException e) {
+        return erro(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     @ExceptionHandler(SemPermissaoException.class)

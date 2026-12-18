@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.passagens;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Data;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,7 @@ class RotasPassagemServiceTest {
         when(repository.existe("Viagem", null)).thenReturn(true);
 
         assertThatThrownBy(() -> service.criar(rota("Viagem")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Já existe uma rota chamada \"Viagem\"");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Já existe uma rota chamada \"Viagem\"");
         verify(repository, never()).inserir(any());
     }
 

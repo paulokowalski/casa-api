@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.diario;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.Lugar;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.TipoLugar;
@@ -125,26 +126,26 @@ public class RegistroService {
 
     @Transactional
     public RegistroResponse salvar(Crianca c, Registro existente, RegistroInput d) {
-        if (d.data().isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
+        if (d.data().isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
         String texto = vazioViraNulo(d.texto());
         boolean consulta = d.tipo() == TipoRegistro.CONSULTA;
         String profissional = consulta ? vazioViraNulo(d.profissional()) : null;
         LocalDate retorno = consulta ? d.proximaConsulta() : null;
         if (retorno != null && (retorno.isBefore(d.data()) || retorno.isAfter(d.data().plusYears(2))))
-            throw new IllegalArgumentException("O retorno deve ser depois da consulta (até 2 anos)");
+            throw new RegraDeNegocioException("O retorno deve ser depois da consulta (até 2 anos)");
 
         Lugar lugar = null;
         String chave = d.albumChave() == null || d.albumChave().isBlank() ? null : d.albumChave().trim();
         String tituloEspecial = null;
         if (chave != null) {
             tituloEspecial = vazioViraNulo(d.albumTitulo());
-            lugar = CatalogoAlbum.lugar(chave, tituloEspecial).orElseThrow(() -> new IllegalArgumentException("Lugar do álbum desconhecido: " + chave));
-            if (lugar.tipo() == TipoLugar.ESPECIAL && tituloEspecial == null) throw new IllegalArgumentException("Dê um nome para o momento especial");
+            lugar = CatalogoAlbum.lugar(chave, tituloEspecial).orElseThrow(() -> new RegraDeNegocioException("Lugar do álbum desconhecido: " + chave));
+            if (lugar.tipo() == TipoLugar.ESPECIAL && tituloEspecial == null) throw new RegraDeNegocioException("Dê um nome para o momento especial");
             if (lugar.tipo() != TipoLugar.ESPECIAL) tituloEspecial = null;
             registros.findByCriancaIdAndAlbumChave(c.getId(), chave)
                     .filter(outro -> existente == null || !outro.getId().equals(existente.getId()))
                     .ifPresent(outro -> {
-                        throw new IllegalArgumentException("Este lugar do álbum já tem um registro; altere o existente");
+                        throw new RegraDeNegocioException("Este lugar do álbum já tem um registro; altere o existente");
                     });
         }
 
@@ -152,10 +153,10 @@ public class RegistroService {
         if (fotoIds == null) fotoIds = existente == null ? List.of()
                 : fotos.doRegistros(List.of(existente.getId())).getOrDefault(existente.getId(), List.of()).stream().map(FotoResponse::id).toList();
         boolean temMedida = d.pesoKg() != null || d.comprimentoCm() != null || d.perimetroCm() != null;
-        if (lugar != null && fotoIds.isEmpty()) throw new IllegalArgumentException("Escolha pelo menos uma foto para o álbum");
-        if (d.tipo() == TipoRegistro.PESAGEM && !temMedida) throw new IllegalArgumentException("Informe pelo menos uma medida");
+        if (lugar != null && fotoIds.isEmpty()) throw new RegraDeNegocioException("Escolha pelo menos uma foto para o álbum");
+        if (d.tipo() == TipoRegistro.PESAGEM && !temMedida) throw new RegraDeNegocioException("Informe pelo menos uma medida");
         if (d.tipo() == TipoRegistro.MOMENTO && texto == null && fotoIds.isEmpty())
-            throw new IllegalArgumentException("Escreva algo ou escolha uma foto");
+            throw new RegraDeNegocioException("Escreva algo ou escolha uma foto");
 
         Registro r = existente != null ? existente : new Registro();
         if (existente == null) {
@@ -179,7 +180,7 @@ public class RegistroService {
         try {
             r = registros.saveAndFlush(r);
         } catch (DataIntegrityViolationException _) {
-            throw new IllegalArgumentException("Este lugar do álbum já tem um registro; altere o existente");
+            throw new RegraDeNegocioException("Este lugar do álbum já tem um registro; altere o existente");
         }
         fotos.definirFotosDoRegistro(c, r.getId(), fotoIds);
         return resposta(c, r);

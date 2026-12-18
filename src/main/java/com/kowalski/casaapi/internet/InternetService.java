@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.internet;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.servidor.ServidorService;
 import com.kowalski.casaapi.servidor.EventosHost;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
@@ -9,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.util.Assert;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -202,8 +202,8 @@ public class InternetService {
     }
 
     private static void validar(LocalDate de, LocalDate ate) {
-        Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
-        Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
+        Regra.exigir(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
+        Regra.exigir(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
     }
 

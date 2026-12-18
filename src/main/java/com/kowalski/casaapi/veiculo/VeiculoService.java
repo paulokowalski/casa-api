@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.carro.CarroService;
 import com.kowalski.casaapi.carro.ValorRegistrado;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
@@ -121,14 +122,14 @@ public class VeiculoService {
         try {
             return veiculos.saveAndFlush(veiculo);
         } catch (DataIntegrityViolationException e) {
-            throw new IllegalArgumentException("Esse carro (código FIPE " + veiculo.getCodigoFipe() + ") já está cadastrado", e);
+            throw new RegraDeNegocioException("Esse carro (código FIPE " + veiculo.getCodigoFipe() + ") já está cadastrado", e);
         }
     }
 
     private void garantirCodigoLivre(String codigoFipe, UUID id) {
         boolean emUso = id == null ? veiculos.existsByCodigoFipe(codigoFipe) : veiculos.existsByCodigoFipeAndIdNot(codigoFipe, id);
         if (emUso) {
-            throw new IllegalArgumentException("Esse carro (código FIPE " + codigoFipe + ") já está cadastrado");
+            throw new RegraDeNegocioException("Esse carro (código FIPE " + codigoFipe + ") já está cadastrado");
         }
     }
 }

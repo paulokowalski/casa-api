@@ -1,10 +1,10 @@
 package com.kowalski.casaapi.fatura;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -23,7 +23,7 @@ public class FaturaService {
 
     @Transactional(readOnly = true)
     public FaturaResponse obter(Long pessoaId, LocalDate competencia) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
         return faturaRepository.findById(new FaturaPaga.Id(pessoaId, competencia))
                 .map(paga -> FaturaResponse.paga(competencia, paga.getDataPagamento()))
                 .orElse(FaturaResponse.naoPaga(competencia));
@@ -31,7 +31,7 @@ public class FaturaService {
 
     @Transactional(readOnly = true)
     public Set<YearMonth> mesesPagos(Long pessoaId, YearMonth de, YearMonth ate) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
         return faturaRepository.findByIdPessoaIdAndIdCompetenciaBetween(pessoaId, de.atDay(1), ate.atDay(1)).stream()
                 .map(paga -> YearMonth.from(paga.getId().competencia()))
                 .collect(Collectors.toSet());
@@ -39,7 +39,7 @@ public class FaturaService {
 
     @Transactional
     public FaturaResponse salvar(Long pessoaId, LocalDate competencia, FaturaInput input) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
         pessoaService.garantirQueExiste(pessoaId);
         var id = new FaturaPaga.Id(pessoaId, competencia);
         if (input.paga()) {
