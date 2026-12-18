@@ -40,11 +40,6 @@ public class ApiExceptionHandler {
         return erro(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErroResponse> validacao(IllegalArgumentException e) {
-        return erro(HttpStatus.BAD_REQUEST, e.getMessage());
-    }
-
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErroResponse> corpoInvalido(HttpMessageNotReadableException e) {
         return erro(HttpStatus.BAD_REQUEST, "Dados inválidos na requisição");

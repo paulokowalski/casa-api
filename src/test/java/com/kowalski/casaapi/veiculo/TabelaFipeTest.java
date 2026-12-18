@@ -98,6 +98,17 @@ class TabelaFipeTest {
     }
 
     @Test
+    void valorZeradoDa503() {
+        respostas.put("/fipe/cars/005329-5/years/2011-3", new Resposta(200, """
+                {"price":"R$ 0,00","brand":"VW","model":"X","modelYear":2011,"fuel":"Diesel","codeFipe":"005329-5",
+                 "referenceMonth":"novembro de 2026"}
+                """));
+
+        assertThatThrownBy(() -> tabela.consultar("005329-5", "2011-3")).isInstanceOf(ServicoIndisponivelException.class)
+                .hasMessage("A tabela FIPE respondeu num formato inesperado");
+    }
+
+    @Test
     void parametroForaDoFormatoNemChegaNaFipe() {
         assertThatThrownBy(() -> tabela.modelos("59/../x")).isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> tabela.consultar("005329-5", "../2011")).isInstanceOf(RegraDeNegocioException.class);

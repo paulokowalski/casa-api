@@ -31,6 +31,8 @@ final class ConversaoFipe {
         if (emReais == null) throw new IllegalArgumentException("Valor da FIPE vazio");
         var partes = VALOR.matcher(emReais.replace(' ', ' ').strip());
         if (!partes.matches()) throw new IllegalArgumentException("Valor da FIPE não reconhecido: " + emReais);
-        return new BigDecimal(partes.group(1).replace(".", "") + "." + partes.group(2));
+        var valor = new BigDecimal(partes.group(1).replace(".", "") + "." + partes.group(2));
+        if (valor.signum() <= 0) throw new IllegalArgumentException("Valor da FIPE precisa ser maior que zero: " + emReais);
+        return valor;
     }
 }
