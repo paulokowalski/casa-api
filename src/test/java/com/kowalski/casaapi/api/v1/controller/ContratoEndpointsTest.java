@@ -1399,4 +1399,49 @@ class ContratoEndpointsTest {
             verify(marcoService).marcar(any(), eq("sorriso-social"), org.mockito.ArgumentMatchers.isNull());
         }
     }
+
+    @Nested
+    class Agenda {
+
+        @Test
+        void compromissoSemTituloDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/agenda/compromissos").contentType(JSON).content("{\"titulo\":\" \",\"data\":\"2026-12-20\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o que é o compromisso"));
+            verifyNoInteractions(minhaAgendaService);
+        }
+
+        @Test
+        void compromissoComLocalLongoNaAlteracaoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/agenda/compromissos/" + UUID.randomUUID()).contentType(JSON)
+                            .content("{\"titulo\":\"Dentista\",\"data\":\"2026-12-20\",\"local\":\"" + "l".repeat(121) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O local pode ter até 120 caracteres"));
+            verifyNoInteractions(minhaAgendaService);
+        }
+
+        @Test
+        void compromissoValidoChegaAoServicoSemOsEspacos() throws Exception {
+            mvc.perform(post("/v1/agenda/compromissos").contentType(JSON)
+                            .content("{\"titulo\":\" Dentista \",\"data\":\"2026-12-20\"}"))
+                    .andExpect(status().isCreated());
+            verify(minhaAgendaService).criar(new com.kowalski.casaapi.agenda.AgendaDtos.CompromissoInput(
+                    "Dentista", LocalDate.of(2026, 12, 20), null, null, null, null));
+        }
+
+        @Test
+        void agendaSemPeriodoDa400SemChamarOServico() throws Exception {
+            mvc.perform(get("/v1/agenda").param("de", "2026-12-01")).andExpect(status().isBadRequest());
+            mvc.perform(get("/v1/agenda").param("ate", "2026-12-31")).andExpect(status().isBadRequest());
+            verifyNoInteractions(minhaAgendaService);
+        }
+
+        @Test
+        void configuracaoSemCorpoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/agenda/configuracao").contentType(JSON))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Dados inválidos na requisição"));
+            verifyNoInteractions(minhaAgendaService);
+        }
+    }
 }

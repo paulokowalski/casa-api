@@ -92,9 +92,11 @@ class MinhaAgendaServiceTest {
     }
 
     @Test
-    void exigeTituloEData() {
-        assertThatThrownBy(() -> service.criar(input(" ", HOJE, null, null))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.criar(input("Dentista", null, null, null))).isInstanceOf(IllegalArgumentException.class);
+    void localEObservacaoEmBrancoSaoGravadosComoNulos() {
+        ItemAgenda r = service.criar(new CompromissoInput("Dentista", HOJE, null, "   ", "", null));
+
+        assertThat(r.local()).isNull();
+        assertThat(r.detalhe()).isNull();
     }
 
     @Test

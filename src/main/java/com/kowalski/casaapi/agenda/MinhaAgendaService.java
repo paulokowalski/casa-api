@@ -35,7 +35,6 @@ public class MinhaAgendaService {
 
     @Transactional
     public List<ItemAgenda> itens(LocalDate de, LocalDate ate) {
-        if (de == null || ate == null) throw new IllegalArgumentException("Informe o período (de e ate)");
         if (ate.isBefore(de)) throw new IllegalArgumentException("O fim do período vem antes do início");
         if (ChronoUnit.DAYS.between(de, ate) > DIAS_POR_CONSULTA)
             throw new IllegalArgumentException("O período pode ter até " + DIAS_POR_CONSULTA + " dias");
@@ -107,7 +106,6 @@ public class MinhaAgendaService {
 
     @Transactional
     public ConfiguracaoAgenda salvarConfiguracao(ConfiguracaoInput dados) {
-        if (dados == null) throw new IllegalArgumentException("Informe a configuração");
         pessoas.definirTelegram(usuarioLogado.atual().getPessoaId(), dados.telegramChatId());
         return configuracao();
     }
@@ -122,10 +120,6 @@ public class MinhaAgendaService {
     }
 
     private void aplicar(Compromisso c, CompromissoInput d) {
-        if (d == null) throw new IllegalArgumentException("Informe os dados do compromisso");
-        String titulo = limpo(d.titulo(), 100, "O título pode ter até 100 caracteres");
-        if (titulo == null) throw new IllegalArgumentException("Informe o que é o compromisso");
-        if (d.data() == null) throw new IllegalArgumentException("Informe a data");
         if (d.data().isAfter(LocalDate.now(relogio).plusYears(ANOS_A_FRENTE)))
             throw new IllegalArgumentException("A data pode ser até " + ANOS_A_FRENTE + " anos à frente");
         LocalDate dataFim = fimDoPeriodo(d);
@@ -140,9 +134,8 @@ public class MinhaAgendaService {
             throw new IllegalArgumentException("Um período de vários dias não se repete: marque um dia só");
         if (repeticao.repete() && d.repetirAte() != null && d.repetirAte().isBefore(d.data()))
             throw new IllegalArgumentException("A repetição termina antes da primeira data");
-        c.definir(titulo, d.data(), dataFim, hora, limpo(d.local(), 120, "O local pode ter até 120 caracteres"),
-                limpo(d.observacao(), 1000, "A observação pode ter até 1000 caracteres"), d.alerta(), repeticao,
-                d.repetirAte());
+        c.definir(d.titulo(), d.data(), dataFim, hora, vazioViraNulo(d.local()), vazioViraNulo(d.observacao()), d.alerta(),
+                repeticao, d.repetirAte());
         c.alteradoEm(relogio.instant());
     }
 
@@ -160,10 +153,7 @@ public class MinhaAgendaService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Compromisso não encontrado"));
     }
 
-    private static String limpo(String s, int max, String mensagem) {
-        if (s == null || s.isBlank()) return null;
-        String t = s.strip();
-        if (t.length() > max) throw new IllegalArgumentException(mensagem);
-        return t;
+    private static String vazioViraNulo(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 }
