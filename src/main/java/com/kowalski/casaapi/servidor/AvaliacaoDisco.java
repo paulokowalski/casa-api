@@ -29,12 +29,19 @@ public final class AvaliacaoDisco {
 
     public static Resultado avaliar(SaudeSmart s, Double temperaturaAtual) {
         List<Alerta> alertas = new ArrayList<>();
-
         if (Boolean.FALSE.equals(s.aprovado())) {
             alertas.add(critico("O próprio disco reprova o teste SMART: faça backup agora e troque o disco."));
         }
+        falhas(alertas, s.falhas() == null ? List.of() : s.falhas());
+        contadores(alertas, s);
+        temperatura(alertas, s, temperaturaAtual);
+        nvme(alertas, s.nvme());
+        alertas.sort(Comparator.comparing(Alerta::nivel));
+        return new Resultado(situacao(alertas), List.copyOf(alertas));
+    }
 
-        for (SaudeSmart.Falha f : s.falhas() == null ? List.<SaudeSmart.Falha>of() : s.falhas()) {
+    private static void falhas(List<Alerta> alertas, List<SaudeSmart.Falha> falhas) {
+        for (SaudeSmart.Falha f : falhas) {
             boolean temperatura = f.atributo() != null && f.atributo().toLowerCase().contains("temp");
             if (f.agora()) {
                 alertas.add(critico(temperatura
@@ -46,7 +53,9 @@ public final class AvaliacaoDisco {
                         : "O atributo " + f.atributo() + " já ficou abaixo do limite do fabricante no passado."));
             }
         }
+    }
 
+    private static void contadores(List<Alerta> alertas, SaudeSmart s) {
         contador(alertas, s.atributo(SaudeSmart.PENDENTES), Nivel.CRITICO, Nivel.CRITICO,
                 "%s setor(es) instáveis aguardando realocação: risco de perder dados.");
         contador(alertas, s.atributo(SaudeSmart.IRRECUPERAVEIS), Nivel.CRITICO, Nivel.CRITICO,
@@ -62,15 +71,12 @@ public final class AvaliacaoDisco {
             alertas.add(new Alerta(crc >= MUITOS_ERROS_COMUNICACAO ? Nivel.ATENCAO : Nivel.INFO,
                     NUMERO.format(crc) + " erro(s) de comunicação (CRC): costuma ser o cabo ou o adaptador USB, não o disco."));
         }
+    }
 
-        temperatura(alertas, s, temperaturaAtual);
-        nvme(alertas, s.nvme());
-
-        alertas.sort(Comparator.comparing(Alerta::nivel));
-        Situacao situacao = alertas.stream().anyMatch(a -> a.nivel() == Nivel.CRITICO) ? Situacao.CRITICA
-                : alertas.stream().anyMatch(a -> a.nivel() == Nivel.ATENCAO) ? Situacao.ATENCAO
-                : Situacao.BOA;
-        return new Resultado(situacao, List.copyOf(alertas));
+    private static Situacao situacao(List<Alerta> alertas) {
+        if (alertas.stream().anyMatch(a -> a.nivel() == Nivel.CRITICO)) return Situacao.CRITICA;
+        if (alertas.stream().anyMatch(a -> a.nivel() == Nivel.ATENCAO)) return Situacao.ATENCAO;
+        return Situacao.BOA;
     }
 
     private static void temperatura(List<Alerta> alertas, SaudeSmart s, Double atual) {

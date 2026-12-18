@@ -8,15 +8,17 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class LinhaDoTempoTest {
 
     static Medicao m(String data, Double peso) {
-        Medicao m = new Medicao();
-        m.setId(UUID.randomUUID());
-        m.setData(LocalDate.parse(data));
-        m.setPesoKg(peso);
+        Medicao m = nova(Medicao.class);
+        com(m, "id", UUID.randomUUID());
+        com(m, "data", LocalDate.parse(data));
+        com(m, "pesoKg", peso);
         return m;
     }
 
@@ -30,8 +32,8 @@ class LinhaDoTempoTest {
 
     @Test
     void mesDeVida() {
-        Crianca c = new Crianca();
-        c.setNascimento(LocalDate.of(2026, 1, 31));
+        Crianca c = nova(Crianca.class);
+        com(c, "nascimento", LocalDate.of(2026, 1, 31));
         assertThat(RegistroService.mesDeVida(c, LocalDate.of(2026, 2, 27))).isZero();
         assertThat(RegistroService.mesDeVida(c, LocalDate.of(2026, 2, 28))).isEqualTo(1);
         assertThat(RegistroService.mesDeVida(c, LocalDate.of(2027, 3, 1))).isEqualTo(13);

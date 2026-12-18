@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.*;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CatalogoAlbumTest {
@@ -48,9 +50,9 @@ class CatalogoAlbumTest {
     }
 
     Crianca crianca() {
-        Crianca c = new Crianca();
-        c.setId(UUID.randomUUID());
-        c.setNascimento(LocalDate.of(2026, 1, 10));
+        Crianca c = nova(Crianca.class);
+        com(c, "id", UUID.randomUUID());
+        com(c, "nascimento", LocalDate.of(2026, 1, 10));
         return c;
     }
 
@@ -63,24 +65,24 @@ class CatalogoAlbumTest {
         ch = AlbumService.chamada(c, LocalDate.of(2026, 3, 15), Map.of(), Map.of());
         assertThat(ch.chave()).isEqualTo("mes-2");
         assertThat(ch.dias()).isEqualTo(-5);
-        Registro r = new Registro();
-        r.setId(UUID.randomUUID());
+        Registro r = nova(Registro.class);
+        com(r, "id", UUID.randomUUID());
         FotoResponse f = new FotoResponse(UUID.randomUUID(), c.getId(), 1, 1, null, null, null, r.getId(), false, null);
         assertThat(AlbumService.chamada(c, LocalDate.of(2026, 3, 15), Map.of("mes-2", r), Map.of(r.getId(), List.of(f)))).isNull();
     }
 
     @Test
     void pesoDoMesversarioVemDaPesagemRecente() {
-        Registro r = new Registro();
-        r.setData(LocalDate.of(2026, 4, 10));
-        Medicao antiga = new Medicao();
-        antiga.setId(UUID.randomUUID());
-        antiga.setData(LocalDate.of(2026, 3, 1));
-        antiga.setPesoKg(5.0);
-        Medicao recente = new Medicao();
-        recente.setId(UUID.randomUUID());
-        recente.setData(LocalDate.of(2026, 4, 2));
-        recente.setPesoKg(6.1);
+        Registro r = nova(Registro.class);
+        com(r, "data", LocalDate.of(2026, 4, 10));
+        Medicao antiga = nova(Medicao.class);
+        com(antiga, "id", UUID.randomUUID());
+        com(antiga, "data", LocalDate.of(2026, 3, 1));
+        com(antiga, "pesoKg", 5.0);
+        Medicao recente = nova(Medicao.class);
+        com(recente, "id", UUID.randomUUID());
+        com(recente, "data", LocalDate.of(2026, 4, 2));
+        com(recente, "pesoKg", 6.1);
         assertThat(AlbumService.pesoEm(r, List.of(antiga, recente))).isEqualTo(6.1);
         assertThat(AlbumService.pesoEm(r, List.of(antiga))).isNull();
     }

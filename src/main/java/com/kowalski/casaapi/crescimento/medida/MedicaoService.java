@@ -13,9 +13,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -30,23 +32,16 @@ public class MedicaoService {
     private final RegistroRepository registros;
 
     @Transactional
-    public Medicao gravarDoRegistro(Crianca c, UUID medicaoId, LocalDate data, Double pesoKg, Double comprimentoCm, Double perimetroCm) {
+    public Optional<Medicao> gravarDoRegistro(Crianca c, UUID medicaoId, LocalDate data, Double pesoKg, Double comprimentoCm, Double perimetroCm) {
         Medicao m = medicaoId == null ? null : medicoes.findById(medicaoId).filter(x -> x.getCriancaId().equals(c.getId())).orElse(null);
         if (pesoKg == null && comprimentoCm == null && perimetroCm == null) {
             if (m != null) medicoes.delete(m);
-            return null;
+            return Optional.empty();
         }
-        if (m == null) {
-            m = new Medicao();
-            m.setCriancaId(c.getId());
-            m.setCriadoPor(acesso.usuarioId());
-            m.setCriadoEm(relogio.instant());
-            m.setAtualizadoEm(m.getCriadoEm());
-        } else {
-            m.setAtualizadoEm(relogio.instant());
-        }
-        aplicar(c, m, new MedicaoInput(data, pesoKg, comprimentoCm, perimetroCm, m.getObservacao()));
-        return medicoes.save(m);
+        Instant agora = relogio.instant();
+        if (m == null) m = Medicao.nova(c.getId(), acesso.usuarioId(), agora);
+        aplicar(c, m, new MedicaoInput(data, pesoKg, comprimentoCm, perimetroCm, m.getObservacao()), agora);
+        return Optional.of(medicoes.save(m));
     }
 
     @Transactional
@@ -69,12 +64,9 @@ public class MedicaoService {
     @Transactional
     public MedicaoResponse criar(UUID criancaId, MedicaoInput dados) {
         Crianca c = criancas.carregar(criancaId, true);
-        Medicao m = new Medicao();
-        m.setCriancaId(criancaId);
-        m.setCriadoPor(acesso.usuarioId());
-        m.setCriadoEm(relogio.instant());
-        m.setAtualizadoEm(m.getCriadoEm());
-        aplicar(c, m, dados);
+        Instant agora = relogio.instant();
+        Medicao m = Medicao.nova(criancaId, acesso.usuarioId(), agora);
+        aplicar(c, m, dados, agora);
         return avaliacao.resposta(c, medicoes.save(m));
     }
 
@@ -82,8 +74,7 @@ public class MedicaoService {
     public MedicaoResponse atualizar(UUID criancaId, UUID id, MedicaoInput dados) {
         Crianca c = criancas.carregar(criancaId, true);
         Medicao m = daCrianca(criancaId, id);
-        aplicar(c, m, dados);
-        m.setAtualizadoEm(relogio.instant());
+        aplicar(c, m, dados, relogio.instant());
         return avaliacao.resposta(c, medicoes.save(m));
     }
 
@@ -112,14 +103,8 @@ public class MedicaoService {
                 .orElseThrow(() -> new NaoEncontradoException("Medição não encontrada"));
     }
 
-    private void aplicar(Crianca c, Medicao m, MedicaoInput d) {
+    private void aplicar(Crianca c, Medicao m, MedicaoInput d, Instant agora) {
         if (d.data().isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
-        if (d.pesoKg() == null && d.comprimentoCm() == null && d.perimetroCm() == null)
-            throw new RegraDeNegocioException("Informe pelo menos uma medida");
-        m.setData(d.data());
-        m.setPesoKg(d.pesoKg());
-        m.setComprimentoCm(d.comprimentoCm());
-        m.setPerimetroCm(d.perimetroCm());
-        m.setObservacao(d.observacao() == null || d.observacao().isEmpty() ? null : d.observacao());
+        m.registrar(d.data(), d.pesoKg(), d.comprimentoCm(), d.perimetroCm(), d.observacao(), agora);
     }
 }

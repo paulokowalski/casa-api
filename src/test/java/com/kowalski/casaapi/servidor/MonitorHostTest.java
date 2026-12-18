@@ -46,7 +46,7 @@ class MonitorHostTest {
         assertThat(inst.clusters().get(1).nucleos()).containsExactly(4, 5);
         assertThat(inst.clusters().get(1).limitePct()).isEqualTo(75.0);
         assertThat(inst.cpuLimitePct()).isEqualTo(75.0);
-        assertThat(leitor.bootEpoch()).isEqualTo(1794700000L);
+        assertThat(leitor.bootEpoch()).contains(1794700000L);
     }
 
     @Test
@@ -62,18 +62,18 @@ class MonitorHostTest {
 
     @Test
     void semPsiNemGpuFicamNulos() {
-        assertThat(LeitorSistema.parsePressao(List.of(), "some")).isNull();
-        assertThat(LeitorSistema.parseCargaDevfreq(null)).isNull();
-        assertThat(LeitorSistema.parseCargaDevfreq("lixo")).isNull();
-        assertThat(LeitorSistema.parseCargaDevfreq("12")).isEqualTo(12.0);
+        assertThat(FormatoProc.parsePressao(List.of(), "some")).isNull();
+        assertThat(FormatoProc.parseCargaDevfreq(null)).isNull();
+        assertThat(FormatoProc.parseCargaDevfreq("lixo")).isNull();
+        assertThat(FormatoProc.parseCargaDevfreq("12")).isEqualTo(12.0);
     }
 
     @Test
     void latenciaEOcupacaoDosDiscos() {
-        var antes = LeitorSistema.parseDiskstatsPorDisco(List.of(
+        var antes = FormatoProc.parseDiskstatsPorDisco(List.of(
                 "8 48 sdd 100 0 800 1000 50 0 400 500 0 2000 1500 0 0 0 0",
                 "8 49 sdd1 100 0 800 1000 50 0 400 500 0 2000 1500 0 0 0 0"));
-        var depois = LeitorSistema.parseDiskstatsPorDisco(List.of(
+        var depois = FormatoProc.parseDiskstatsPorDisco(List.of(
                 "8 48 sdd 130 0 900 1300 60 0 500 600 0 2250 1900 0 0 0 0"));
         assertThat(antes).containsOnlyKeys("sdd");
 
@@ -167,6 +167,37 @@ class MonitorHostTest {
         var e4 = EventosHost.calcular(t.plusMinutes(5), host("[]", true, 1), estado);
         assertThat(e4).filteredOn(e -> e.tipo().equals("internet")).singleElement()
                 .satisfies(e -> assertThat(e.mensagem()).isEqualTo("Internet voltou (fora por ~4 min)"));
+    }
+
+    @Test
+    void containerQueNaoReiniciouNaoViraEvento() {
+        var estado = new EventosHost.Estado();
+        var t = LocalDateTime.of(2026, 11, 15, 14, 0);
+        EventosHost.calcular(t, host("[]", true, 2), estado);
+
+        assertThat(tipos(EventosHost.calcular(t.plusMinutes(1), host("[]", true, 2), estado))).doesNotContain("container");
+    }
+
+    private Map<String, Object> servicoEDisco(boolean ok) {
+        return host("""
+                {"servicos":[{"unidade":"docker.service","instalado":true,"ok":%s}],
+                 "montagens":{"discos":[{"ponto":"/mnt/media","montado":%s,"somenteLeitura":false}]}}
+                """.formatted(ok, ok));
+    }
+
+    @Test
+    void servicoEDiscoAvisamQuandoFalhamEQuandoVoltam() {
+        var estado = new EventosHost.Estado();
+        var t = LocalDateTime.of(2026, 11, 15, 14, 0);
+        EventosHost.calcular(t, servicoEDisco(true), estado);
+
+        assertThat(EventosHost.calcular(t.plusMinutes(1), servicoEDisco(false), estado))
+                .extracting(EventosHost.Evento::mensagem)
+                .containsExactly("Serviço com falha: docker.service", "Disco desmontado ou só leitura: /mnt/media");
+        assertThat(EventosHost.calcular(t.plusMinutes(2), servicoEDisco(true), estado))
+                .extracting(EventosHost.Evento::mensagem)
+                .containsExactly("Serviço normalizado: docker.service", "Disco montado de novo: /mnt/media");
+        assertThat(EventosHost.calcular(t.plusMinutes(3), servicoEDisco(true), estado)).isEmpty();
     }
 
     private Map<String, Object> vpn(long ipadRx, String ipadHandshake, String dono) {

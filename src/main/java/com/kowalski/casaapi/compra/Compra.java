@@ -22,7 +22,6 @@ import java.util.UUID;
 @Entity
 @Builder(access = AccessLevel.PACKAGE)
 @Getter
-@Setter(AccessLevel.PACKAGE)
 @AllArgsConstructor(access = AccessLevel.PACKAGE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Compra {

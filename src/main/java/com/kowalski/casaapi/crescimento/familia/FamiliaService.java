@@ -38,16 +38,8 @@ public class FamiliaService {
     public FamiliaResponse criar(NovaFamilia dados) {
         String nome = dados.nome();
         Instant agora = relogio.instant();
-        Familia f = new Familia();
-        f.setNome(nome);
-        f.setCriadoEm(agora);
-        f = familias.save(f);
-        FamiliaMembro m = new FamiliaMembro();
-        m.setFamiliaId(f.getId());
-        m.setUsuarioId(acesso.usuarioId());
-        m.setPapel(PapelFamilia.RESPONSAVEL);
-        m.setCriadoEm(agora);
-        membros.save(m);
+        Familia f = familias.save(Familia.nova(nome, agora));
+        membros.save(FamiliaMembro.novo(f.getId(), acesso.usuarioId(), PapelFamilia.RESPONSAVEL, agora));
         return resposta(f);
     }
 
@@ -55,15 +47,10 @@ public class FamiliaService {
     public FamiliaResponse salvarMembro(UUID familiaId, NovoMembro dados) {
         acesso.exigirEscrita(familiaId);
         if (!usuarios.existe(dados.usuarioId())) throw new RegraDeNegocioException("Usuário não encontrado");
-        FamiliaMembro m = membros.findByFamiliaIdAndUsuarioId(familiaId, dados.usuarioId()).orElseGet(() -> {
-            FamiliaMembro novo = new FamiliaMembro();
-            novo.setFamiliaId(familiaId);
-            novo.setUsuarioId(dados.usuarioId());
-            novo.setCriadoEm(relogio.instant());
-            return novo;
-        });
+        FamiliaMembro m = membros.findByFamiliaIdAndUsuarioId(familiaId, dados.usuarioId())
+                .orElseGet(() -> FamiliaMembro.novo(familiaId, dados.usuarioId(), null, relogio.instant()));
         if (m.getPapel() == PapelFamilia.RESPONSAVEL && dados.papel() != PapelFamilia.RESPONSAVEL) garantirOutroResponsavel(familiaId);
-        m.setPapel(dados.papel());
+        m.mudarPapel(dados.papel());
         membros.save(m);
         return resposta(familias.findById(familiaId).orElseThrow());
     }

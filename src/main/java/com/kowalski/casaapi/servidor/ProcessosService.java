@@ -115,8 +115,7 @@ public class ProcessosService {
         long agora = System.nanoTime();
         boolean recente = nomesLidosEm != null && agora - nomesLidosEm < NOMES_DOS_CONTAINERS.toNanos();
         if (!leitorHost.habilitado() || recente) return nomesContainers;
-        Map<String, Object> host = leitorHost.ler();
-        if (host != null) nomesContainers = LeitorHost.nomesDosContainers(host);
+        leitorHost.ler().ifPresent(host -> nomesContainers = LeitorHost.nomesDosContainers(host));
         nomesLidosEm = agora;
         return nomesContainers;
     }

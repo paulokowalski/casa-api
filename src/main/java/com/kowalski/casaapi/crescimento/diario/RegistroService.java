@@ -1,10 +1,10 @@
 package com.kowalski.casaapi.crescimento.diario;
 
-import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.Lugar;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.TipoLugar;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.crianca.Idade;
@@ -30,6 +30,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class RegistroService {
+
+    private static final String LUGAR_OCUPADO = "Este lugar do álbum já tem um registro; altere o existente";
 
     private final RegistroRepository registros;
     private final CriancaService criancas;
@@ -106,7 +108,7 @@ public class RegistroService {
         criancas.carregar(criancaId, true);
         List<Registro> marcados = registros.findByCriancaIdAndProximaConsultaAndRetornoRealizadoFalse(criancaId, data);
         if (marcados.isEmpty()) throw new NaoEncontradoException("Nenhum retorno pendente marcado para esta data");
-        marcados.forEach(r -> r.setRetornoRealizado(true));
+        marcados.forEach(Registro::marcarRetornoRealizado);
     }
 
     @Transactional
@@ -126,64 +128,66 @@ public class RegistroService {
 
     @Transactional
     public RegistroResponse salvar(Crianca c, Registro existente, RegistroInput d) {
+        ConteudoDoRegistro conteudo = conteudo(c, existente, d);
+        List<UUID> fotoIds = fotosEscolhidas(existente, d);
+        exigirFotosOuMedidas(d, conteudo, fotoIds);
+        Instant agora = relogio.instant();
+        Registro r = existente != null ? existente : Registro.novo(c.getId(), acesso.usuarioId(), agora);
+        UUID medicaoId = medicoes.gravarDoRegistro(c, r.getMedicaoId(), d.data(), d.pesoKg(), d.comprimentoCm(), d.perimetroCm())
+                .map(Medicao::getId).orElse(null);
+        r.descrever(conteudo, medicaoId, agora);
+        r = gravar(r);
+        fotos.definirFotosDoRegistro(c, r.getId(), fotoIds);
+        return resposta(c, r);
+    }
+
+    private ConteudoDoRegistro conteudo(Crianca c, Registro existente, RegistroInput d) {
         if (d.data().isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
-        String texto = vazioViraNulo(d.texto());
         boolean consulta = d.tipo() == TipoRegistro.CONSULTA;
-        String profissional = consulta ? vazioViraNulo(d.profissional()) : null;
         LocalDate retorno = consulta ? d.proximaConsulta() : null;
         if (retorno != null && (retorno.isBefore(d.data()) || retorno.isAfter(d.data().plusYears(2))))
             throw new RegraDeNegocioException("O retorno deve ser depois da consulta (até 2 anos)");
-
-        Lugar lugar = null;
         String chave = d.albumChave() == null || d.albumChave().isBlank() ? null : d.albumChave().trim();
-        String tituloEspecial = null;
-        if (chave != null) {
-            tituloEspecial = vazioViraNulo(d.albumTitulo());
-            lugar = CatalogoAlbum.lugar(chave, tituloEspecial).orElseThrow(() -> new RegraDeNegocioException("Lugar do álbum desconhecido: " + chave));
-            if (lugar.tipo() == TipoLugar.ESPECIAL && tituloEspecial == null) throw new RegraDeNegocioException("Dê um nome para o momento especial");
-            if (lugar.tipo() != TipoLugar.ESPECIAL) tituloEspecial = null;
-            registros.findByCriancaIdAndAlbumChave(c.getId(), chave)
-                    .filter(outro -> existente == null || !outro.getId().equals(existente.getId()))
-                    .ifPresent(outro -> {
-                        throw new RegraDeNegocioException("Este lugar do álbum já tem um registro; altere o existente");
-                    });
-        }
+        String titulo = chave == null ? null : tituloDoLugar(c, existente, chave, vazioViraNulo(d.albumTitulo()));
+        return new ConteudoDoRegistro(d.data(), d.tipo(), vazioViraNulo(d.texto()),
+                consulta ? vazioViraNulo(d.profissional()) : null, retorno, chave, titulo);
+    }
 
-        List<UUID> fotoIds = d.fotoIds();
-        if (fotoIds == null) fotoIds = existente == null ? List.of()
-                : fotos.doRegistros(List.of(existente.getId())).getOrDefault(existente.getId(), List.of()).stream().map(FotoResponse::id).toList();
+    private String tituloDoLugar(Crianca c, Registro existente, String chave, String tituloEspecial) {
+        Lugar lugar = CatalogoAlbum.lugar(chave, tituloEspecial)
+                .orElseThrow(() -> new RegraDeNegocioException("Lugar do álbum desconhecido: " + chave));
+        boolean especial = lugar.tipo() == TipoLugar.ESPECIAL;
+        if (especial && tituloEspecial == null) throw new RegraDeNegocioException("Dê um nome para o momento especial");
+        registros.findByCriancaIdAndAlbumChave(c.getId(), chave)
+                .filter(outro -> existente == null || !outro.getId().equals(existente.getId()))
+                .ifPresent(_ -> {
+                    throw new RegraDeNegocioException(LUGAR_OCUPADO);
+                });
+        return especial ? tituloEspecial : null;
+    }
+
+    private List<UUID> fotosEscolhidas(Registro existente, RegistroInput d) {
+        if (d.fotoIds() != null) return d.fotoIds();
+        if (existente == null) return List.of();
+        return fotos.doRegistros(List.of(existente.getId())).getOrDefault(existente.getId(), List.of()).stream()
+                .map(FotoResponse::id).toList();
+    }
+
+    private static void exigirFotosOuMedidas(RegistroInput d, ConteudoDoRegistro conteudo, List<UUID> fotoIds) {
         boolean temMedida = d.pesoKg() != null || d.comprimentoCm() != null || d.perimetroCm() != null;
-        if (lugar != null && fotoIds.isEmpty()) throw new RegraDeNegocioException("Escolha pelo menos uma foto para o álbum");
+        if (conteudo.albumChave() != null && fotoIds.isEmpty())
+            throw new RegraDeNegocioException("Escolha pelo menos uma foto para o álbum");
         if (d.tipo() == TipoRegistro.PESAGEM && !temMedida) throw new RegraDeNegocioException("Informe pelo menos uma medida");
-        if (d.tipo() == TipoRegistro.MOMENTO && texto == null && fotoIds.isEmpty())
+        if (d.tipo() == TipoRegistro.MOMENTO && conteudo.texto() == null && fotoIds.isEmpty())
             throw new RegraDeNegocioException("Escreva algo ou escolha uma foto");
+    }
 
-        Registro r = existente != null ? existente : new Registro();
-        if (existente == null) {
-            r.setCriancaId(c.getId());
-            r.setCriadoPor(acesso.usuarioId());
-            r.setCriadoEm(relogio.instant());
-            r.setAtualizadoEm(r.getCriadoEm());
-        } else {
-            r.setAtualizadoEm(relogio.instant());
-        }
-        Medicao m = medicoes.gravarDoRegistro(c, r.getMedicaoId(), d.data(), d.pesoKg(), d.comprimentoCm(), d.perimetroCm());
-        r.setMedicaoId(m == null ? null : m.getId());
-        r.setData(d.data());
-        r.setTipo(d.tipo());
-        r.setTexto(texto);
-        r.setProfissional(profissional);
-        if (!Objects.equals(r.getProximaConsulta(), retorno)) r.setRetornoRealizado(false);
-        r.setProximaConsulta(retorno);
-        r.setAlbumChave(chave);
-        r.setAlbumTitulo(tituloEspecial);
+    private Registro gravar(Registro r) {
         try {
-            r = registros.saveAndFlush(r);
+            return registros.saveAndFlush(r);
         } catch (DataIntegrityViolationException _) {
-            throw new RegraDeNegocioException("Este lugar do álbum já tem um registro; altere o existente");
+            throw new RegraDeNegocioException(LUGAR_OCUPADO);
         }
-        fotos.definirFotosDoRegistro(c, r.getId(), fotoIds);
-        return resposta(c, r);
     }
 
     @Transactional(readOnly = true)

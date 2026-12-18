@@ -19,6 +19,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -31,10 +33,10 @@ class AgendaDoUsuarioTest {
     static final LocalDate ATE = LocalDate.of(2026, 12, 31);
 
     static Crianca crianca(String nome, LocalDate nascimento) {
-        Crianca c = new Crianca();
-        c.setId(UUID.randomUUID());
-        c.setNome(nome);
-        c.setNascimento(nascimento);
+        Crianca c = nova(Crianca.class);
+        com(c, "id", UUID.randomUUID());
+        com(c, "nome", nome);
+        com(c, "nascimento", nascimento);
         return c;
     }
 
@@ -86,9 +88,9 @@ class AgendaDoUsuarioTest {
                 Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
         UUID minhaFamilia = UUID.randomUUID();
         Crianca joao = crianca("João Silva", LocalDate.of(2026, 6, 10));
-        Registro consulta = new Registro();
-        consulta.setCriancaId(joao.getId());
-        consulta.setProximaConsulta(LocalDate.of(2026, 12, 15));
+        Registro consulta = nova(Registro.class);
+        com(consulta, "criancaId", joao.getId());
+        com(consulta, "proximaConsulta", LocalDate.of(2026, 12, 15));
         when(familias.idsDoUsuarioSemVerificarAcesso(7L)).thenReturn(List.of(minhaFamilia));
         when(criancas.dasFamiliasSemVerificarAcesso(List.of(minhaFamilia))).thenReturn(List.of(joao));
         when(registros.findByCriancaIdAndProximaConsultaBetweenAndRetornoRealizadoFalse(joao.getId(), DE, ATE))

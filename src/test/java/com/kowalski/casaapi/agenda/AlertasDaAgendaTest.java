@@ -12,6 +12,7 @@ import java.time.*;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -33,7 +34,7 @@ class AlertasDaAgendaTest {
 
     @BeforeEach
     void preparar() {
-        pessoa.setId(7L);
+        com(pessoa, "id", 7L);
         pessoa.definirTelegram("123456");
         when(telegram.disponivel()).thenReturn(true);
         when(telegram.enviar(anyString(), anyString())).thenReturn(true);

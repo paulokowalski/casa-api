@@ -18,6 +18,8 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -31,22 +33,22 @@ class RetornoRealizadoTest {
     final RegistroService service = new RegistroService(registros, criancas, mock(MedicaoService.class),
             mock(MedicaoRepository.class), mock(FotoService.class), mock(AcessoFamilia.class), mock(DiretorioUsuarios.class),
             Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach
     void crianca() {
-        crianca.setId(UUID.randomUUID());
-        crianca.setNascimento(HOJE.minusMonths(4));
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "nascimento", HOJE.minusMonths(4));
         when(registros.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
     }
 
     Registro consultaComRetorno(LocalDate retorno) {
         Registro r = new Registro();
-        r.setId(UUID.randomUUID());
-        r.setCriancaId(crianca.getId());
-        r.setData(HOJE.minusDays(30));
-        r.setTipo(TipoRegistro.CONSULTA);
-        r.setProximaConsulta(retorno);
+        com(r, "id", UUID.randomUUID());
+        com(r, "criancaId", crianca.getId());
+        com(r, "data", HOJE.minusDays(30));
+        com(r, "tipo", TipoRegistro.CONSULTA);
+        com(r, "proximaConsulta", retorno);
         return r;
     }
 
@@ -76,7 +78,7 @@ class RetornoRealizadoTest {
     @Test
     void mudarADataDoRetornoDesfazAMarca() {
         Registro r = consultaComRetorno(HOJE);
-        r.setRetornoRealizado(true);
+        com(r, "retornoRealizado", true);
 
         service.salvar(crianca, r, consulta(r.getData(), HOJE.plusDays(30)));
 
@@ -86,7 +88,7 @@ class RetornoRealizadoTest {
     @Test
     void alterarOutroCampoMantemAMarca() {
         Registro r = consultaComRetorno(HOJE);
-        r.setRetornoRealizado(true);
+        com(r, "retornoRealizado", true);
 
         service.salvar(crianca, r, consulta(r.getData(), HOJE));
 

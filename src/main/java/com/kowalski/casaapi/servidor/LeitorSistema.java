@@ -2,8 +2,10 @@ package com.kowalski.casaapi.servidor;
 
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import com.kowalski.casaapi.config.monitor.MonitorProperties.DiscoMonitorado;
+import com.kowalski.casaapi.servidor.LeituraSmart.ArquivoSmart;
+import com.kowalski.casaapi.servidor.LeituraSmart.DiscoSmart;
+import com.kowalski.casaapi.servidor.LeituraSmart.MontagemHost;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.io.File;
 import java.io.IOException;
@@ -14,7 +16,6 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,6 +23,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,12 +31,9 @@ import java.util.regex.Pattern;
 @Component
 public class LeitorSistema {
 
-    private static final Pattern DISCO_INTEIRO = Pattern.compile("nvme\\d+n\\d+|mmcblk\\d+|sd[a-z]+|vd[a-z]+|hd[a-z]+");
     private static final Pattern ZONA_TERMICA = Pattern.compile("thermal_zone(\\d+)");
     private static final Pattern NUCLEO = Pattern.compile("cpu(\\d+)");
     private static final Pattern POLITICA = Pattern.compile("policy(\\d+)");
-    private static final Pattern MEDIA10 = Pattern.compile("avg10=([0-9.]+)");
-    private static final long SETOR = 512;
 
     private final Path proc;
     private final Path sys;
@@ -55,12 +54,12 @@ public class LeitorSistema {
     public record CpuTempos(long total, long ocioso, long iowait) {
         public double usoPct(CpuTempos antes) {
             long dt = total - antes.total;
-            return dt <= 0 ? 0 : limitar(100.0 * (dt - (ocioso - antes.ocioso)) / dt);
+            return dt <= 0 ? 0 : FormatoProc.limitar(100.0 * (dt - (ocioso - antes.ocioso)) / dt);
         }
 
         public double iowaitPct(CpuTempos antes) {
             long dt = total - antes.total;
-            return dt <= 0 ? 0 : limitar(100.0 * (iowait - antes.iowait) / dt);
+            return dt <= 0 ? 0 : FormatoProc.limitar(100.0 * (iowait - antes.iowait) / dt);
         }
     }
 
@@ -95,7 +94,7 @@ public class LeitorSistema {
                 long ops = d.operacoes() - a.operacoes();
                 long espera = d.msEspera() - a.msEspera();
                 long ocupado = Math.max(d.msOcupado() - a.msOcupado(), 0);
-                lista.add(new DiscoAtividade(nome, limitar(100.0 * ocupado / ms),
+                lista.add(new DiscoAtividade(nome, FormatoProc.limitar(100.0 * ocupado / ms),
                         ops > 0 && espera >= 0 ? (double) espera / ops : null));
             });
             return lista;
@@ -130,7 +129,7 @@ public class LeitorSistema {
 
     public record Cluster(String nome, List<Integer> nucleos, Long atualMhz, Long maxMhz, Long limiteMhz) {
         public Double limitePct() {
-            return maxMhz == null || limiteMhz == null || maxMhz <= 0 ? null : limitar(100.0 * limiteMhz / maxMhz);
+            return maxMhz == null || limiteMhz == null || maxMhz <= 0 ? null : FormatoProc.limitar(100.0 * limiteMhz / maxMhz);
         }
     }
 
@@ -145,19 +144,6 @@ public class LeitorSistema {
             this(nome, caminho, total, usado, pct, null, null, null, null, null, null);
         }
     }
-
-    public record DiscoSmart(String dispositivo, String modelo, String tipo, Double temperatura, String estado,
-                             List<String> dispositivos, SaudeSmart saude) {
-    }
-
-    public record MontagemHost(String ponto, String dispositivo, long total, long usado, long disponivel) {
-    }
-
-    public record ArquivoSmart(List<DiscoSmart> discos, List<MontagemHost> montagens) {
-        static final ArquivoSmart VAZIO = new ArquivoSmart(List.of(), List.of());
-    }
-
-    static final Duration SMART_VALIDADE = Duration.ofMinutes(5);
 
     public record Instantaneo(long memTotal, long memDisponivel, long swapTotal, long swapLivre,
                               double load1, double load5, double load15, int processos, long uptimeSegundos,
@@ -185,11 +171,11 @@ public class LeitorSistema {
         }
 
         public double memPct() {
-            return memTotal > 0 ? limitar(100.0 * memUsada() / memTotal) : 0;
+            return memTotal > 0 ? FormatoProc.limitar(100.0 * memUsada() / memTotal) : 0;
         }
 
         public double swapPct() {
-            return swapTotal > 0 ? limitar(100.0 * swapUsada() / swapTotal) : 0;
+            return swapTotal > 0 ? FormatoProc.limitar(100.0 * swapUsada() / swapTotal) : 0;
         }
 
         public Double temperaturaMax() {
@@ -211,15 +197,15 @@ public class LeitorSistema {
     }
 
     public Contadores contadores() {
-        List<CpuTempos> cpus = parseStat(linhas(proc.resolve("stat")));
+        List<CpuTempos> cpus = FormatoProc.parseStat(linhas(proc.resolve("stat")));
         List<String> diskstats = linhas(proc.resolve("diskstats"));
-        long[] disco = parseDiskstats(diskstats);
+        long[] disco = FormatoProc.parseDiskstats(diskstats);
         return new Contadores(System.nanoTime(), cpus.getFirst(), cpus.subList(1, cpus.size()), lerRede(),
-                disco[0], disco[1], parseDiskstatsPorDisco(diskstats), lerErrosRede());
+                disco[0], disco[1], FormatoProc.parseDiskstatsPorDisco(diskstats), lerErrosRede());
     }
 
     public Instantaneo instantaneo() {
-        Map<String, Long> mem = parseMeminfo(linhas(proc.resolve("meminfo")));
+        Map<String, Long> mem = FormatoProc.parseMeminfo(linhas(proc.resolve("meminfo")));
         String[] load = texto(proc.resolve("loadavg")).split("\\s+");
         String[] uptime = texto(proc.resolve("uptime")).split("\\s+");
         int processos = load.length > 3 && load[3].contains("/") ? Integer.parseInt(load[3].split("/")[1]) : 0;
@@ -246,81 +232,8 @@ public class LeitorSistema {
         return new Identificacao(host, modelo, textoOuNulo(proc.resolve("sys/kernel/osrelease")));
     }
 
-    static List<CpuTempos> parseStat(List<String> linhas) {
-        List<CpuTempos> cpus = new ArrayList<>();
-        for (String linha : linhas) {
-            if (!linha.startsWith("cpu")) continue;
-            String[] p = linha.trim().split("\\s+");
-            long total = 0;
-            for (int i = 1; i <= Math.min(8, p.length - 1); i++) total += Long.parseLong(p[i]);
-            long idle = Long.parseLong(p[4]);
-            long iowait = p.length > 5 ? Long.parseLong(p[5]) : 0;
-            cpus.add(new CpuTempos(total, idle + iowait, iowait));
-        }
-        if (cpus.isEmpty()) throw new IllegalStateException("/proc/stat sem linhas de CPU");
-        return cpus;
-    }
-
-    static Map<String, Long> parseMeminfo(List<String> linhas) {
-        Map<String, Long> mem = new LinkedHashMap<>();
-        for (String linha : linhas) {
-            int i = linha.indexOf(':');
-            if (i < 0) continue;
-            String[] valor = linha.substring(i + 1).trim().split("\\s+");
-            long n = Long.parseLong(valor[0]);
-            mem.put(linha.substring(0, i), valor.length > 1 && valor[1].equalsIgnoreCase("kB") ? n * 1024 : n);
-        }
-        return mem;
-    }
-
-    static long[] parseDiskstats(List<String> linhas) {
-        long lidos = 0;
-        long escritos = 0;
-        for (String linha : linhas) {
-            String[] p = linha.trim().split("\\s+");
-            if (p.length < 10 || !DISCO_INTEIRO.matcher(p[2]).matches()) continue;
-            lidos += Long.parseLong(p[5]) * SETOR;
-            escritos += Long.parseLong(p[9]) * SETOR;
-        }
-        return new long[]{lidos, escritos};
-    }
-
-    static Map<String, DiscoContadores> parseDiskstatsPorDisco(List<String> linhas) {
-        Map<String, DiscoContadores> discos = new LinkedHashMap<>();
-        for (String linha : linhas) {
-            String[] p = linha.trim().split("\\s+");
-            if (p.length < 13 || !DISCO_INTEIRO.matcher(p[2]).matches()) continue;
-            discos.put(p[2], new DiscoContadores(Long.parseLong(p[3]) + Long.parseLong(p[7]),
-                    Long.parseLong(p[6]) + Long.parseLong(p[10]), Long.parseLong(p[12])));
-        }
-        return discos;
-    }
-
-    static Double parsePressao(List<String> linhas, String tipo) {
-        for (String linha : linhas) {
-            if (!linha.startsWith(tipo + " ")) continue;
-            Matcher m = MEDIA10.matcher(linha);
-            if (m.find()) return Double.parseDouble(m.group(1));
-        }
-        return null;
-    }
-
-    static Double parseCargaDevfreq(String texto) {
-        if (texto == null) return null;
-        int i = texto.indexOf('@');
-        try {
-            return limitar(Double.parseDouble((i < 0 ? texto : texto.substring(0, i)).trim()));
-        } catch (NumberFormatException _) {
-            return null;
-        }
-    }
-
     static String nomeSensor(String tipo) {
         return tipo.trim().replaceAll("[-_ ]?thermal$", "");
-    }
-
-    static double limitar(double pct) {
-        return Math.max(0, Math.min(100, pct));
     }
 
     private Map<String, Trafego> lerRede() {
@@ -355,15 +268,15 @@ public class LeitorSistema {
         List<String> cpu = linhasOuVazio(dir.resolve("cpu"));
         List<String> mem = linhasOuVazio(dir.resolve("memory"));
         List<String> io = linhasOuVazio(dir.resolve("io"));
-        return new Pressao(parsePressao(cpu, "some"), parsePressao(mem, "some"), parsePressao(mem, "full"),
-                parsePressao(io, "some"), parsePressao(io, "full"));
+        return new Pressao(FormatoProc.parsePressao(cpu, "some"), FormatoProc.parsePressao(mem, "some"), FormatoProc.parsePressao(mem, "full"),
+                FormatoProc.parsePressao(io, "some"), FormatoProc.parsePressao(io, "full"));
     }
 
     private Double lerGpu() {
         Path dir = sys.resolve("class/devfreq");
         if (!Files.isDirectory(dir)) return null;
         for (Path d : ordenados(dir)) {
-            if (d.getFileName().toString().toLowerCase().contains("gpu")) return parseCargaDevfreq(textoOuNulo(d.resolve("load")));
+            if (d.getFileName().toString().toLowerCase().contains("gpu")) return FormatoProc.parseCargaDevfreq(textoOuNulo(d.resolve("load")));
         }
         return null;
     }
@@ -396,17 +309,15 @@ public class LeitorSistema {
         return khz == null ? null : khz / 1000;
     }
 
-    public Long bootEpoch() {
-        for (String linha : linhasOuVazio(proc.resolve("stat"))) {
-            if (linha.startsWith("btime ")) {
-                try {
-                    return Long.parseLong(linha.substring(6).trim());
-                } catch (NumberFormatException _) {
-                    return null;
-                }
-            }
-        }
-        return null;
+    public Optional<Long> bootEpoch() {
+        return linhasOuVazio(proc.resolve("stat")).stream().filter(linha -> linha.startsWith("btime ")).findFirst()
+                .flatMap(linha -> {
+                    try {
+                        return Optional.of(Long.parseLong(linha.substring(6).trim()));
+                    } catch (NumberFormatException _) {
+                        return Optional.empty();
+                    }
+                });
     }
 
     private static List<String> linhasOuVazio(Path p) {
@@ -434,7 +345,7 @@ public class LeitorSistema {
     }
 
     private List<EspacoDisco> lerDiscos() {
-        ArquivoSmart arquivo = lerArquivoSmart(arquivoSmart, OffsetDateTime.now(relogio));
+        ArquivoSmart arquivo = LeituraSmart.lerArquivo(arquivoSmart, OffsetDateTime.now(relogio));
         List<DiscoSmart> smart = arquivo.discos();
         List<EspacoDisco> lista = new ArrayList<>();
         Set<String> medidos = new HashSet<>();
@@ -443,7 +354,7 @@ public class LeitorSistema {
             if (m == null || m.total() <= 0) continue;
             long total = m.total(), usado = m.usado(), disponivel = m.disponivel();
             if (!medidos.add(m.dispositivo() != null ? m.dispositivo() : total + ":" + usado + ":" + disponivel)) continue;
-            double pct = usado + disponivel > 0 ? limitar(100.0 * usado / (usado + disponivel)) : 0;
+            double pct = usado + disponivel > 0 ? FormatoProc.limitar(100.0 * usado / (usado + disponivel)) : 0;
             String dispositivo = m.dispositivo();
             DiscoSmart s = dispositivo == null ? null : smart.stream()
                     .filter(x -> x.dispositivos().contains(dispositivo)).findFirst().orElse(null);
@@ -484,88 +395,6 @@ public class LeitorSistema {
         long major = ((dev >>> 8) & 0xfffL) | ((dev >>> 32) & 0xfffff000L);
         long minor = (dev & 0xffL) | ((dev >>> 12) & 0xffffff00L);
         return major + ":" + minor;
-    }
-
-    static List<DiscoSmart> lerSmart(Path arquivo, OffsetDateTime agora) {
-        return lerArquivoSmart(arquivo, agora).discos();
-    }
-
-    static ArquivoSmart lerArquivoSmart(Path arquivo, OffsetDateTime agora) {
-        if (arquivo == null || !Files.isReadable(arquivo)) return ArquivoSmart.VAZIO;
-        try {
-            Map<?, ?> json = JsonMapper.shared().readValue(arquivo, Map.class);
-            OffsetDateTime lidoEm = OffsetDateTime.parse(String.valueOf(json.get("lidoEm")));
-            if (lidoEm.isBefore(agora.minus(SMART_VALIDADE))) return ArquivoSmart.VAZIO;
-            List<MontagemHost> montagens = new ArrayList<>();
-            if (json.get("montagens") instanceof List<?> ms) {
-                for (Object o : ms) {
-                    if (!(o instanceof Map<?, ?> m) || m.get("ponto") == null) continue;
-                    Long total = inteiro(m.get("total")), usado = inteiro(m.get("usado")), disp = inteiro(m.get("disponivel"));
-                    if (total == null || usado == null || disp == null) continue;
-                    montagens.add(new MontagemHost(textoDe(m.get("ponto")), textoDe(m.get("dispositivo")), total, usado, disp));
-                }
-            }
-            List<DiscoSmart> lista = new ArrayList<>();
-            if (json.get("discos") instanceof List<?> discos) {
-                for (Object o : discos) {
-                    if (!(o instanceof Map<?, ?> d)) continue;
-                    List<String> devs = d.get("dispositivos") instanceof List<?> l
-                            ? l.stream().map(String::valueOf).toList() : List.of();
-                    lista.add(new DiscoSmart(textoDe(d.get("dispositivo")), textoDe(d.get("modelo")),
-                            textoDe(d.get("tipo")), decimal(d.get("temperatura")), textoDe(d.get("estado")), devs,
-                            d.get("saude") instanceof Map<?, ?> saude ? lerSaude(saude) : null));
-                }
-            }
-            return new ArquivoSmart(List.copyOf(lista), List.copyOf(montagens));
-        } catch (RuntimeException _) {
-            return ArquivoSmart.VAZIO;
-        }
-    }
-
-    static SaudeSmart lerSaude(Map<?, ?> s) {
-        OffsetDateTime lidoEm;
-        try {
-            lidoEm = s.get("lidoEm") == null ? null : OffsetDateTime.parse(String.valueOf(s.get("lidoEm")));
-        } catch (RuntimeException _) {
-            lidoEm = null;
-        }
-        Map<Integer, Long> atributos = new LinkedHashMap<>();
-        if (s.get("atributos") instanceof Map<?, ?> m) {
-            m.forEach((id, valor) -> {
-                try {
-                    Long v = inteiro(valor);
-                    if (v != null) atributos.put(Integer.parseInt(String.valueOf(id)), v);
-                } catch (NumberFormatException _) {
-                }
-            });
-        }
-        List<SaudeSmart.Falha> falhas = new ArrayList<>();
-        if (s.get("falhas") instanceof List<?> l) {
-            for (Object o : l) {
-                if (o instanceof Map<?, ?> f) falhas.add(new SaudeSmart.Falha(textoDe(f.get("atributo")), textoDe(f.get("quando"))));
-            }
-        }
-        SaudeSmart.Nvme nvme = s.get("nvme") instanceof Map<?, ?> n ? new SaudeSmart.Nvme(inteiro(n.get("avisoCritico")),
-                inteiro(n.get("reservaDisponivel")), inteiro(n.get("reservaMinima")), inteiro(n.get("desgaste")),
-                inteiro(n.get("errosMidia")), inteiro(n.get("errosRegistrados")), inteiro(n.get("desligamentosInesperados")),
-                inteiro(n.get("minutosAcimaAviso")), inteiro(n.get("minutosAcimaCritico")), inteiro(n.get("bytesEscritos")),
-                inteiro(n.get("bytesLidos"))) : null;
-        return new SaudeSmart(lidoEm, s.get("aprovado") instanceof Boolean b ? b : null, inteiro(s.get("horasLigado")),
-                inteiro(s.get("vezesLigado")), decimal(s.get("temperaturaMinVida")), decimal(s.get("temperaturaMaxVida")),
-                decimal(s.get("temperaturaLimite")), decimal(s.get("temperaturaLimiteAbsoluto")),
-                inteiro(s.get("vezesAcimaLimite")), Map.copyOf(atributos), List.copyOf(falhas), nvme);
-    }
-
-    private static Double decimal(Object o) {
-        return o instanceof Number n ? n.doubleValue() : null;
-    }
-
-    private static Long inteiro(Object o) {
-        return o instanceof Number n ? n.longValue() : null;
-    }
-
-    private static String textoDe(Object o) {
-        return o == null ? null : o.toString();
     }
 
     private List<Long> lerFrequencias() {

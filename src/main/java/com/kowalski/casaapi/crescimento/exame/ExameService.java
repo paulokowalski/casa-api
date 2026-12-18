@@ -48,8 +48,7 @@ public class ExameService {
         Crianca c = Objects.requireNonNull(tx.execute(_ -> crianca(criancaId, true)));
         if (dados == null || dados.length == 0) throw new RegraDeNegocioException("Escolha o arquivo do exame");
         if (dados.length > TAMANHO_MAXIMO) throw new RegraDeNegocioException("O arquivo é grande demais. O limite é de 25 MB.");
-        Exame e = new Exame();
-        aplicar(e, c, d);
+        exigirDepoisDaGestacao(c, d);
         String sha = sha256(dados);
         var existente = tx.execute(_ -> exames.findByCriancaIdAndSha256(criancaId, sha).map(x -> resposta(x, true)));
         if (existente != null && existente.isPresent()) return existente.get();
@@ -59,15 +58,9 @@ public class ExameService {
         String chave = "exames/" + c.getFamiliaId() + "/" + c.getId() + "/" + UUID.randomUUID() + tipo.extensao();
         storage.gravar(chave, gravar);
         try {
-            e.setFamiliaId(c.getFamiliaId());
-            e.setCriancaId(c.getId());
-            e.setNomeArquivo(nomeArquivo(nomeArquivo, tipo));
-            e.setTipo(tipo);
-            e.setChave(chave);
-            e.setBytes((long) gravar.length);
-            e.setSha256(sha);
-            e.setEnviadoPor(acesso.usuarioId());
-            e.setCriadoEm(relogio.instant());
+            Exame e = Exame.enviado(c.getFamiliaId(), c.getId(), acesso.usuarioId(), relogio.instant());
+            e.descrever(d.titulo(), d.data(), d.observacao());
+            e.anexar(nomeArquivo(nomeArquivo, tipo), tipo, chave, gravar.length, sha);
             return tx.execute(_ -> {
                 apagarSeDesfizer(chave);
                 return resposta(exames.saveAndFlush(e), false);
@@ -95,7 +88,8 @@ public class ExameService {
     public ExameResponse atualizar(UUID criancaId, UUID id, ExameInput d) {
         Crianca c = crianca(criancaId, true);
         Exame e = carregar(c, id);
-        aplicar(e, c, d);
+        exigirDepoisDaGestacao(c, d);
+        e.descrever(d.titulo(), d.data(), d.observacao());
         return resposta(exames.saveAndFlush(e), false);
     }
 
@@ -140,12 +134,9 @@ public class ExameService {
         return n + tipo.extensao();
     }
 
-    private void aplicar(Exame e, Crianca c, ExameInput d) {
+    private static void exigirDepoisDaGestacao(Crianca c, ExameInput d) {
         if (c.getNascimento() != null && d.data().isBefore(c.getNascimento().minusMonths(10)))
             throw new RegraDeNegocioException("A data do exame é anterior à gestação");
-        e.setTitulo(d.titulo());
-        e.setData(d.data());
-        e.setObservacao(d.observacao() == null || d.observacao().isEmpty() ? null : d.observacao());
     }
 
     private static ExameResponse resposta(Exame e, boolean jaExistia) {

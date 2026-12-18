@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.crianca;
 
+import com.kowalski.casaapi.support.RelogioQueAvanca;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
 import com.kowalski.casaapi.crescimento.crianca.CriancaDtos.CriancaInput;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -48,9 +50,9 @@ class CriancaServiceTest {
 
     private Crianca existente() {
         Crianca c = new Crianca();
-        c.setId(UUID.randomUUID());
-        c.setFamiliaId(familia);
-        c.setNascimento(HOJE.minusMonths(6));
+        com(c, "id", UUID.randomUUID());
+        com(c, "familiaId", familia);
+        com(c, "nascimento", HOJE.minusMonths(6));
         when(criancas.findById(c.getId())).thenReturn(Optional.of(c));
         return c;
     }
@@ -112,7 +114,7 @@ class CriancaServiceTest {
     @Test
     void excluirTiraAFotoDePerfilAntesDeApagarFotosExamesEACrianca() {
         Crianca c = existente();
-        c.setFotoId(UUID.randomUUID());
+        com(c, "fotoId", UUID.randomUUID());
 
         service.excluir(c.getId());
 
@@ -129,5 +131,17 @@ class CriancaServiceTest {
     void familiasSemNenhumIdNaoConsultamOBanco() {
         assertThat(service.dasFamiliasSemVerificarAcesso(List.of())).isEmpty();
         verifyNoInteractions(criancas);
+    }
+
+    @Test
+    void criancaNovaNasceComAAlteracaoIgualACriacao() {
+        var comRelogioQueAvanca = new CriancaService(criancas, acesso, fotos, exames,
+                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")));
+
+        comRelogioQueAvanca.criar(familia, dados("Ana", HOJE.minusDays(10), Sexo.F));
+
+        ArgumentCaptor<Crianca> salva = ArgumentCaptor.forClass(Crianca.class);
+        verify(criancas).save(salva.capture());
+        assertThat(salva.getValue().getAtualizadoEm()).isEqualTo(salva.getValue().getCriadoEm());
     }
 }

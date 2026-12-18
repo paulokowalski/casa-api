@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,8 +43,8 @@ class FamiliaServiceTest {
 
     @BeforeEach
     void preparar() {
-        familia.setId(UUID.randomUUID());
-        familia.setNome("Família Silva");
+        com(familia, "id", UUID.randomUUID());
+        com(familia, "nome", "Família Silva");
         when(familias.findById(familia.getId())).thenReturn(Optional.of(familia));
         when(membros.findByFamiliaIdAndUsuarioId(any(), anyLong())).thenReturn(Optional.empty());
         when(membros.findByFamiliaIdOrderByCriadoEm(familia.getId())).thenReturn(doGrupo);
@@ -58,11 +59,11 @@ class FamiliaServiceTest {
 
     FamiliaMembro membro(long usuario, PapelFamilia papel) {
         FamiliaMembro m = new FamiliaMembro();
-        m.setId(UUID.randomUUID());
-        m.setFamiliaId(familia.getId());
-        m.setUsuarioId(usuario);
-        m.setPapel(papel);
-        m.setCriadoEm(DESDE);
+        com(m, "id", UUID.randomUUID());
+        com(m, "familiaId", familia.getId());
+        com(m, "usuarioId", usuario);
+        com(m, "papel", papel);
+        com(m, "criadoEm", DESDE);
         doGrupo.add(m);
         when(membros.findByFamiliaIdAndUsuarioId(familia.getId(), usuario)).thenReturn(Optional.of(m));
         return m;
@@ -77,14 +78,14 @@ class FamiliaServiceTest {
         UUID nova = UUID.randomUUID();
         when(familias.save(any())).thenAnswer(i -> {
             Familia f = i.getArgument(0);
-            f.setId(nova);
+            com(f, "id", nova);
             return f;
         });
         when(membros.findByFamiliaIdOrderByCriadoEm(nova)).thenAnswer(i -> {
             FamiliaMembro m = new FamiliaMembro();
-            m.setFamiliaId(nova);
-            m.setUsuarioId(ANA);
-            m.setPapel(PapelFamilia.RESPONSAVEL);
+            com(m, "familiaId", nova);
+            com(m, "usuarioId", ANA);
+            com(m, "papel", PapelFamilia.RESPONSAVEL);
             return List.of(m);
         });
 
@@ -142,7 +143,7 @@ class FamiliaServiceTest {
     @Test
     void idsDoUsuarioDevolveSoOsIds() {
         Familia outra = new Familia();
-        outra.setId(UUID.randomUUID());
+        com(outra, "id", UUID.randomUUID());
         when(familias.doUsuario(BIA)).thenReturn(List.of(familia, outra));
 
         assertThat(service.idsDoUsuarioSemVerificarAcesso(BIA)).containsExactly(familia.getId(), outra.getId());

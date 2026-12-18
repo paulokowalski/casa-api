@@ -56,8 +56,8 @@ public class LeitorProcessos {
 
     public Amostra ler() {
         long nanos = System.nanoTime();
-        List<LeitorSistema.CpuTempos> cpus = LeitorSistema.parseStat(linhas(proc.resolve("stat")));
-        Map<String, Long> memoria = LeitorSistema.parseMeminfo(linhas(proc.resolve("meminfo")));
+        List<LeitorSistema.CpuTempos> cpus = FormatoProc.parseStat(linhas(proc.resolve("stat")));
+        Map<String, Long> memoria = FormatoProc.parseMeminfo(linhas(proc.resolve("meminfo")));
         List<Double> carga = parseCarga(texto(proc.resolve("loadavg")));
         double uptime = Double.parseDouble(texto(proc.resolve("uptime")).trim().split("\\s+")[0]);
         List<Processo> processos = new ArrayList<>();

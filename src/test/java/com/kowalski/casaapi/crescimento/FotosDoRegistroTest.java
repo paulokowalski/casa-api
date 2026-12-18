@@ -21,6 +21,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
@@ -35,13 +37,13 @@ class FotosDoRegistroTest {
     final FotoService service = new FotoService(fotos, criancas, acesso, storage,
             mock(ProcessadorImagem.class), Clock.systemUTC(),
             new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
     final UUID registro = UUID.randomUUID();
 
     @BeforeEach
     void crianca() {
-        crianca.setId(UUID.randomUUID());
-        crianca.setFamiliaId(UUID.randomUUID());
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "familiaId", UUID.randomUUID());
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -51,11 +53,11 @@ class FotosDoRegistroTest {
     }
 
     Foto foto(UUID criancaId, UUID registroId) {
-        Foto f = new Foto();
-        f.setId(UUID.randomUUID());
-        f.setCriancaId(criancaId);
-        f.setRegistroId(registroId);
-        f.setChave("fam/cri/2026/" + f.getId());
+        Foto f = nova(Foto.class);
+        com(f, "id", UUID.randomUUID());
+        com(f, "criancaId", criancaId);
+        com(f, "registroId", registroId);
+        com(f, "chave", "fam/cri/2026/" + f.getId());
         return f;
     }
 
@@ -84,8 +86,8 @@ class FotosDoRegistroTest {
     @Test
     void fotoDePerfilTiradaDaListaSoSaiDoRegistro() {
         Foto perfil = foto(crianca.getId(), registro);
-        perfil.setOrdem((short) 0);
-        crianca.setFotoId(perfil.getId());
+        com(perfil, "ordem", (short) 0);
+        com(crianca, "fotoId", perfil.getId());
         when(fotos.findAllById(List.of())).thenReturn(List.of());
         when(fotos.findByRegistroIdOrderByOrdemAsc(registro)).thenReturn(List.of(perfil));
 
@@ -166,7 +168,7 @@ class FotosDoRegistroTest {
     void excluirDoRegistroApagaTudoMenosAFotoDePerfil() {
         Foto perfil = foto(crianca.getId(), registro);
         Foto outra = foto(crianca.getId(), registro);
-        crianca.setFotoId(perfil.getId());
+        com(crianca, "fotoId", perfil.getId());
         when(fotos.findByRegistroIdOrderByOrdemAsc(registro)).thenReturn(List.of(perfil, outra));
 
         service.excluirDoRegistro(crianca, registro);
@@ -179,7 +181,7 @@ class FotosDoRegistroTest {
     @Test
     void excluirAFotoDePerfilTiraAFotoDaCrianca() {
         Foto perfil = foto(crianca.getId(), null);
-        crianca.setFotoId(perfil.getId());
+        com(crianca, "fotoId", perfil.getId());
         when(fotos.findById(perfil.getId())).thenReturn(Optional.of(perfil));
         when(criancas.findById(crianca.getId())).thenReturn(Optional.of(crianca));
 
@@ -196,7 +198,7 @@ class FotosDoRegistroTest {
     @Test
     void excluirOutraFotoNaoMexeNaCrianca() {
         Foto f = foto(crianca.getId(), null);
-        crianca.setFotoId(UUID.randomUUID());
+        com(crianca, "fotoId", UUID.randomUUID());
         when(fotos.findById(f.getId())).thenReturn(Optional.of(f));
         when(criancas.findById(crianca.getId())).thenReturn(Optional.of(crianca));
 
@@ -210,7 +212,7 @@ class FotosDoRegistroTest {
     @Test
     void leitorNaoExcluiFoto() {
         Foto f = foto(crianca.getId(), null);
-        f.setFamiliaId(crianca.getFamiliaId());
+        com(f, "familiaId", crianca.getFamiliaId());
         when(fotos.findById(f.getId())).thenReturn(Optional.of(f));
         doThrow(new SemPermissaoException("sem permissão")).when(acesso).exigirEscrita(crianca.getFamiliaId());
 

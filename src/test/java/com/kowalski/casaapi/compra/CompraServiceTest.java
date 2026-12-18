@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -256,8 +258,8 @@ class CompraServiceTest {
 
     private Compra parteDaDivisao(String pessoa, long cadastradaPor, UUID divisaoId) {
         Compra c = compraDe(pessoa);
-        c.setCadastradaPor(Login.pessoa(cadastradaPor, "QUEM-CADASTROU"));
-        c.setDivisaoId(divisaoId);
+        com(c, "cadastradaPor", Login.pessoa(cadastradaPor, "QUEM-CADASTROU"));
+        com(c, "divisaoId", divisaoId);
         return c;
     }
 
@@ -543,7 +545,7 @@ class CompraServiceTest {
     private List<CompraParcela> parcelasDeUmaCompraEm3Vezes() {
         Compra compra = Compra.nova(new DadosDaCompra("tv", new BigDecimal("300.00"), LocalDate.of(2026, 8, 10), 3,
                 pessoaDe("ANA"), TipoLancamento.builder().id(tipoId).nome("NUBANK").build(), null), LocalDateTime.now(RELOGIO), null, null);
-        compra.setId(UUID.randomUUID());
+        com(compra, "id", UUID.randomUUID());
         return compra.getParcelas();
     }
 

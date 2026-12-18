@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.medida;
 
+import com.kowalski.casaapi.support.RelogioQueAvanca;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
@@ -17,6 +18,8 @@ import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,12 +39,12 @@ class MedicaoServiceTest {
     final MedicaoService service = new MedicaoService(medicoes, criancas, acesso, avaliacao, relogio, registros);
 
     final UUID criancaId = UUID.randomUUID();
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach
     void preparar() {
-        crianca.setId(criancaId);
-        crianca.setNascimento(NASCIMENTO);
+        com(crianca, "id", criancaId);
+        com(crianca, "nascimento", NASCIMENTO);
         when(criancas.carregar(criancaId, true)).thenReturn(crianca);
         when(acesso.usuarioId()).thenReturn(7L);
         when(medicoes.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -107,7 +110,7 @@ class MedicaoServiceTest {
     @Test
     void naoAtualizaNemExcluiMedicaoDeOutraCrianca() {
         Medicao deOutra = new Medicao();
-        deOutra.setCriancaId(UUID.randomUUID());
+        com(deOutra, "criancaId", UUID.randomUUID());
         UUID id = UUID.randomUUID();
         when(medicoes.findById(id)).thenReturn(Optional.of(deOutra));
 
@@ -121,11 +124,11 @@ class MedicaoServiceTest {
     @Test
     void registroSemMedidasApagaAMedicaoQueTinha() {
         Medicao existente = new Medicao();
-        existente.setCriancaId(criancaId);
+        com(existente, "criancaId", criancaId);
         UUID id = UUID.randomUUID();
         when(medicoes.findById(id)).thenReturn(Optional.of(existente));
 
-        assertThat(service.gravarDoRegistro(crianca, id, HOJE, null, null, null)).isNull();
+        assertThat(service.gravarDoRegistro(crianca, id, HOJE, null, null, null)).isEmpty();
         verify(medicoes).delete(existente);
         verify(medicoes, never()).save(any());
     }
@@ -133,11 +136,11 @@ class MedicaoServiceTest {
     @Test
     void registroComMedidasCriaOuAtualizaSoDaMesmaCrianca() {
         Medicao deOutra = new Medicao();
-        deOutra.setCriancaId(UUID.randomUUID());
+        com(deOutra, "criancaId", UUID.randomUUID());
         UUID id = UUID.randomUUID();
         when(medicoes.findById(id)).thenReturn(Optional.of(deOutra));
 
-        Medicao nova = service.gravarDoRegistro(crianca, id, HOJE, 7.1, null, null);
+        Medicao nova = service.gravarDoRegistro(crianca, id, HOJE, 7.1, null, null).orElseThrow();
 
         assertThat(nova).isNotSameAs(deOutra);
         assertThat(nova.getCriancaId()).isEqualTo(criancaId);
@@ -148,15 +151,69 @@ class MedicaoServiceTest {
     @Test
     void registroAtualizaMantendoAObservacao() {
         Medicao existente = new Medicao();
-        existente.setCriancaId(criancaId);
-        existente.setObservacao("pesado na farmácia");
+        com(existente, "criancaId", criancaId);
+        com(existente, "observacao", "pesado na farmácia");
         UUID id = UUID.randomUUID();
         when(medicoes.findById(id)).thenReturn(Optional.of(existente));
 
-        Medicao m = service.gravarDoRegistro(crianca, id, HOJE, 7.4, 67.0, null);
+        Medicao m = service.gravarDoRegistro(crianca, id, HOJE, 7.4, 67.0, null).orElseThrow();
 
         assertThat(m).isSameAs(existente);
         assertThat(m.getPesoKg()).isEqualTo(7.4);
         assertThat(m.getObservacao()).isEqualTo("pesado na farmácia");
+    }
+
+    @Test
+    void listaDaMaisNovaParaAMaisAntiga() {
+        when(criancas.carregar(criancaId, false)).thenReturn(crianca);
+        Medicao antiga = Medicao.nova(criancaId, 7L, Instant.parse("2026-11-01T10:00:00Z"));
+        antiga.registrar(LocalDate.of(2026, 11, 1), 6.0, null, null, null, Instant.parse("2026-11-01T10:00:00Z"));
+        Medicao mesmoDiaPrimeiro = Medicao.nova(criancaId, 7L, Instant.parse("2026-11-20T08:00:00Z"));
+        mesmoDiaPrimeiro.registrar(LocalDate.of(2026, 11, 20), 6.5, null, null, null, Instant.parse("2026-11-20T08:00:00Z"));
+        Medicao mesmoDiaDepois = Medicao.nova(criancaId, 7L, Instant.parse("2026-11-20T18:00:00Z"));
+        mesmoDiaDepois.registrar(LocalDate.of(2026, 11, 20), 6.6, null, null, null, Instant.parse("2026-11-20T18:00:00Z"));
+        when(medicoes.findByCriancaIdOrderByDataAscCriadoEmAsc(criancaId))
+                .thenReturn(java.util.List.of(antiga, mesmoDiaPrimeiro, mesmoDiaDepois));
+        when(avaliacao.resposta(any(), any())).thenAnswer(i -> {
+            Medicao m = i.getArgument(1);
+            return new MedidaDtos.MedicaoResponse(null, m.getData(), 0, null,
+                    new MedidaDtos.MedidaAvaliada(m.getPesoKg(), null, null, null), null, null, null, null, null);
+        });
+
+        assertThat(service.listar(criancaId)).extracting(r -> r.peso().valor()).containsExactly(6.6, 6.5, 6.0);
+    }
+
+    @Test
+    void atualizarMarcaAHoraDaAlteracao() {
+        Medicao existente = Medicao.nova(criancaId, 7L, Instant.parse("2026-11-01T10:00:00Z"));
+        UUID id = UUID.randomUUID();
+        when(medicoes.findById(id)).thenReturn(Optional.of(existente));
+
+        service.atualizar(criancaId, id, medida(HOJE, 7.0, null, null, null));
+
+        assertThat(gravada().getAtualizadoEm()).isEqualTo(relogio.instant());
+        assertThat(existente.getCriadoEm()).isEqualTo(Instant.parse("2026-11-01T10:00:00Z"));
+    }
+
+    @Test
+    void medicaoNovaNasceComAAlteracaoIgualACriacao() {
+        var comRelogioQueAvanca = new MedicaoService(medicoes, criancas, acesso, avaliacao,
+                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")), registros);
+
+        comRelogioQueAvanca.criar(criancaId, medida(HOJE, 7.35, null, null, null));
+
+        Medicao m = gravada();
+        assertThat(m.getAtualizadoEm()).isEqualTo(m.getCriadoEm());
+    }
+
+    @Test
+    void medicaoNovaDoDiarioNasceComAAlteracaoIgualACriacao() {
+        var comRelogioQueAvanca = new MedicaoService(medicoes, criancas, acesso, avaliacao,
+                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")), registros);
+
+        comRelogioQueAvanca.gravarDoRegistro(crianca, null, HOJE, 7.35, null, null);
+
+        Medicao m = gravada();
+        assertThat(m.getAtualizadoEm()).isEqualTo(m.getCriadoEm());
     }
 }

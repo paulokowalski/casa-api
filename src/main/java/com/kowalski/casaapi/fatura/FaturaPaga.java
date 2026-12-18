@@ -9,7 +9,6 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "fatura_paga")
 @Getter
-@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class FaturaPaga {

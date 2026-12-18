@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,9 +37,9 @@ class AcessoFamiliaTest {
 
     FamiliaMembro membro(long usuario, PapelFamilia papel) {
         FamiliaMembro m = new FamiliaMembro();
-        m.setFamiliaId(familia);
-        m.setUsuarioId(usuario);
-        m.setPapel(papel);
+        com(m, "familiaId", familia);
+        com(m, "usuarioId", usuario);
+        com(m, "papel", papel);
         return m;
     }
 

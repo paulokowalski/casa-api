@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -20,23 +21,23 @@ class ExtratoDoFinanciamentoTest {
 
     private static Conta financiamento(int parcelaInicial, int total, LocalDate inicio) {
         Conta c = new Conta();
-        c.setId(UUID.randomUUID());
-        c.setDescricao("CARRO");
-        c.setTipo(TipoConta.PARCELADA);
-        c.setValor(new BigDecimal("100.00"));
-        c.setDiaVencimento(10);
-        c.setCompetenciaInicio(inicio);
-        c.setParcelaInicial(parcelaInicial);
-        c.setTotalParcelas(total);
-        c.setCompetenciaFim(inicio.plusMonths((long) total - parcelaInicial));
+        com(c, "id", UUID.randomUUID());
+        com(c, "descricao", "CARRO");
+        com(c, "tipo", TipoConta.PARCELADA);
+        com(c, "valor", new BigDecimal("100.00"));
+        com(c, "diaVencimento", 10);
+        com(c, "competenciaInicio", inicio);
+        com(c, "parcelaInicial", parcelaInicial);
+        com(c, "totalParcelas", total);
+        com(c, "competenciaFim", inicio.plusMonths((long) total - parcelaInicial));
         return c;
     }
 
     private static ContaLancamento lancamento(Conta conta, LocalDate competencia, boolean paga, LocalDate dataPagamento) {
         ContaLancamento l = conta.lancamentoDe(competencia, null);
-        l.setPaga(paga);
-        l.setDataPagamento(dataPagamento);
-        l.setBaixaManual(true);
+        com(l, "paga", paga);
+        com(l, "dataPagamento", dataPagamento);
+        com(l, "baixaManual", true);
         return l;
     }
 
@@ -61,7 +62,7 @@ class ExtratoDoFinanciamentoTest {
     void lancamentoGravadoDaOValorEADataDoPagamento() {
         Conta conta = financiamento(1, 3, LocalDate.of(2026, 10, 1));
         ContaLancamento outubro = lancamento(conta, LocalDate.of(2026, 10, 1), true, LocalDate.of(2026, 10, 8));
-        outubro.setValor(new BigDecimal("98.50"));
+        com(outubro, "valor", new BigDecimal("98.50"));
 
         var extrato = ExtratoDoFinanciamento.de(conta, List.of(outubro), HOJE);
 
@@ -90,7 +91,7 @@ class ExtratoDoFinanciamentoTest {
     @Test
     void debitoAutomaticoVencidoContaComoPagoNoVencimento() {
         Conta conta = financiamento(1, 3, LocalDate.of(2026, 10, 1));
-        conta.setDebitoAutomatico(true);
+        com(conta, "debitoAutomatico", true);
 
         var extrato = ExtratoDoFinanciamento.de(conta, List.of(), HOJE);
 
@@ -135,7 +136,7 @@ class ExtratoDoFinanciamentoTest {
     @Test
     void contaQueNaoEParceladaNaoTemExtrato() {
         Conta conta = financiamento(1, 3, LocalDate.of(2026, 10, 1));
-        conta.setTipo(TipoConta.RECORRENTE);
+        com(conta, "tipo", TipoConta.RECORRENTE);
 
         assertThatThrownBy(() -> ExtratoDoFinanciamento.de(conta, List.of(), HOJE))
                 .isInstanceOf(RegraDeNegocioException.class);

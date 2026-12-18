@@ -258,7 +258,7 @@ class LeitorSistemaTest {
             assertThat(d.modelo()).isEqualTo("WDC WD30PURX");
             assertThat(d.temperatura()).isEqualTo(57.0);
         });
-        assertThat(LeitorSistema.lerArquivoSmart(raiz.resolve("smart.json"), java.time.OffsetDateTime.now())
+        assertThat(LeituraSmart.lerArquivo(raiz.resolve("smart.json"), java.time.OffsetDateTime.now())
                 .montagens()).hasSize(2);
     }
 
@@ -269,16 +269,16 @@ class LeitorSistemaTest {
         String disco = "{\"dispositivo\":\"sda\",\"temperatura\":40,\"dispositivos\":[\"8:1\"]}";
 
         smart("2026-11-15T11:56:00-03:00", disco);
-        assertThat(LeitorSistema.lerSmart(arquivo, agora)).singleElement()
+        assertThat(LeituraSmart.lerDiscos(arquivo, agora)).singleElement()
                 .satisfies(s -> assertThat(s.temperatura()).isEqualTo(40.0));
 
         smart("2026-11-15T11:50:00-03:00", disco);
-        assertThat(LeitorSistema.lerSmart(arquivo, agora)).isEmpty();
+        assertThat(LeituraSmart.lerDiscos(arquivo, agora)).isEmpty();
 
         escrever(arquivo, "{ isto não é json");
-        assertThat(LeitorSistema.lerSmart(arquivo, agora)).isEmpty();
-        assertThat(LeitorSistema.lerSmart(raiz.resolve("nao-existe.json"), agora)).isEmpty();
-        assertThat(LeitorSistema.lerSmart(null, agora)).isEmpty();
+        assertThat(LeituraSmart.lerDiscos(arquivo, agora)).isEmpty();
+        assertThat(LeituraSmart.lerDiscos(raiz.resolve("nao-existe.json"), agora)).isEmpty();
+        assertThat(LeituraSmart.lerDiscos(null, agora)).isEmpty();
     }
 
     @Test
@@ -293,7 +293,7 @@ class LeitorSistemaTest {
                   "falhas":[{"atributo":"Airflow_Temperature_Cel","quando":"past"}],"nvme":null}}
                 """);
 
-        SaudeSmart s = LeitorSistema.lerSmart(arquivo, agora).get(0).saude();
+        SaudeSmart s = LeituraSmart.lerDiscos(arquivo, agora).get(0).saude();
 
         assertThat(s.aprovado()).isTrue();
         assertThat(s.horasLigado()).isEqualTo(7881L);
@@ -310,7 +310,7 @@ class LeitorSistemaTest {
         Path arquivo = raiz.resolve("smart.json");
         var agora = java.time.OffsetDateTime.parse("2026-11-15T12:00:00-03:00");
         smart("2026-11-15T11:59:40-03:00", "{\"dispositivo\":\"sda\",\"temperatura\":40,\"dispositivos\":[\"8:1\"]}");
-        assertThat(LeitorSistema.lerSmart(arquivo, agora).get(0).saude()).isNull();
+        assertThat(LeituraSmart.lerDiscos(arquivo, agora).get(0).saude()).isNull();
     }
 
     @Test

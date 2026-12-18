@@ -1,9 +1,10 @@
 package com.kowalski.casaapi.internet;
 
-import com.kowalski.casaapi.servidor.LeitorHost;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
+import com.kowalski.casaapi.servidor.LeitorHost;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class LeitorInternet {
@@ -49,14 +51,14 @@ public class LeitorInternet {
         return ler(velocidade);
     }
 
-    public Map<String, Object> lerParaTela() {
+    public Optional<Map<String, Object>> lerParaTela() {
         Map<String, Object> i = internet();
-        if (i == null) return null;
+        if (i == null) return Optional.empty();
         Map<String, Object> r = new LinkedHashMap<>(i);
         r.put("desatualizado", desatualizado(i, relogio.instant()));
         Map<String, Object> v = velocidade();
         r.put("velocidade", v == null ? null : v.get("ultimo"));
-        return r;
+        return Optional.of(r);
     }
 
     static boolean desatualizado(Map<String, Object> json, Instant agora) {
@@ -70,7 +72,7 @@ public class LeitorInternet {
             @SuppressWarnings("unchecked")
             Map<String, Object> json = JsonMapper.shared().readValue(arquivo, Map.class);
             return json;
-        } catch (RuntimeException _) {
+        } catch (JacksonException _) {
             return null;
         }
     }

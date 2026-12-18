@@ -2,6 +2,7 @@ package com.kowalski.casaapi.servidor;
 
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
@@ -12,9 +13,11 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class LeitorHost {
@@ -32,23 +35,23 @@ public class LeitorHost {
         return arquivo != null;
     }
 
-    public Map<String, Object> ler() {
-        if (arquivo == null || !Files.isReadable(arquivo)) return null;
+    public Optional<Map<String, Object>> ler() {
+        if (arquivo == null || !Files.isReadable(arquivo)) return Optional.empty();
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> json = JsonMapper.shared().readValue(arquivo, Map.class);
-            return json;
-        } catch (RuntimeException _) {
-            return null;
+            return Optional.ofNullable(json);
+        } catch (JacksonException _) {
+            return Optional.empty();
         }
     }
 
-    public Map<String, Object> lerParaTela() {
-        Map<String, Object> json = ler();
-        if (json == null) return null;
-        Map<String, Object> r = new LinkedHashMap<>(json);
-        r.put("desatualizado", desatualizado(json, relogio.instant()));
-        return r;
+    public Optional<Map<String, Object>> lerParaTela() {
+        return ler().map(json -> {
+            Map<String, Object> r = new LinkedHashMap<>(json);
+            r.put("desatualizado", desatualizado(json, relogio.instant()));
+            return r;
+        });
     }
 
     /**
@@ -103,7 +106,7 @@ public class LeitorHost {
         if (o == null) return null;
         try {
             return OffsetDateTime.parse(o.toString());
-        } catch (RuntimeException _) {
+        } catch (DateTimeParseException _) {
             return null;
         }
     }

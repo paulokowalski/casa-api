@@ -15,6 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AvaliacaoCrescimentoTest {
@@ -24,21 +26,21 @@ class AvaliacaoCrescimentoTest {
     static final LocalDate NASC = LocalDate.of(2026, 1, 1);
 
     static Crianca crianca(Double ig) {
-        Crianca c = new Crianca();
-        c.setId(UUID.randomUUID());
-        c.setNome("Teste");
-        c.setNascimento(NASC);
-        c.setSexo(Sexo.M);
-        c.setIdadeGestacionalSemanas(ig);
-        c.setPesoNascerKg(3.3);
+        Crianca c = nova(Crianca.class);
+        com(c, "id", UUID.randomUUID());
+        com(c, "nome", "Teste");
+        com(c, "nascimento", NASC);
+        com(c, "sexo", Sexo.M);
+        com(c, "idadeGestacionalSemanas", ig);
+        com(c, "pesoNascerKg", 3.3);
         return c;
     }
 
     static Medicao peso(int dias, double kg) {
-        Medicao m = new Medicao();
-        m.setId(UUID.randomUUID());
-        m.setData(NASC.plusDays(dias));
-        m.setPesoKg(kg);
+        Medicao m = nova(Medicao.class);
+        com(m, "id", UUID.randomUUID());
+        com(m, "data", NASC.plusDays(dias));
+        com(m, "pesoKg", kg);
         return m;
     }
 

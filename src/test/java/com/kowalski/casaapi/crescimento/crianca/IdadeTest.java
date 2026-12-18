@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class IdadeTest {
@@ -12,8 +13,8 @@ class IdadeTest {
 
     private static Crianca crianca(Double semanas) {
         Crianca c = new Crianca();
-        c.setNascimento(NASCIMENTO);
-        c.setIdadeGestacionalSemanas(semanas);
+        com(c, "nascimento", NASCIMENTO);
+        com(c, "idadeGestacionalSemanas", semanas);
         return c;
     }
 

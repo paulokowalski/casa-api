@@ -28,6 +28,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,13 +47,13 @@ class AlbumServiceTest {
     final RegistroService registros = mock(RegistroService.class);
     final FotoService fotos = mock(FotoService.class);
     final MedicaoRepository medicoes = mock(MedicaoRepository.class);
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
     final Map<String, Registro> doAlbum = new HashMap<>();
 
     @BeforeEach
     void preparar() {
-        crianca.setId(UUID.randomUUID());
-        crianca.setNascimento(NASC);
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "nascimento", NASC);
         when(criancas.carregar(crianca.getId(), true)).thenReturn(crianca);
         when(criancas.carregar(crianca.getId(), false)).thenReturn(crianca);
         when(registros.doAlbum(crianca.getId())).thenReturn(doAlbum);
@@ -65,19 +67,19 @@ class AlbumServiceTest {
     }
 
     static Registro registro(String chave, LocalDate data) {
-        Registro r = new Registro();
-        r.setId(UUID.randomUUID());
-        r.setAlbumChave(chave);
-        r.setData(data);
-        r.setTipo(TipoRegistro.MOMENTO);
+        Registro r = nova(Registro.class);
+        com(r, "id", UUID.randomUUID());
+        com(r, "albumChave", chave);
+        com(r, "data", data);
+        com(r, "tipo", TipoRegistro.MOMENTO);
         return r;
     }
 
     static Medicao medicao(LocalDate data, Double peso) {
-        Medicao m = new Medicao();
-        m.setId(UUID.randomUUID());
-        m.setData(data);
-        m.setPesoKg(peso);
+        Medicao m = nova(Medicao.class);
+        com(m, "id", UUID.randomUUID());
+        com(m, "data", data);
+        com(m, "pesoKg", peso);
         return m;
     }
 
@@ -95,7 +97,7 @@ class AlbumServiceTest {
     void pesoDaMedicaoLigadaAoRegistro() {
         Registro r = registro("mes-3", LocalDate.of(2026, 8, 1));
         Medicao ligada = medicao(LocalDate.of(2026, 8, 1), 6.2);
-        r.setMedicaoId(ligada.getId());
+        com(r, "medicaoId", ligada.getId());
 
         assertThat(AlbumService.pesoEm(r, List.of(medicao(LocalDate.of(2026, 7, 30), 6.0), ligada))).isEqualTo(6.2);
     }
@@ -115,7 +117,7 @@ class AlbumServiceTest {
     void medicaoLigadaSemPesoCaiNaJanelaDe21Dias() {
         Registro r = registro("mes-3", LocalDate.of(2026, 8, 1));
         Medicao ligada = medicao(LocalDate.of(2026, 8, 1), null);
-        r.setMedicaoId(ligada.getId());
+        com(r, "medicaoId", ligada.getId());
 
         assertThat(AlbumService.pesoEm(r, List.of(medicao(LocalDate.of(2026, 7, 25), 6.0), ligada))).isEqualTo(6.0);
     }
@@ -249,10 +251,10 @@ class AlbumServiceTest {
     void alteracaoMantemAsOutrasMedidasDaMedicao() {
         Registro existente = registro("mes-3", LocalDate.of(2026, 8, 1));
         Medicao m = medicao(LocalDate.of(2026, 8, 1), 6.2);
-        m.setComprimentoCm(61.0);
-        m.setPerimetroCm(40.5);
-        existente.setMedicaoId(m.getId());
-        existente.setTipo(TipoRegistro.PESAGEM);
+        com(m, "comprimentoCm", 61.0);
+        com(m, "perimetroCm", 40.5);
+        com(existente, "medicaoId", m.getId());
+        com(existente, "tipo", TipoRegistro.PESAGEM);
         doAlbum.put("mes-3", existente);
         when(medicoes.findById(m.getId())).thenReturn(Optional.of(m));
 
@@ -268,9 +270,9 @@ class AlbumServiceTest {
     @Test
     void consultaContinuaConsultaComProfissionalERetorno() {
         Registro existente = registro("mes-3", LocalDate.of(2026, 8, 1));
-        existente.setTipo(TipoRegistro.CONSULTA);
-        existente.setProfissional("Dra. Ana");
-        existente.setProximaConsulta(LocalDate.of(2026, 10, 1));
+        com(existente, "tipo", TipoRegistro.CONSULTA);
+        com(existente, "profissional", "Dra. Ana");
+        com(existente, "proximaConsulta", LocalDate.of(2026, 10, 1));
         doAlbum.put("mes-3", existente);
 
         service(HOJE).salvar(crianca.getId(), "mes-3", new AlbumInput(null, null, null, 6.4, FOTOS));
@@ -284,7 +286,7 @@ class AlbumServiceTest {
     @Test
     void especialMantemONomeQuandoNaoVemOutro() {
         Registro existente = registro("especial-praia01", LocalDate.of(2026, 9, 10));
-        existente.setAlbumTitulo("Primeira praia");
+        com(existente, "albumTitulo", "Primeira praia");
         doAlbum.put("especial-praia01", existente);
 
         service(HOJE).salvar(crianca.getId(), "especial-praia01", new AlbumInput(null, null, null, null, FOTOS));

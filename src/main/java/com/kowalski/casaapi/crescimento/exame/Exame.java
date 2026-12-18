@@ -1,15 +1,17 @@
 package com.kowalski.casaapi.crescimento.exame;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Getter @Setter
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(schema = "crescimento", name = "exame")
 public class Exame {
 
@@ -52,4 +54,27 @@ public class Exame {
 
     @Column(nullable = false)
     private Instant criadoEm;
+
+    public static Exame enviado(UUID familiaId, UUID criancaId, Long enviadoPor, Instant agora) {
+        Exame e = new Exame();
+        e.familiaId = familiaId;
+        e.criancaId = criancaId;
+        e.enviadoPor = enviadoPor;
+        e.criadoEm = agora;
+        return e;
+    }
+
+    public void anexar(String nomeArquivo, TipoExame tipo, String chave, long bytes, String sha256) {
+        this.nomeArquivo = nomeArquivo;
+        this.tipo = tipo;
+        this.chave = chave;
+        this.bytes = bytes;
+        this.sha256 = sha256;
+    }
+
+    public void descrever(String titulo, LocalDate data, String observacao) {
+        this.titulo = titulo;
+        this.data = data;
+        this.observacao = observacao == null || observacao.isEmpty() ? null : observacao;
+    }
 }

@@ -29,6 +29,8 @@ import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
@@ -52,26 +54,26 @@ class ExameServiceTest {
     final Clock relogio = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
     final ExameService service = new ExameService(exames, criancas, acesso, storage, processador, relogio,
             new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
     final ExameInput hemograma = new ExameInput(" Hemograma ", HOJE.minusDays(3), "  ");
 
     @BeforeEach
     void familia() {
         when(membros.findByFamiliaIdAndUsuarioId(familia, PAI)).thenReturn(Optional.of(membro(PAI, PapelFamilia.RESPONSAVEL)));
         when(membros.findByFamiliaIdAndUsuarioId(familia, AVO)).thenReturn(Optional.of(membro(AVO, PapelFamilia.LEITOR)));
-        crianca.setId(UUID.randomUUID());
-        crianca.setFamiliaId(familia);
-        crianca.setNascimento(LocalDate.of(2026, 5, 1));
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "familiaId", familia);
+        com(crianca, "nascimento", LocalDate.of(2026, 5, 1));
         when(criancas.findById(crianca.getId())).thenReturn(Optional.of(crianca));
         when(exames.findByCriancaIdAndSha256(any(), anyString())).thenReturn(Optional.empty());
         when(exames.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
     }
 
     FamiliaMembro membro(long usuario, PapelFamilia papel) {
-        FamiliaMembro m = new FamiliaMembro();
-        m.setFamiliaId(familia);
-        m.setUsuarioId(usuario);
-        m.setPapel(papel);
+        FamiliaMembro m = nova(FamiliaMembro.class);
+        com(m, "familiaId", familia);
+        com(m, "usuarioId", usuario);
+        com(m, "papel", papel);
         return m;
     }
 
@@ -110,10 +112,10 @@ class ExameServiceTest {
     @Test
     void jaEnviadoDevolveOExameDoMesmoArquivo() {
         Exame e = new Exame();
-        e.setId(UUID.randomUUID());
-        e.setCriancaId(crianca.getId());
-        e.setTipo(TipoExame.PDF);
-        e.setBytes(10L);
+        com(e, "id", UUID.randomUUID());
+        com(e, "criancaId", crianca.getId());
+        com(e, "tipo", TipoExame.PDF);
+        com(e, "bytes", 10L);
         when(exames.findByCriancaIdAndSha256(crianca.getId(), ExameService.sha256(PDF))).thenReturn(Optional.of(e));
         assertThat(service.jaEnviado(crianca.getId(), PDF)).hasValueSatisfying(r -> {
             assertThat(r.id()).isEqualTo(e.getId());
@@ -134,10 +136,10 @@ class ExameServiceTest {
     @Test
     void mesmoArquivoNaoDuplica() {
         Exame e = new Exame();
-        e.setId(UUID.randomUUID());
-        e.setCriancaId(crianca.getId());
-        e.setTipo(TipoExame.PDF);
-        e.setBytes(10L);
+        com(e, "id", UUID.randomUUID());
+        com(e, "criancaId", crianca.getId());
+        com(e, "tipo", TipoExame.PDF);
+        com(e, "bytes", 10L);
         when(exames.findByCriancaIdAndSha256(eq(crianca.getId()), anyString())).thenReturn(Optional.of(e));
         assertThat(service.enviar(crianca.getId(), PDF, "a.pdf", hemograma).jaExistia()).isTrue();
         verifyNoInteractions(storage);
@@ -157,8 +159,8 @@ class ExameServiceTest {
     @Test
     void exameDeOutraCriancaNaoAbre() {
         Exame e = new Exame();
-        e.setId(UUID.randomUUID());
-        e.setCriancaId(UUID.randomUUID());
+        com(e, "id", UUID.randomUUID());
+        com(e, "criancaId", UUID.randomUUID());
         when(exames.findById(e.getId())).thenReturn(Optional.of(e));
         assertThatThrownBy(() -> service.arquivo(crianca.getId(), e.getId())).isInstanceOf(NaoEncontradoException.class);
         verifyNoInteractions(storage);

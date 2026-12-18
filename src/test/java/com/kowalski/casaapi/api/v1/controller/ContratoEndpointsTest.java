@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -856,7 +857,7 @@ class ContratoEndpointsTest {
         @Test
         void listarDevolveOsCamposSemASenha() throws Exception {
             Pessoa ana = Login.pessoa(1L, "ANA");
-            ana.setSenhaHash("hash");
+            com(ana, "senhaHash", "hash");
             when(pessoaService.listar()).thenReturn(List.of(PessoaResponse.de(ana)));
 
             mvc.perform(get("/v1/pessoas")).andExpect(status().isOk())

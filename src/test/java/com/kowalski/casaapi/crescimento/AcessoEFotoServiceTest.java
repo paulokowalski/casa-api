@@ -18,6 +18,8 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
@@ -37,22 +39,22 @@ class AcessoEFotoServiceTest {
     final ProcessadorImagem processador = spy(new ProcessadorImagem(FotosTest.props(null)));
     final FotoService fotoService = new FotoService(fotos, criancas, acesso, storage, processador, Clock.systemUTC(),
             new org.springframework.transaction.support.TransactionTemplate(org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach
     void familia() {
         when(membros.findByFamiliaIdAndUsuarioId(familia, PAI)).thenReturn(Optional.of(membro(PAI, PapelFamilia.RESPONSAVEL)));
         when(membros.findByFamiliaIdAndUsuarioId(familia, AVO)).thenReturn(Optional.of(membro(AVO, PapelFamilia.LEITOR)));
-        crianca.setId(UUID.randomUUID());
-        crianca.setFamiliaId(familia);
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "familiaId", familia);
         when(criancas.findById(crianca.getId())).thenReturn(Optional.of(crianca));
     }
 
     FamiliaMembro membro(long usuario, PapelFamilia papel) {
-        FamiliaMembro m = new FamiliaMembro();
-        m.setFamiliaId(familia);
-        m.setUsuarioId(usuario);
-        m.setPapel(papel);
+        FamiliaMembro m = nova(FamiliaMembro.class);
+        com(m, "familiaId", familia);
+        com(m, "usuarioId", usuario);
+        com(m, "papel", papel);
         return m;
     }
 
@@ -87,11 +89,11 @@ class AcessoEFotoServiceTest {
     @Test
     void mesmaFotoDuasVezesNaoDuplica() throws IOException {
         byte[] png = FotosTest.png(20, 20);
-        Foto existente = new Foto();
-        existente.setId(UUID.randomUUID());
-        existente.setCriancaId(crianca.getId());
-        existente.setLargura(20);
-        existente.setAltura(20);
+        Foto existente = nova(Foto.class);
+        com(existente, "id", UUID.randomUUID());
+        com(existente, "criancaId", crianca.getId());
+        com(existente, "largura", 20);
+        com(existente, "altura", 20);
         when(fotos.findByCriancaIdAndSha256(eq(crianca.getId()), anyString())).thenReturn(Optional.of(existente));
         var r = fotoService.enviar(crianca.getId(), png);
         assertThat(r.jaExistia()).isTrue();
@@ -135,11 +137,11 @@ class AcessoEFotoServiceTest {
     }
 
     Foto fotoDaFamilia() {
-        Foto f = new Foto();
-        f.setId(UUID.randomUUID());
-        f.setFamiliaId(familia);
-        f.setCriancaId(crianca.getId());
-        f.setChave(familia + "/" + crianca.getId() + "/2026/x");
+        Foto f = nova(Foto.class);
+        com(f, "id", UUID.randomUUID());
+        com(f, "familiaId", familia);
+        com(f, "criancaId", crianca.getId());
+        com(f, "chave", familia + "/" + crianca.getId() + "/2026/x");
         when(fotos.findById(f.getId())).thenReturn(Optional.of(f));
         return f;
     }

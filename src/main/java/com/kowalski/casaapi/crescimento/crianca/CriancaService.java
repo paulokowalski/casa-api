@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -55,43 +56,30 @@ public class CriancaService {
     @Transactional
     public CriancaResponse criar(UUID familiaId, CriancaInput dados) {
         acesso.exigirEscrita(familiaId);
-        Crianca c = new Crianca();
-        c.setFamiliaId(familiaId);
-        c.setCriadoEm(relogio.instant());
-        c.setAtualizadoEm(c.getCriadoEm());
-        aplicar(c, dados);
         if (dados.fotoId() != null) throw new RegraDeNegocioException("Envie a foto de perfil depois de cadastrar a criança");
+        Instant agora = relogio.instant();
+        Crianca c = Crianca.nova(familiaId, agora);
+        c.alterarDados(dados, agora);
         return resposta(criancas.save(c), true);
     }
 
     @Transactional
     public CriancaResponse atualizar(UUID id, CriancaInput dados) {
         Crianca c = carregar(id, true);
-        aplicar(c, dados);
         if (dados.fotoId() != null) fotos.exigirDaCrianca(dados.fotoId(), c.getId());
-        c.setFotoId(dados.fotoId());
-        c.setAtualizadoEm(relogio.instant());
+        c.alterarDados(dados, relogio.instant());
+        c.trocarFoto(dados.fotoId());
         return resposta(criancas.save(c), true);
     }
 
     @Transactional
     public void excluir(UUID id) {
         Crianca c = carregar(id, true);
-        c.setFotoId(null);
+        c.tirarFoto();
         criancas.saveAndFlush(c);
         fotos.excluirTodasDaCrianca(c.getId());
         exames.excluirTodosDaCrianca(c.getId());
         criancas.delete(c);
-    }
-
-    private void aplicar(Crianca c, CriancaInput d) {
-        c.setNome(d.nome());
-        c.setNascimento(d.nascimento());
-        c.setSexo(d.sexo());
-        c.setIdadeGestacionalSemanas(d.idadeGestacionalSemanas());
-        c.setPesoNascerKg(d.pesoNascerKg());
-        c.setComprimentoNascerCm(d.comprimentoNascerCm());
-        c.setPerimetroNascerCm(d.perimetroNascerCm());
     }
 
     private CriancaResponse resposta(Crianca c, boolean podeEditar) {
