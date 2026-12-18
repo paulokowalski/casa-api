@@ -41,8 +41,6 @@ public class RegistroService {
 
     @Transactional(readOnly = true)
     public LinhaDoTempoResponse linhaDoTempo(UUID criancaId, TipoRegistro tipo, boolean soComFotos, int pagina, int tamanho) {
-        if (pagina < 0) throw new IllegalArgumentException("A página começa em 0");
-        if (tamanho < 1 || tamanho > 100) throw new IllegalArgumentException("O tamanho da página vai de 1 a 100");
         Crianca c = criancas.carregar(criancaId, false);
         List<Registro> regs = registros.findByCriancaIdOrderByDataDescCriadoEmDesc(criancaId);
         List<Medicao> meds = medicaoRepository.findByCriancaIdOrderByDataAscCriadoEmAsc(criancaId);
@@ -127,15 +125,10 @@ public class RegistroService {
 
     @Transactional
     public RegistroResponse salvar(Crianca c, Registro existente, RegistroInput d) {
-        if (d == null) throw new IllegalArgumentException("Informe os dados do registro");
-        LocalDate hoje = LocalDate.now(relogio);
-        if (d.data() == null) throw new IllegalArgumentException("Informe a data");
         if (d.data().isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
-        if (d.data().isAfter(hoje)) throw new IllegalArgumentException("A data não pode ser no futuro");
-        if (d.tipo() == null) throw new IllegalArgumentException("Informe o tipo do registro");
-        String texto = limpo(d.texto(), 3000, "O texto pode ter até 3000 caracteres");
+        String texto = vazioViraNulo(d.texto());
         boolean consulta = d.tipo() == TipoRegistro.CONSULTA;
-        String profissional = consulta ? limpo(d.profissional(), 80, "O profissional ou local pode ter até 80 caracteres") : null;
+        String profissional = consulta ? vazioViraNulo(d.profissional()) : null;
         LocalDate retorno = consulta ? d.proximaConsulta() : null;
         if (retorno != null && (retorno.isBefore(d.data()) || retorno.isAfter(d.data().plusYears(2))))
             throw new IllegalArgumentException("O retorno deve ser depois da consulta (até 2 anos)");
@@ -144,7 +137,7 @@ public class RegistroService {
         String chave = d.albumChave() == null || d.albumChave().isBlank() ? null : d.albumChave().trim();
         String tituloEspecial = null;
         if (chave != null) {
-            tituloEspecial = limpo(d.albumTitulo(), 50, "O nome do momento pode ter até 50 caracteres");
+            tituloEspecial = vazioViraNulo(d.albumTitulo());
             lugar = CatalogoAlbum.lugar(chave, tituloEspecial).orElseThrow(() -> new IllegalArgumentException("Lugar do álbum desconhecido: " + chave));
             if (lugar.tipo() == TipoLugar.ESPECIAL && tituloEspecial == null) throw new IllegalArgumentException("Dê um nome para o momento especial");
             if (lugar.tipo() != TipoLugar.ESPECIAL) tituloEspecial = null;
@@ -238,11 +231,7 @@ public class RegistroService {
                 .orElseThrow(() -> new NaoEncontradoException("Registro não encontrado"));
     }
 
-    private static String limpo(String s, int max, String mensagem) {
-        if (s == null) return null;
-        s = s.trim();
-        if (s.isEmpty()) return null;
-        if (s.length() > max) throw new IllegalArgumentException(mensagem);
-        return s;
+    private static String vazioViraNulo(String s) {
+        return s == null || s.isEmpty() ? null : s;
     }
 }

@@ -4,6 +4,7 @@ import com.kowalski.casaapi.crescimento.medida.MedidaDtos.*;
 import com.kowalski.casaapi.crescimento.oms.Indicador;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,13 +30,13 @@ public class MedicaoController {
     @PostMapping("/medicoes")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Registrar medição", description = "Só responsáveis.")
-    public MedicaoResponse criar(@PathVariable UUID criancaId, @RequestBody MedicaoInput dados) {
+    public MedicaoResponse criar(@PathVariable UUID criancaId, @Valid @RequestBody MedicaoInput dados) {
         return service.criar(criancaId, dados);
     }
 
     @PutMapping("/medicoes/{id}")
     @Operation(summary = "Alterar medição", description = "Só responsáveis.")
-    public MedicaoResponse atualizar(@PathVariable UUID criancaId, @PathVariable UUID id, @RequestBody MedicaoInput dados) {
+    public MedicaoResponse atualizar(@PathVariable UUID criancaId, @PathVariable UUID id, @Valid @RequestBody MedicaoInput dados) {
         return service.atualizar(criancaId, id, dados);
     }
 

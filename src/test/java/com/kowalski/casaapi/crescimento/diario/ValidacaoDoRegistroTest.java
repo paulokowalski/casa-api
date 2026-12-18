@@ -85,27 +85,17 @@ class ValidacaoDoRegistroTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(mensagem);
     }
 
-    @Test
-    void dadosObrigatorios() {
-        recusa(null, "Informe os dados do registro");
-        recusa(registro(null, TipoRegistro.MOMENTO, "oi"), "Informe a data");
-        recusa(registro(HOJE, null, "oi"), "Informe o tipo do registro");
-        verify(registros, never()).saveAndFlush(any());
-    }
 
     @Test
-    void dataEntreONascimentoEHoje() {
+    void dataAntesDoNascimentoEhRecusada() {
         recusa(registro(NASC.minusDays(1), TipoRegistro.MOMENTO, "oi"), "A data é anterior ao nascimento");
-        recusa(registro(HOJE.plusDays(1), TipoRegistro.MOMENTO, "oi"), "A data não pode ser no futuro");
 
         service.salvar(crianca, null, registro(NASC, TipoRegistro.MOMENTO, "nasceu"));
         assertThat(gravado().getData()).isEqualTo(NASC);
     }
 
     @Test
-    void textoAte3000CaracteresELimpo() {
-        recusa(registro(HOJE, TipoRegistro.MOMENTO, "x".repeat(3001)), "O texto pode ter até 3000 caracteres");
-
+    void textoEhGravadoSemEspacosParaACrianca() {
         service.salvar(crianca, null, registro(HOJE, TipoRegistro.MOMENTO, "  sorriu  "));
         Registro r = gravado();
         assertThat(r.getTexto()).isEqualTo("sorriu");
@@ -136,10 +126,6 @@ class ValidacaoDoRegistroTest {
         assertThat(gravado().getProximaConsulta()).isEqualTo(HOJE);
     }
 
-    @Test
-    void profissionalAte80Caracteres() {
-        recusa(consulta(HOJE, "x".repeat(81), null), "O profissional ou local pode ter até 80 caracteres");
-    }
 
     @Test
     void foraDeConsultaProfissionalERetornoSaoIgnorados() {
@@ -192,10 +178,9 @@ class ValidacaoDoRegistroTest {
     }
 
     @Test
-    void momentoEspecialPrecisaDeNomeAte50Caracteres() {
+    void momentoEspecialPrecisaDeNome() {
         recusa(album("especial-praia01", null), "Dê um nome para o momento especial");
         recusa(album("especial-praia01", "  "), "Dê um nome para o momento especial");
-        recusa(album("especial-praia01", "x".repeat(51)), "O nome do momento pode ter até 50 caracteres");
 
         service.salvar(crianca, null, album("especial-praia01", " Primeira praia "));
         Registro r = gravado();
@@ -255,12 +240,6 @@ class ValidacaoDoRegistroTest {
         when(medicaoRepository.findByCriancaIdOrderByDataAscCriadoEmAsc(crianca.getId())).thenReturn(meds);
     }
 
-    @Test
-    void paginaETamanhoValidos() {
-        assertThatThrownBy(() -> service.linhaDoTempo(crianca.getId(), null, false, -1, 10)).hasMessage("A página começa em 0");
-        assertThatThrownBy(() -> service.linhaDoTempo(crianca.getId(), null, false, 0, 0)).hasMessage("O tamanho da página vai de 1 a 100");
-        assertThatThrownBy(() -> service.linhaDoTempo(crianca.getId(), null, false, 0, 101)).hasMessage("O tamanho da página vai de 1 a 100");
-    }
 
     @Test
     void linhaDoTempoPaginaDoMaisNovoParaOMaisAntigo() {

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.exame;
 
+import com.kowalski.casaapi.crescimento.exame.ExameDtos.ExameInput;
 import com.kowalski.casaapi.crescimento.exame.ExameDtos.ExameResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,14 +29,14 @@ class ExameControllerTest {
                 null, "a.pdf", TipoExame.PDF, 8, Instant.now(), true);
         when(service.enviar(eq(crianca), any(), any(), any())).thenThrow(new DataIntegrityViolationException("uq_exame_crianca_sha"));
         when(service.jaEnviado(eq(crianca), any())).thenReturn(Optional.of(existente));
-        assertThat(controller.enviar(crianca, arquivo, "Hemograma", LocalDate.of(2026, 11, 20), null)).isSameAs(existente);
+        assertThat(controller.enviar(crianca, arquivo, new ExameInput("Hemograma", LocalDate.of(2026, 11, 20), null))).isSameAs(existente);
     }
 
     @Test
     void outraViolacaoContinuaSendoErro() {
         when(service.enviar(eq(crianca), any(), any(), any())).thenThrow(new DataIntegrityViolationException("outra"));
         when(service.jaEnviado(eq(crianca), any())).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> controller.enviar(crianca, arquivo, "X", LocalDate.of(2026, 11, 20), null))
+        assertThatThrownBy(() -> controller.enviar(crianca, arquivo, new ExameInput("X", LocalDate.of(2026, 11, 20), null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

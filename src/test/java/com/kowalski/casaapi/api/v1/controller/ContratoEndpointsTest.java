@@ -1436,6 +1436,116 @@ class ContratoEndpointsTest {
             mvc.perform(put(crianca + "/marcos/sorriso-social")).andExpect(status().isOk());
             verify(marcoService).marcar(any(), eq("sorriso-social"), org.mockito.ArgumentMatchers.isNull());
         }
+
+        @Test
+        void medicaoComPesoEmGramasDa400SemChamarOServico() throws Exception {
+            mvc.perform(post(crianca + "/medicoes").contentType(JSON).content("{\"data\":\"2026-12-01\",\"pesoKg\":7350}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O peso deve estar em kg, por exemplo 7,35"));
+            verifyNoInteractions(medicaoService);
+        }
+
+        @Test
+        void medicaoDeAmanhaNaAlteracaoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca + "/medicoes/" + UUID.randomUUID()).contentType(JSON)
+                            .content("{\"data\":\"" + amanha + "\",\"pesoKg\":7.35}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A data não pode ser no futuro"));
+            verifyNoInteractions(medicaoService);
+        }
+
+        @Test
+        void registroSemTipoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post(crianca + "/registros").contentType(JSON).content("{\"data\":\"2026-12-01\",\"texto\":\"Sorriu\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe o tipo do registro"));
+            verifyNoInteractions(registroService);
+        }
+
+        @Test
+        void registroComTextoLongoNaAlteracaoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca + "/registros/" + UUID.randomUUID()).contentType(JSON)
+                            .content("{\"data\":\"2026-12-01\",\"tipo\":\"MOMENTO\",\"texto\":\"" + "t".repeat(3001) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O texto pode ter até 3000 caracteres"));
+            verifyNoInteractions(registroService);
+        }
+
+        @Test
+        void linhaDoTempoComPaginaInvalidaDa400SemChamarOServico() throws Exception {
+            mvc.perform(get(crianca + "/linha-do-tempo").param("pagina", "-1"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A página começa em 0"));
+            mvc.perform(get(crianca + "/linha-do-tempo").param("tamanho", "0"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O tamanho da página vai de 1 a 100"));
+            mvc.perform(get(crianca + "/linha-do-tempo").param("tamanho", "101"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O tamanho da página vai de 1 a 100"));
+            verifyNoInteractions(registroService);
+        }
+
+        @Test
+        void albumComNomeDoMomentoLongoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post(crianca + "/album/especiais").contentType(JSON).content("{\"albumTitulo\":\"" + "m".repeat(51) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O nome do momento pode ter até 50 caracteres"));
+            verifyNoInteractions(albumService);
+        }
+
+        @Test
+        void albumDeAmanhaDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca + "/album/mes-3").contentType(JSON).content("{\"data\":\"" + amanha + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A data não pode ser no futuro"));
+            verifyNoInteractions(albumService);
+        }
+
+        private org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder envioDeExame() {
+            return multipart(crianca + "/exames")
+                    .file(new org.springframework.mock.web.MockMultipartFile("arquivo", "a.pdf", "application/pdf", "%PDF-1.4".getBytes()));
+        }
+
+        @Test
+        void exameSemNomeDa400SemChamarOServico() throws Exception {
+            mvc.perform(envioDeExame().param("titulo", "  ").param("data", "2026-12-01"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Dê um nome ao exame (ex.: Hemograma)"));
+            verifyNoInteractions(exameService);
+        }
+
+        @Test
+        void exameDeAmanhaDa400SemChamarOServico() throws Exception {
+            mvc.perform(envioDeExame().param("titulo", "Hemograma").param("data", amanha.toString()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A data do exame não pode ser no futuro"));
+            verifyNoInteractions(exameService);
+        }
+
+        @Test
+        void exameComDataEmOutroFormatoDa400SemChamarOServico() throws Exception {
+            mvc.perform(envioDeExame().param("titulo", "Hemograma").param("data", "01/12/2026"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Valor inválido para data: 01/12/2026"));
+            verifyNoInteractions(exameService);
+        }
+
+        @Test
+        void exameValidoChegaAoServicoSemOsEspacos() throws Exception {
+            mvc.perform(envioDeExame().param("titulo", " Hemograma ").param("data", "2026-12-01").param("observacao", " Em jejum "))
+                    .andExpect(status().isCreated());
+            verify(exameService).enviar(any(), any(), eq("a.pdf"),
+                    eq(new com.kowalski.casaapi.crescimento.exame.ExameDtos.ExameInput("Hemograma", LocalDate.of(2026, 12, 1), "Em jejum")));
+        }
+
+        @Test
+        void exameComObservacaoLongaNaAlteracaoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put(crianca + "/exames/" + UUID.randomUUID()).contentType(JSON)
+                            .content("{\"titulo\":\"Hemograma\",\"data\":\"2026-12-01\",\"observacao\":\"" + "o".repeat(1001) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A observação pode ter até 1000 caracteres"));
+            verifyNoInteractions(exameService);
+        }
     }
 
     @Nested

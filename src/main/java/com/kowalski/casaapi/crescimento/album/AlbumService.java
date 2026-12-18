@@ -78,7 +78,6 @@ public class AlbumService {
     @Transactional
     public RegistroResponse salvar(UUID criancaId, String chave, AlbumInput dados) {
         Crianca c = criancas.carregar(criancaId, true);
-        if (dados == null) throw new IllegalArgumentException("Informe as fotos");
         Registro existente = registros.doAlbum(criancaId).get(chave);
         String titulo = dados.albumTitulo() != null ? dados.albumTitulo() : existente != null ? existente.getAlbumTitulo() : null;
         Lugar l = CatalogoAlbum.lugar(chave, titulo).orElseThrow(() -> new NaoEncontradoException("Lugar do álbum desconhecido: " + chave));

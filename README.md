@@ -627,6 +627,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.10 — 17/12/2026
+
+As medições, os registros do diário, o álbum e os exames do Crescimento agora são validados já na entrada da API, com as mesmas mensagens de erro de antes.
+
+- Validação passada para os DTOs MedicaoInput, RegistroInput, AlbumInput e ExameInput, com @Valid nos endpoints de criar e alterar medições, registros, álbum (PUT /album/{chave} e POST /album/especiais) e exames.
+- Regras mantidas: data obrigatória e sem datas futuras, faixas de peso (0,3–80 kg), comprimento (20–200 cm) e perímetro cefálico (18–65 cm), e limites de tamanho para texto (3000), profissional (80), nome do momento (50), nome do exame (120) e observação (1000).
+- Espaços no começo e no fim dos campos de texto passam a ser removidos no próprio DTO, antes da validação.
+- Envio de exame (POST /exames) passa a receber titulo, data e observacao num ExameInput via @ModelAttribute; o contrato multipart continua o mesmo.
+- Paginação da linha do tempo validada no controller: pagina a partir de 0 e tamanho de 1 a 100.
+- Tratador de erros de validação passa a responder "Valor inválido para <campo>: <valor>" quando um valor não pode ser convertido (ex.: data fora do formato AAAA-MM-DD).
+- Novos testes de validação para MedicaoInput, RegistroInput, AlbumInput e ExameInput e novos testes de contrato confirmando que os pedidos inválidos levam 400 sem chegar ao serviço; testes antigos ajustados.
+
 ### 10.1.9 — 17/12/2026
 
 As rotas de passagens agora são validadas já na entrada da API, com as mesmas regras e mensagens de antes.

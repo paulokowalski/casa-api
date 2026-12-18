@@ -130,16 +130,6 @@ class ExameServiceTest {
         verifyNoInteractions(storage);
     }
 
-    @Test
-    void validaTituloEData() {
-        assertThatThrownBy(() -> service.enviar(crianca.getId(), PDF, "a.pdf", new ExameInput(" ", HOJE, null)))
-                .hasMessageContaining("nome ao exame");
-        assertThatThrownBy(() -> service.enviar(crianca.getId(), PDF, "a.pdf", new ExameInput("X", HOJE.plusDays(1), null)))
-                .hasMessageContaining("futuro");
-        assertThatThrownBy(() -> service.enviar(crianca.getId(), PDF, "a.pdf", new ExameInput("X", null, null)))
-                .hasMessageContaining("data");
-        verifyNoInteractions(storage);
-    }
 
     @Test
     void mesmoArquivoNaoDuplica() {

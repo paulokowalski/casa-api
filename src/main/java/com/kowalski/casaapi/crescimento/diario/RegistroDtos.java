@@ -3,28 +3,52 @@ package com.kowalski.casaapi.crescimento.diario;
 import com.kowalski.casaapi.crescimento.foto.FotoDtos.FotoResponse;
 import com.kowalski.casaapi.crescimento.medida.MedidaDtos.MedicaoResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.crescimento.medida.MedidaDtos.*;
+
 public final class RegistroDtos {
+
+    public static final String TEXTO_LONGO = "O texto pode ter até {max} caracteres";
+    public static final String NOME_DO_MOMENTO_LONGO = "O nome do momento pode ter até {max} caracteres";
 
     private RegistroDtos() {
     }
 
     @Schema(description = "Registro do diário. Envie as fotos antes (POST .../fotos) e passe os ids em fotoIds.")
-    public record RegistroInput(@Schema(example = "2026-11-16") LocalDate data,
-                                @Schema(example = "MOMENTO") TipoRegistro tipo,
-                                @Schema(example = "Rolou sozinho pela primeira vez!") String texto,
-                                @Schema(description = "Só em CONSULTA", example = "Dra. Ana, UBS Centro") String profissional,
+    public record RegistroInput(@Schema(example = "2026-11-16", requiredMode = Schema.RequiredMode.REQUIRED)
+                                @NotNull(message = INFORME_A_DATA) @PastOrPresent(message = DATA_NO_FUTURO) LocalDate data,
+                                @Schema(example = "MOMENTO", requiredMode = Schema.RequiredMode.REQUIRED)
+                                @NotNull(message = "Informe o tipo do registro") TipoRegistro tipo,
+                                @Schema(example = "Rolou sozinho pela primeira vez!") @Size(max = 3000, message = TEXTO_LONGO) String texto,
+                                @Schema(description = "Só em CONSULTA", example = "Dra. Ana, UBS Centro")
+                                @Size(max = 80, message = "O profissional ou local pode ter até {max} caracteres") String profissional,
                                 @Schema(description = "Só em CONSULTA: retorno marcado") LocalDate proximaConsulta,
                                 @Schema(description = "Lugar no álbum (ex.: mes-3, primeira-sorriso); null = só no diário") String albumChave,
-                                @Schema(description = "Nome do momento especial (só para chaves especial-*)") String albumTitulo,
-                                Double pesoKg, Double comprimentoCm, Double perimetroCm,
+                                @Schema(description = "Nome do momento especial (só para chaves especial-*)")
+                                @Size(max = 50, message = NOME_DO_MOMENTO_LONGO) String albumTitulo,
+                                @DecimalMin(value = "0.3", message = PESO) @DecimalMax(value = "80", message = PESO) Double pesoKg,
+                                @DecimalMin(value = "20", message = COMPRIMENTO) @DecimalMax(value = "200", message = COMPRIMENTO)
+                                Double comprimentoCm,
+                                @DecimalMin(value = "18", message = PERIMETRO) @DecimalMax(value = "65", message = PERIMETRO)
+                                Double perimetroCm,
                                 @Schema(description = "Fotos do registro, na ordem. Na alteração, null mantém as atuais; fotos que saírem da lista são apagadas.")
                                 List<UUID> fotoIds) {
+
+        public RegistroInput {
+            texto = texto == null ? null : texto.strip();
+            profissional = profissional == null ? null : profissional.strip();
+            albumTitulo = albumTitulo == null ? null : albumTitulo.strip();
+        }
     }
 
     @Schema(description = "Lugar do álbum de um registro")
