@@ -29,7 +29,9 @@ class ServidorServiceTest {
     static final long MEIO_SEGUNDO = 500_000_000L;
 
     final ServidorRepository repositorio = mock(ServidorRepository.class);
-    final ServidorService service = new ServidorService(mock(LeitorSistema.class), mock(LeitorHost.class), repositorio, null,
+    final HostRepository hostRepositorio = mock(HostRepository.class);
+    final ServidorService service = new ServidorService(mock(LeitorSistema.class), mock(LeitorHost.class), repositorio,
+            hostRepositorio, null,
             Clock.fixed(Instant.parse("2026-12-07T13:00:00Z"), ZoneId.of("America/Sao_Paulo")));
 
     static Instantaneo instantaneo(long memTotal, long memDisponivel, List<Long> mhz) {
@@ -132,7 +134,7 @@ class ServidorServiceTest {
     @Test
     void periodoDeConsultaAte366Dias() {
         LocalDate de = LocalDate.of(2026, 1, 1);
-        when(repositorio.porDia(any(), any())).thenReturn(List.of());
+        when(repositorio.porDia(any(), any(), any())).thenReturn(List.of());
 
         assertThat(service.dias(de, de)).isEmpty();
         assertThat(service.dias(de, de.plusDays(365))).isEmpty();
@@ -140,14 +142,27 @@ class ServidorServiceTest {
         assertThatThrownBy(() -> service.dias(de, de.minusDays(1))).hasMessage("A data inicial deve ser anterior ou igual à final");
         assertThatThrownBy(() -> service.eventos(de, de.plusDays(366))).hasMessage("Consulte no máximo 366 dias por vez");
         assertThatThrownBy(() -> service.eventos(de, de.minusDays(1))).hasMessage("A data inicial deve ser anterior ou igual à final");
-        verify(repositorio, times(2)).porDia(any(), any());
+        verify(repositorio, times(2)).porDia(any(), any(), any());
+    }
+
+    @Test
+    void diasJuntaOResumoDoHostDoMesmoPeriodo() {
+        LocalDate de = LocalDate.of(2026, 12, 1);
+        LocalDate ate = LocalDate.of(2026, 12, 3);
+        Map<LocalDate, ServidorHostDiaResponse.Resumo> hosts = Map.of();
+        when(hostRepositorio.resumoHostPorDia(de.atStartOfDay(), LocalDate.of(2026, 12, 4).atStartOfDay())).thenReturn(hosts);
+        when(repositorio.porDia(de.atStartOfDay(), LocalDate.of(2026, 12, 4).atStartOfDay(), hosts)).thenReturn(List.of());
+
+        assertThat(service.dias(de, ate)).isEmpty();
+
+        verify(repositorio).porDia(de.atStartOfDay(), LocalDate.of(2026, 12, 4).atStartOfDay(), hosts);
     }
 
     @Test
     void coletaQueComecaEnquantoAAnteriorRodaEPulada() throws Exception {
         LeitorSistema leitor = mock(LeitorSistema.class);
         var props = new MonitorProperties(true, null, null, null, null, null, null, null, null);
-        var lento = new ServidorService(leitor, mock(LeitorHost.class), repositorio, props,
+        var lento = new ServidorService(leitor, mock(LeitorHost.class), repositorio, hostRepositorio, props,
                 Clock.fixed(Instant.parse("2026-12-07T13:00:00Z"), ZoneId.of("America/Sao_Paulo")));
         var dentro = new java.util.concurrent.CountDownLatch(1);
         var liberar = new java.util.concurrent.CountDownLatch(1);

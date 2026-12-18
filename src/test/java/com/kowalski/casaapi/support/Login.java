@@ -5,6 +5,8 @@ import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.UsuarioAutenticado;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+
 public final class Login {
 
     public static final long ADMIN_ID = 3L;
@@ -32,9 +34,9 @@ public final class Login {
 
     public static Pessoa pessoa(long id, String nome) {
         Pessoa p = new Pessoa();
-        p.setId(id);
-        p.setNome(nome);
-        p.setEmail(nome.toLowerCase() + "@exemplo.com");
+        com(p, "id", id);
+        com(p, "nome", nome);
+        com(p, "email", nome.toLowerCase() + "@exemplo.com");
         return p;
     }
 }

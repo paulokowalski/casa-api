@@ -39,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.util.Optional;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -103,7 +104,7 @@ class SecurityConfigTest {
     @Test
     void loginPelaApiDevolveTokenQueFunciona() throws Exception {
         Pessoa ana = pessoa(1L, "Ana", Papel.USUARIO, true);
-        ana.setSenhaHash(passwordEncoder.encode("senha-certa"));
+        com(ana, "senhaHash", passwordEncoder.encode("senha-certa"));
         when(pessoaService.porEmail("ana@exemplo.com")).thenReturn(Optional.of(ana));
         when(pessoaService.porId(1L)).thenReturn(Optional.of(ana));
 
@@ -374,12 +375,12 @@ class SecurityConfigTest {
 
     private static Pessoa pessoa(long id, String nome, Papel papel, boolean ativo) {
         Pessoa p = new Pessoa();
-        p.setId(id);
-        p.setNome(nome);
-        p.setEmail(nome.toLowerCase() + "@exemplo.com");
+        com(p, "id", id);
+        com(p, "nome", nome);
+        com(p, "email", nome.toLowerCase() + "@exemplo.com");
         p.definirPapel(papel);
         if (ativo) p.ativar(); else p.desativar();
-        p.setSenhaHash("hash");
+        com(p, "senhaHash", "hash");
         return p;
     }
 

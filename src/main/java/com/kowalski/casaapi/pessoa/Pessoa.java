@@ -5,14 +5,13 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 @Entity
-@Getter @Setter
+@Getter
 public class Pessoa {
 
     private static final BigDecimal TARIFA_MAXIMA = new BigDecimal("100");
@@ -33,27 +32,21 @@ public class Pessoa {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
-    @Setter(AccessLevel.NONE)
     private Papel papel = Papel.USUARIO;
 
     @Column(nullable = false)
-    @Setter(AccessLevel.NONE)
     private boolean ativo = true;
 
     @Column(precision = 12, scale = 2)
-    @Setter(AccessLevel.NONE)
     private BigDecimal renda;
 
     @Column(name = "orcamento_cartao", precision = 12, scale = 2)
-    @Setter(AccessLevel.NONE)
     private BigDecimal orcamentoCartao;
 
     @Column(name = "telegram_chat_id", length = 32)
-    @Setter(AccessLevel.NONE)
     private String telegramChatId;
 
     @Column(name = "tarifa_energia", precision = 6, scale = 4)
-    @Setter(AccessLevel.NONE)
     private BigDecimal tarifaEnergia;
 
     public void definirPapel(Papel novo) {

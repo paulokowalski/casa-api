@@ -23,6 +23,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,15 +35,15 @@ class VacinaServiceTest {
     static final LocalDate NASC = LocalDate.of(2026, 5, 1);
 
     static Crianca crianca() {
-        Crianca c = new Crianca();
-        c.setNascimento(NASC);
+        Crianca c = nova(Crianca.class);
+        com(c, "nascimento", NASC);
         return c;
     }
 
     static VacinaAplicada aplicada(String id, LocalDate data) {
         VacinaAplicada v = new VacinaAplicada();
-        v.setVacinaId(id);
-        v.setAplicadaEm(data);
+        com(v, "vacinaId", id);
+        com(v, "aplicadaEm", data);
         return v;
     }
 
@@ -102,7 +104,7 @@ class VacinaServiceTest {
 
     private void prepararGravacao() {
         Crianca c = crianca();
-        c.setId(criancaId);
+        com(c, "id", criancaId);
         when(criancas.carregar(criancaId, true)).thenReturn(c);
         when(acesso.usuarioId()).thenReturn(7L);
         when(repositorio.findByCriancaIdAndVacinaId(any(), any())).thenReturn(Optional.empty());
@@ -145,7 +147,7 @@ class VacinaServiceTest {
     void aplicarDeNovoAtualizaOMesmoRegistro() {
         prepararGravacao();
         VacinaAplicada existente = aplicada("bcg", NASC);
-        existente.setRegistradoPor(3L);
+        com(existente, "registradoPor", 3L);
         when(repositorio.findByCriancaIdAndVacinaId(criancaId, "bcg")).thenReturn(Optional.of(existente));
 
         service.aplicar(criancaId, "bcg", new VacinaInput(NASC.plusDays(2), null, null));

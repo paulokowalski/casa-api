@@ -10,7 +10,6 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "renda_mensal")
 @Getter
-@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class RendaMensal {

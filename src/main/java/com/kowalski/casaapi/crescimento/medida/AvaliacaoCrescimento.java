@@ -103,34 +103,46 @@ public class AvaliacaoCrescimento {
             if (pts.isEmpty()) continue;
             PontoCrianca u = pts.getLast();
             ultimas.put(ind, new UltimaMedida(u.data(), u.valor(), u.z(), u.percentil(), u.percentil() == null ? null : faixa(u.percentil())));
-            if (u.nascimento()) continue;
-            if (u.percentil() != null && (u.percentil() < 3 || u.percentil() > 97))
-                alertas.add(new Alerta("FORA_DA_FAIXA", Nivel.ATENCAO, ind, ind.nome() + " fora da faixa P3–P97",
-                        "A última medida (" + fmt(u.valor()) + " " + ind.unidade() + ") ficou no percentil " + Math.round(u.percentil())
-                                + ". Vale mostrar ao pediatra."));
-            PontoCrianca a = pts.size() >= 2 ? pts.get(pts.size() - 2) : null;
-            if (a != null && a.percentil() != null && u.percentil() != null
-                    && Math.abs(canal(u.percentil()) - canal(a.percentil())) >= 2)
-                alertas.add(new Alerta("CRUZOU_LINHAS", Nivel.ATENCAO, ind, ind.nome() + " cruzou duas linhas de percentil",
-                        "Foi do percentil " + Math.round(a.percentil()) + " para o " + Math.round(u.percentil()) + " entre "
-                                + a.data() + " e " + u.data() + ". Uma mudança assim merece conversa com o pediatra."));
+            if (!u.nascimento()) alertasDoIndicador(ind, pts, alertas);
         }
-
         List<Medicao> pesos = medicoes.stream().filter(m -> m.getPesoKg() != null)
                 .sorted(Comparator.comparing(Medicao::getData)).toList();
         GanhoPeso ganho = ganho(c, pesos);
-        if (pesos.size() >= 2) {
-            Medicao a = pesos.get(pesos.size() - 2), b = pesos.getLast();
-            if (b.getPesoKg() < a.getPesoKg() && Idade.dias(c.getNascimento(), b.getData()) > 14)
-                alertas.add(new Alerta("PESO_CAIU", Nivel.ATENCAO, Indicador.PESO, "O peso caiu desde a última pesagem",
-                        fmt(a.getPesoKg()) + " kg → " + fmt(b.getPesoKg()) + " kg. Confirme na próxima pesagem e comente com o pediatra."));
-            else if (ganho != null && ganho.dias() >= 14 && "ABAIXO".equals(ganho.situacao()))
-                alertas.add(new Alerta("GANHO_BAIXO", Nivel.ATENCAO, Indicador.PESO, "Ganho de peso abaixo do esperado",
-                        "Ganhou " + Math.round(ganho.gramasPorDia()) + " g por dia nos últimos " + ganho.dias() + " dias; para a idade, o comum é "
-                                + ganho.esperadoMinimo() + " a " + ganho.esperadoMaximo() + " g por dia."));
-        }
-
+        alertasDoPeso(c, pesos, ganho, alertas);
         Integer desde = pesos.isEmpty() ? null : Idade.dias(pesos.getLast().getData(), hoje);
+        alertasDeAcompanhamento(c, idade, desde, hoje, alertas);
+        alertas.sort(Comparator.comparing(Alerta::nivel));
+        return new ResumoResponse(c.getId(), hoje, idade, Idade.diasCorrigidos(c, hoje), Idade.texto(c.getNascimento(), hoje),
+                ultimas, ganho, desde, proximaConsulta, alertas);
+    }
+
+    private static void alertasDoIndicador(Indicador ind, List<PontoCrianca> pts, List<Alerta> alertas) {
+        PontoCrianca u = pts.getLast();
+        if (u.percentil() != null && (u.percentil() < 3 || u.percentil() > 97))
+            alertas.add(new Alerta("FORA_DA_FAIXA", Nivel.ATENCAO, ind, ind.nome() + " fora da faixa P3–P97",
+                    "A última medida (" + fmt(u.valor()) + " " + ind.unidade() + ") ficou no percentil " + Math.round(u.percentil())
+                            + ". Vale mostrar ao pediatra."));
+        PontoCrianca a = pts.size() >= 2 ? pts.get(pts.size() - 2) : null;
+        if (a != null && a.percentil() != null && u.percentil() != null
+                && Math.abs(canal(u.percentil()) - canal(a.percentil())) >= 2)
+            alertas.add(new Alerta("CRUZOU_LINHAS", Nivel.ATENCAO, ind, ind.nome() + " cruzou duas linhas de percentil",
+                    "Foi do percentil " + Math.round(a.percentil()) + " para o " + Math.round(u.percentil()) + " entre "
+                            + a.data() + " e " + u.data() + ". Uma mudança assim merece conversa com o pediatra."));
+    }
+
+    private static void alertasDoPeso(Crianca c, List<Medicao> pesos, GanhoPeso ganho, List<Alerta> alertas) {
+        if (pesos.size() < 2) return;
+        Medicao a = pesos.get(pesos.size() - 2), b = pesos.getLast();
+        if (b.getPesoKg() < a.getPesoKg() && Idade.dias(c.getNascimento(), b.getData()) > 14)
+            alertas.add(new Alerta("PESO_CAIU", Nivel.ATENCAO, Indicador.PESO, "O peso caiu desde a última pesagem",
+                    fmt(a.getPesoKg()) + " kg → " + fmt(b.getPesoKg()) + " kg. Confirme na próxima pesagem e comente com o pediatra."));
+        else if (ganho != null && ganho.dias() >= 14 && "ABAIXO".equals(ganho.situacao()))
+            alertas.add(new Alerta("GANHO_BAIXO", Nivel.ATENCAO, Indicador.PESO, "Ganho de peso abaixo do esperado",
+                    "Ganhou " + Math.round(ganho.gramasPorDia()) + " g por dia nos últimos " + ganho.dias() + " dias; para a idade, o comum é "
+                            + ganho.esperadoMinimo() + " a " + ganho.esperadoMaximo() + " g por dia."));
+    }
+
+    private void alertasDeAcompanhamento(Crianca c, int idade, Integer desde, LocalDate hoje, List<Alerta> alertas) {
         int intervalo = idade < 183 ? 31 : idade < 365 ? 62 : 120;
         if (desde == null || desde > intervalo)
             alertas.add(new Alerta("PESAGEM_ATRASADA", Nivel.INFO, Indicador.PESO,
@@ -139,9 +151,6 @@ public class AvaliacaoCrescimento {
         if (Idade.diasCurva(c, hoje) > oms.ultimoDia())
             alertas.add(new Alerta("ALEM_DAS_CURVAS", Nivel.INFO, null, "As curvas da OMS usadas aqui vão até os 5 anos",
                     "Para idades maiores, os percentis não são calculados."));
-        alertas.sort(Comparator.comparing(Alerta::nivel));
-        return new ResumoResponse(c.getId(), hoje, idade, Idade.diasCorrigidos(c, hoje), Idade.texto(c.getNascimento(), hoje),
-                ultimas, ganho, desde, proximaConsulta, alertas);
     }
 
     GanhoPeso ganho(Crianca c, List<Medicao> pesos) {

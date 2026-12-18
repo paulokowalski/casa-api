@@ -1,15 +1,17 @@
 package com.kowalski.casaapi.crescimento.foto;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Getter @Setter
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(schema = "crescimento", name = "foto")
 public class Foto {
 
@@ -48,4 +50,32 @@ public class Foto {
 
     @Column(name = "criado_em", nullable = false)
     private Instant criadaEm;
+
+    public static Foto enviada(UUID familiaId, UUID criancaId, Long enviadaPor, Instant agora) {
+        Foto f = new Foto();
+        f.familiaId = familiaId;
+        f.criancaId = criancaId;
+        f.enviadaPor = enviadaPor;
+        f.criadaEm = agora;
+        return f;
+    }
+
+    public void arquivar(String chave, ProcessadorImagem.ImagemProcessada imagem, long bytes, String sha256) {
+        this.chave = chave;
+        this.largura = imagem.largura();
+        this.altura = imagem.altura();
+        this.tiradaEm = imagem.tiradaEm();
+        this.bytes = bytes;
+        this.sha256 = sha256;
+    }
+
+    public void colocarNoRegistro(UUID registroId, int ordem) {
+        this.registroId = registroId;
+        this.ordem = (short) ordem;
+    }
+
+    public void tirarDoRegistro() {
+        registroId = null;
+        ordem = null;
+    }
 }

@@ -1,15 +1,18 @@
 package com.kowalski.casaapi.crescimento.diario;
 
+import java.util.Objects;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Getter @Setter
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(schema = "crescimento", name = "registro")
 public class Registro {
 
@@ -53,4 +56,30 @@ public class Registro {
 
     @Column(nullable = false)
     private Instant atualizadoEm;
+
+    public static Registro novo(UUID criancaId, Long criadoPor, Instant agora) {
+        Registro r = new Registro();
+        r.criancaId = criancaId;
+        r.criadoPor = criadoPor;
+        r.criadoEm = agora;
+        r.atualizadoEm = agora;
+        return r;
+    }
+
+    public void descrever(ConteudoDoRegistro conteudo, UUID medicaoId, Instant agora) {
+        if (!Objects.equals(proximaConsulta, conteudo.proximaConsulta())) retornoRealizado = false;
+        data = conteudo.data();
+        tipo = conteudo.tipo();
+        texto = conteudo.texto();
+        profissional = conteudo.profissional();
+        proximaConsulta = conteudo.proximaConsulta();
+        albumChave = conteudo.albumChave();
+        albumTitulo = conteudo.albumTitulo();
+        this.medicaoId = medicaoId;
+        atualizadoEm = agora;
+    }
+
+    public void marcarRetornoRealizado() {
+        retornoRealizado = true;
+    }
 }

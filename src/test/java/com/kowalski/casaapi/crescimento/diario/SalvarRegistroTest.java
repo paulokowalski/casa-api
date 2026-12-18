@@ -21,6 +21,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -33,15 +35,15 @@ class SalvarRegistroTest {
     final RegistroService service = new RegistroService(registros, mock(CriancaService.class), mock(MedicaoService.class),
             mock(MedicaoRepository.class), fotos, mock(AcessoFamilia.class), mock(DiretorioUsuarios.class),
             Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach
     void crianca() {
-        crianca.setId(UUID.randomUUID());
-        crianca.setNascimento(HOJE.minusMonths(4));
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "nascimento", HOJE.minusMonths(4));
         when(registros.saveAndFlush(any())).thenAnswer(i -> {
             Registro r = i.getArgument(0);
-            if (r.getId() == null) r.setId(UUID.randomUUID());
+            if (r.getId() == null) com(r, "id", UUID.randomUUID());
             return r;
         });
     }
@@ -52,10 +54,10 @@ class SalvarRegistroTest {
 
     Registro existente() {
         Registro r = new Registro();
-        r.setId(UUID.randomUUID());
-        r.setCriancaId(crianca.getId());
-        r.setData(HOJE);
-        r.setTipo(TipoRegistro.MOMENTO);
+        com(r, "id", UUID.randomUUID());
+        com(r, "criancaId", crianca.getId());
+        com(r, "data", HOJE);
+        com(r, "tipo", TipoRegistro.MOMENTO);
         return r;
     }
 
@@ -93,7 +95,7 @@ class SalvarRegistroTest {
     @Test
     void lugarDoAlbumRepetidoERecusado() {
         Registro outro = existente();
-        outro.setAlbumChave("mes-3");
+        com(outro, "albumChave", "mes-3");
         when(registros.findByCriancaIdAndAlbumChave(crianca.getId(), "mes-3")).thenReturn(Optional.of(outro));
 
         assertThatThrownBy(() -> service.salvar(crianca, null, momento(null, "mes-3", List.of(UUID.randomUUID()))))

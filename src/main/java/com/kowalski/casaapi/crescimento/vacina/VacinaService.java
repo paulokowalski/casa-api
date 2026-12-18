@@ -67,19 +67,9 @@ public class VacinaService {
         LocalDate hoje = LocalDate.now(relogio);
         if (data == null) data = hoje;
         if (data.isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
-        VacinaAplicada v = repositorio.findByCriancaIdAndVacinaId(c.getId(), vacinaId).orElseGet(() -> {
-            VacinaAplicada n = new VacinaAplicada();
-            n.setCriancaId(c.getId());
-            n.setVacinaId(vacinaId);
-            n.setRegistradoPor(acesso.usuarioId());
-            n.setCriadoEm(relogio.instant());
-            return n;
-        });
-        v.setNome(nome);
-        v.setAplicadaEm(data);
-        v.setLote(vazioViraNulo(lote));
-        v.setLocal(vazioViraNulo(local));
-        v.setAtualizadoEm(relogio.instant());
+        VacinaAplicada v = repositorio.findByCriancaIdAndVacinaId(c.getId(), vacinaId)
+                .orElseGet(() -> VacinaAplicada.nova(c.getId(), vacinaId, acesso.usuarioId(), relogio.instant()));
+        v.registrarAplicacao(nome, data, lote, local, relogio.instant());
         return repositorio.save(v);
     }
 

@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,9 +27,9 @@ import static org.mockito.Mockito.*;
 class MarcoServiceTest {
 
     static Crianca crianca(LocalDate nasc, Double semanas) {
-        Crianca c = new Crianca();
-        c.setNascimento(nasc);
-        if (semanas != null) c.setIdadeGestacionalSemanas(semanas);
+        Crianca c = nova(Crianca.class);
+        com(c, "nascimento", nasc);
+        if (semanas != null) com(c, "idadeGestacionalSemanas", semanas);
         return c;
     }
 
@@ -42,8 +44,8 @@ class MarcoServiceTest {
         LocalDate hoje = LocalDate.of(2026, 11, 16);
         Crianca c = crianca(hoje.minusMonths(7), 39.0);
         MarcoAtingido m = new MarcoAtingido();
-        m.setMarcoId("m03d");
-        m.setAtingidoEm(hoje.minusMonths(2));
+        com(m, "marcoId", "m03d");
+        com(m, "atingidoEm", hoje.minusMonths(2));
         MarcosResponse r = MarcoService.montar(c, List.of(m), hoje);
         assertThat(r.faixaAtualId()).isEqualTo("f4");
         assertThat(r.idadeCorrigida()).isFalse();
@@ -120,9 +122,9 @@ class MarcoServiceTest {
     void marcarDeNovoAtualizaOMesmoRegistro() {
         prepararGravacao();
         MarcoAtingido existente = new MarcoAtingido();
-        existente.setMarcoId("m03d");
-        existente.setMarcadoPor(3L);
-        existente.setNota("antiga");
+        com(existente, "marcoId", "m03d");
+        com(existente, "marcadoPor", 3L);
+        com(existente, "nota", "antiga");
         when(repositorio.findByCriancaIdAndMarcoId(criancaId, "m03d")).thenReturn(Optional.of(existente));
 
         service.marcar(criancaId, "m03d", new MarcoInput(NASC.plusMonths(4), " "));

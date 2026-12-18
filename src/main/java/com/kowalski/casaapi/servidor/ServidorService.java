@@ -12,13 +12,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
-import java.util.concurrent.locks.ReentrantLock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Slf4j
 @Service
@@ -31,6 +31,7 @@ public class ServidorService {
     private final LeitorSistema leitor;
     private final LeitorHost leitorHost;
     private final ServidorRepository repository;
+    private final HostRepository hostRepository;
     private final EventosHost.Estado estadoHost = new EventosHost.Estado();
     private final ReentrantLock coletando = new ReentrantLock();
     private static final int MAX_EVENTOS_DIA = 500;
@@ -42,11 +43,16 @@ public class ServidorService {
     private volatile LocalDateTime ultimaGravacaoDiscos;
 
     public ServidorService(LeitorSistema leitor, LeitorHost leitorHost,
-                          ServidorRepository repository, MonitorProperties props, Clock relogio) {
+                          ServidorRepository repository, HostRepository hostRepository, MonitorProperties props,
+                          Clock relogio) {
         this.leitor = leitor;
         this.leitorHost = leitorHost;
         this.repository = repository;
-        this.tabelas = new TabelasDoMonitor("servidor", repository::criarTabelas);
+        this.hostRepository = hostRepository;
+        this.tabelas = new TabelasDoMonitor("servidor", () -> {
+            repository.criarTabelas();
+            hostRepository.criarTabelas();
+        });
         this.props = props;
         this.relogio = relogio;
     }
@@ -84,15 +90,13 @@ public class ServidorService {
     private void coletarHost(LocalDateTime agora) {
         if (!tabelas.preparar()) return;
         try {
-            Long boot = leitor.bootEpoch();
             List<EventosHost.Evento> eventos = new ArrayList<>();
-            if (boot != null) eventos.add(EventosHost.boot(boot));
-            Map<String, Object> host = leitorHost.habilitado() ? leitorHost.ler() : null;
-            if (host != null && !LeitorHost.desatualizado(host, relogio.instant())) {
-                repository.inserirHost(AmostraHost.de(agora, host));
+            leitor.bootEpoch().ifPresent(boot -> eventos.add(EventosHost.boot(boot)));
+            leitorHost.ler().filter(host -> !LeitorHost.desatualizado(host, relogio.instant())).ifPresent(host -> {
+                hostRepository.inserirHost(AmostraHost.de(agora, host));
                 eventos.addAll(EventosHost.calcular(agora, host, estadoHost));
-            }
-            int novos = repository.inserirEventos(eventos);
+            });
+            int novos = hostRepository.inserirEventos(eventos);
             if (novos > 0) log.info("Monitoramento: {} evento(s) novo(s) do host", novos);
         } catch (RuntimeException e) {
             log.warn("Monitoramento: falha na coleta do host das {}: {}", agora.toLocalTime(), e.getMessage());
@@ -103,20 +107,19 @@ public class ServidorService {
         if (!leitorHost.habilitado()) {
             throw new ServicoIndisponivelException("Status do host desligado (MONITOR_HOST_ARQUIVO vazio)", null);
         }
-        Map<String, Object> h = leitorHost.lerParaTela();
-        if (h == null) throw new ServicoIndisponivelException("Status do host indisponível (timer casa-monitor-host parado?)", null);
-        return h;
+        return leitorHost.lerParaTela().orElseThrow(
+                () -> new ServicoIndisponivelException("Status do host indisponível (timer casa-monitor-host parado?)", null));
     }
 
     public int registrarEventos(List<EventosHost.Evento> eventos) {
-        return repository.inserirEventos(eventos);
+        return hostRepository.inserirEventos(eventos);
     }
 
     public List<com.kowalski.casaapi.servidor.ServidorEventoResponse> eventos(LocalDate de, LocalDate ate) {
         Regra.exigir(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
         Regra.exigir(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
-        return tabelas.consultar(() -> repository.eventos(de.atStartOfDay(), ate.plusDays(1).atStartOfDay(), MAX_EVENTOS_DIA));
+        return tabelas.consultar(() -> hostRepository.eventos(de.atStartOfDay(), ate.plusDays(1).atStartOfDay(), MAX_EVENTOS_DIA));
     }
 
     private void coletarServidor(LocalDateTime agora) {
@@ -144,7 +147,7 @@ public class ServidorService {
         try {
             int apagadas = repository.apagarAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
             if (apagadas > 0) log.info("Monitoramento: {} amostras com mais de {} dias apagadas", apagadas, props.retencaoDias());
-            repository.apagarHostAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
+            hostRepository.apagarHostAntesDe(LocalDate.now(relogio).minusDays(props.retencaoDias()).atStartOfDay());
         } catch (DataAccessException e) {
             log.warn("Monitoramento: falha ao apagar amostras antigas: {}", e.getMessage());
         }
@@ -170,15 +173,17 @@ public class ServidorService {
         LocalDateTime de = data.atStartOfDay();
         LocalDateTime ate = data.plusDays(1).atStartOfDay();
         return tabelas.consultar(() -> new ServidorDiaResponse(data, repository.resumo(de, ate), repository.serie(de, ate),
-                repository.discos(de, ate), repository.serieDiscos(de, ate), repository.resumoHost(de, ate), repository.serieHost(de, ate),
-                repository.eventos(de, ate, MAX_EVENTOS_DIA)));
+                repository.discos(de, ate), repository.serieDiscos(de, ate), hostRepository.resumoHost(de, ate), hostRepository.serieHost(de, ate),
+                hostRepository.eventos(de, ate, MAX_EVENTOS_DIA)));
     }
 
     public List<ServidorResumoDiaResponse> dias(LocalDate de, LocalDate ate) {
         Regra.exigir(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
         Regra.exigir(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
-        return tabelas.consultar(() -> repository.porDia(de, ate));
+        LocalDateTime inicio = de.atStartOfDay();
+        LocalDateTime fim = ate.plusDays(1).atStartOfDay();
+        return tabelas.consultar(() -> repository.porDia(inicio, fim, hostRepository.resumoHostPorDia(inicio, fim)));
     }
 
     static ServidorAgoraResponse montarAgora(LocalDateTime agora, LeitorSistema.Identificacao id, LeitorSistema.Contadores antes,

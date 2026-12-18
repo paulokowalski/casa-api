@@ -1,11 +1,11 @@
 package com.kowalski.casaapi.internet;
 
 import com.kowalski.casaapi.comum.Regra;
-import com.kowalski.casaapi.servidor.ServidorService;
-import com.kowalski.casaapi.servidor.EventosHost;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import com.kowalski.casaapi.config.monitor.TabelasDoMonitor;
+import com.kowalski.casaapi.servidor.EventosHost;
+import com.kowalski.casaapi.servidor.ServidorService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -176,11 +176,8 @@ public class InternetService {
         if (!leitor.habilitado()) {
             throw new ServicoIndisponivelException("Internet desligada (MONITOR_HOST_ARQUIVO vazio)", null);
         }
-        Map<String, Object> r = leitor.lerParaTela();
-        if (r == null) {
-            throw new ServicoIndisponivelException("Internet indisponível (timer casa-monitor-internet parado?)", null);
-        }
-        return r;
+        return leitor.lerParaTela().orElseThrow(
+                () -> new ServicoIndisponivelException("Internet indisponível (timer casa-monitor-internet parado?)", null));
     }
 
     public InternetResponse.Dia dia(LocalDate data) {

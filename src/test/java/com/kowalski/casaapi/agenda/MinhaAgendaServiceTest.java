@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,7 +45,7 @@ class MinhaAgendaServiceTest {
     @BeforeEach
     void logar() {
         Login.como(7L, "Paulo", Papel.USUARIO);
-        eu.setId(7L);
+        com(eu, "id", 7L);
         when(pessoas.referencia(7L)).thenReturn(eu);
         when(compromissos.save(any())).thenAnswer(i -> {
             Compromisso c = i.getArgument(0);

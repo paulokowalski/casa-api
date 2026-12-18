@@ -1,15 +1,17 @@
 package com.kowalski.casaapi.crescimento.marco;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
-@Getter @Setter
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(schema = "crescimento", name = "marco_atingido")
 public class MarcoAtingido {
 
@@ -36,4 +38,19 @@ public class MarcoAtingido {
 
     @Column(nullable = false)
     private Instant atualizadoEm;
+
+    public static MarcoAtingido novo(UUID criancaId, String marcoId, Long marcadoPor, Instant agora) {
+        MarcoAtingido m = new MarcoAtingido();
+        m.criancaId = criancaId;
+        m.marcoId = marcoId;
+        m.marcadoPor = marcadoPor;
+        m.criadoEm = agora;
+        return m;
+    }
+
+    public void marcar(LocalDate atingidoEm, String nota, Instant agora) {
+        this.atingidoEm = atingidoEm;
+        this.nota = nota;
+        this.atualizadoEm = agora;
+    }
 }

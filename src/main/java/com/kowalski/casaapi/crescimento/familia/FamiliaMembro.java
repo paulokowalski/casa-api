@@ -1,14 +1,16 @@
 package com.kowalski.casaapi.crescimento.familia;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
+import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Getter @Setter
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(schema = "crescimento", name = "familia_membro")
 public class FamiliaMembro {
 
@@ -28,4 +30,17 @@ public class FamiliaMembro {
 
     @Column(nullable = false)
     private Instant criadoEm;
+
+    public static FamiliaMembro novo(UUID familiaId, Long usuarioId, PapelFamilia papel, Instant agora) {
+        FamiliaMembro m = new FamiliaMembro();
+        m.familiaId = familiaId;
+        m.usuarioId = usuarioId;
+        m.papel = papel;
+        m.criadoEm = agora;
+        return m;
+    }
+
+    public void mudarPapel(PapelFamilia papel) {
+        this.papel = papel;
+    }
 }

@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -44,7 +45,7 @@ class FontesDaAgendaTest {
 
     @BeforeEach
     void preparar() {
-        pessoa.setId(7L);
+        com(pessoa, "id", 7L);
         when(compras.totaisDosCartoesComVencimento(anyLong(), any(), any())).thenReturn(Map.of());
     }
 

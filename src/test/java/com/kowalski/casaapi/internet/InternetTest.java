@@ -61,12 +61,19 @@ class InternetTest {
 
     @Test
     void telaJuntaUltimoTesteEMarcaDesatualizado(@TempDir Path dir) throws Exception {
-        Map<String, Object> tela = leitor(dir).lerParaTela();
+        Map<String, Object> tela = leitor(dir).lerParaTela().orElseThrow();
 
         assertThat(tela).containsEntry("desatualizado", true).containsKey("velocidade");
         assertThat(LeitorInternet.desatualizado(Map.of("lidoEm", "2026-11-21T12:24:36-03:00"),
                 Instant.parse("2026-11-21T15:26:00Z"))).isFalse();
-        assertThat(new LeitorInternet(dir.resolve("nao-existe.json"), null, java.time.Clock.systemDefaultZone()).lerParaTela()).isNull();
+        assertThat(new LeitorInternet(dir.resolve("nao-existe.json"), null, java.time.Clock.systemDefaultZone()).lerParaTela()).isEmpty();
+    }
+
+    @Test
+    void arquivoQuebradoNaoTemLeitura(@TempDir Path dir) throws Exception {
+        Path arquivo = java.nio.file.Files.writeString(dir.resolve("internet.json"), "{ quebrado");
+
+        assertThat(new LeitorInternet(arquivo, null, java.time.Clock.systemDefaultZone()).lerParaTela()).isEmpty();
     }
 
     private static LeitorInternet leitor(Path dir) throws Exception {

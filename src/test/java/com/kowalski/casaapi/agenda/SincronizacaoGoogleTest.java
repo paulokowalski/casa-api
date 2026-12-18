@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -47,7 +48,7 @@ class SincronizacaoGoogleTest {
 
     @BeforeEach
     void preparar() {
-        pessoa.setId(7L);
+        com(pessoa, "id", 7L);
         conta.usarCalendarioCasa("casa-id");
         when(contas.findById(7L)).thenReturn(Optional.of(conta));
         when(cofre.decifrar("cifrado")).thenReturn("refresh");

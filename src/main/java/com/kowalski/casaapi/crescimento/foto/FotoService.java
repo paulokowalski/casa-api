@@ -61,17 +61,8 @@ public class FotoService {
                 storage.gravar(chave + e.getKey().sufixo(), e.getValue());
                 total += e.getValue().length;
             }
-            Foto f = new Foto();
-            f.setFamiliaId(c.getFamiliaId());
-            f.setCriancaId(c.getId());
-            f.setChave(chave);
-            f.setLargura(img.largura());
-            f.setAltura(img.altura());
-            f.setBytes(total);
-            f.setSha256(sha);
-            f.setTiradaEm(img.tiradaEm());
-            f.setEnviadaPor(acesso.usuarioId());
-            f.setCriadaEm(relogio.instant());
+            Foto f = Foto.enviada(c.getFamiliaId(), c.getId(), acesso.usuarioId(), relogio.instant());
+            f.arquivar(chave, img, total, sha);
             return tx.execute(_ -> {
                 apagarSeDesfizer(chave);
                 return resposta(fotos.saveAndFlush(f), false);
@@ -97,7 +88,7 @@ public class FotoService {
     public void excluir(UUID id) {
         Foto f = carregar(id, true);
         criancas.findById(f.getCriancaId()).filter(c -> id.equals(c.getFotoId())).ifPresent(c -> {
-            c.setFotoId(null);
+            c.tirarFoto();
             criancas.saveAndFlush(c);
         });
         fotos.delete(f);
@@ -122,8 +113,7 @@ public class FotoService {
             if (f == null || !f.getCriancaId().equals(c.getId())) throw new RegraDeNegocioException("Foto não encontrada para esta criança");
             if (f.getRegistroId() != null && !f.getRegistroId().equals(registroId))
                 throw new RegraDeNegocioException("Uma das fotos já está em outro registro");
-            f.setRegistroId(registroId);
-            f.setOrdem((short) i);
+            f.colocarNoRegistro(registroId, i);
         }
         fotos.saveAll(porId.values());
         for (Foto f : fotos.findByRegistroIdOrderByOrdemAsc(registroId))
@@ -146,8 +136,7 @@ public class FotoService {
 
     private void tirarDoRegistro(Crianca c, Foto f) {
         if (f.getId().equals(c.getFotoId())) {
-            f.setRegistroId(null);
-            f.setOrdem(null);
+            f.tirarDoRegistro();
             fotos.save(f);
         } else {
             fotos.delete(f);

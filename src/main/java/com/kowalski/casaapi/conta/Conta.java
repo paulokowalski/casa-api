@@ -6,7 +6,6 @@ import com.kowalski.casaapi.pessoa.Pessoa;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -22,7 +21,6 @@ import static com.kowalski.casaapi.comum.Competencias.vencimento;
 @Entity
 @Table(name = "conta")
 @Getter
-@Setter(AccessLevel.PACKAGE)
 public class Conta {
 
     static final int TAMANHO_MAXIMO_DESCRICAO = 120;
@@ -196,20 +194,9 @@ public class Conta {
     }
 
     public ContaLancamento lancamentoDe(LocalDate competencia, BigDecimal ultimoValorReal) {
-        ContaLancamento lancamento = new ContaLancamento();
-        lancamento.setConta(this);
-        lancamento.setCompetencia(competencia);
-        lancamento.setVencimento(vencimento(competencia, diaVencimento));
-        if (tipo == TipoConta.PARCELADA) {
-            lancamento.setNumeroParcela(parcelaNoMes(competencia));
-        }
-        if (valorVariavel) {
-            lancamento.setValor(Objects.requireNonNullElse(ultimoValorReal, valor));
-            lancamento.setValorEstimado(true);
-        } else {
-            lancamento.setValor(valor);
-        }
-        return lancamento;
+        Integer parcela = tipo == TipoConta.PARCELADA ? parcelaNoMes(competencia) : null;
+        BigDecimal valorDoMes = valorVariavel ? Objects.requireNonNullElse(ultimoValorReal, valor) : valor;
+        return ContaLancamento.doMes(this, competencia, vencimento(competencia, diaVencimento), parcela, valorDoMes, valorVariavel);
     }
 
     private static Periodo periodoParcelado(DadosDaConta dados, int antecipadas) {

@@ -21,6 +21,7 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -50,11 +51,11 @@ class AuthServiceTest {
         service = new AuthService(repo, new UsuarioLogado(), encoder, jwtConfig.jwtEncoder(), props, relogio);
 
         ana = new Pessoa();
-        ana.setId(7L);
-        ana.setNome("Ana");
-        ana.setEmail("ana@exemplo.com");
+        com(ana, "id", 7L);
+        com(ana, "nome", "Ana");
+        com(ana, "email", "ana@exemplo.com");
         ana.definirPapel(Papel.USUARIO);
-        ana.setSenhaHash(encoder.encode("senha-certa"));
+        com(ana, "senhaHash", encoder.encode("senha-certa"));
         when(repo.porEmail(anyString())).thenReturn(Optional.empty());
         when(repo.porEmail("ana@exemplo.com")).thenReturn(Optional.of(ana));
     }
@@ -83,7 +84,7 @@ class AuthServiceTest {
         assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
 
         ana.ativar();
-        ana.setSenhaHash(null);
+        com(ana, "senhaHash", null);
         assertThatThrownBy(() -> entrar("ana@exemplo.com", "senha-certa")).isInstanceOf(BadCredentialsException.class);
     }
 

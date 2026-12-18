@@ -45,17 +45,9 @@ public class MarcoService {
         LocalDate data = dados == null || dados.atingidoEm() == null ? hoje : dados.atingidoEm();
         if (data.isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
         String nota = dados == null || dados.nota() == null || dados.nota().isBlank() ? null : dados.nota();
-        MarcoAtingido m = repositorio.findByCriancaIdAndMarcoId(criancaId, marcoId).orElseGet(() -> {
-            MarcoAtingido novo = new MarcoAtingido();
-            novo.setCriancaId(criancaId);
-            novo.setMarcoId(marcoId);
-            novo.setMarcadoPor(acesso.usuarioId());
-            novo.setCriadoEm(relogio.instant());
-            return novo;
-        });
-        m.setAtingidoEm(data);
-        m.setNota(nota);
-        m.setAtualizadoEm(relogio.instant());
+        MarcoAtingido m = repositorio.findByCriancaIdAndMarcoId(criancaId, marcoId)
+                .orElseGet(() -> MarcoAtingido.novo(criancaId, marcoId, acesso.usuarioId(), relogio.instant()));
+        m.marcar(data, nota, relogio.instant());
         repositorio.save(m);
         return new MarcoResponse(marco.id(), marco.area(), marco.texto(), SituacaoMarco.ATINGIDO, data,
                 Idade.texto(c.getNascimento(), data), nota);

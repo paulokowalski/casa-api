@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -148,7 +149,7 @@ class PessoaServiceTest {
     @Test
     void senhaEmBrancoMantemAAtual() {
         Pessoa ana = cadastrada(Login.ANA_ID, "ANA");
-        ana.setSenhaHash("ANTIGA");
+        com(ana, "senhaHash", "ANTIGA");
 
         service.atualizar(Login.ANA_ID, new PessoaInput("Ana", "ana@x.com", "", Papel.USUARIO, true, null, null));
 

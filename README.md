@@ -627,6 +627,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.12 — 18/12/2026
+
+Refatoração interna para deixar o código mais limpo. As entidades passam a validar os próprios dados e o monitor do servidor foi dividido em classes menores. A API e o banco não mudam.
+
+- Removidos os setters públicos das entidades (Carro, Compra, Conta, ContaLancamento, Pessoa, RendaMensal, FaturaPaga e Crescimento). Agora elas mudam por métodos de domínio e fábricas, como Crianca.nova/alterarDados/trocarFoto, Medicao.registrar e VacinaAplicada.registrarAplicacao
+- Crescimento: as regras de criança, diário, exame, família, foto, marco, medição e vacina saíram dos services e foram para as próprias entidades. Novo record ConteudoDoRegistro para os dados do registro do diário
+- Saúde do Servidor: o acesso às tabelas amostra_host e evento_host saiu do ServidorRepository e foi para o novo HostRepository. O DDL continua o mesmo e nenhuma migração é necessária
+- Saúde do Servidor: a leitura do host foi dividida nas classes FormatoProc, LeituraSmart e ColunasDoMonitor, e EventosHost, LeitorSistema e LeitorProcessos foram simplificados
+- Ajustes internos em InternetService, LeitorInternet e ConfiguracaoDaRota (passageiros agrupados num record)
+- Novos testes de unidade para Registro, Exame, Foto, Medicao, VacinaAplicada, LeitorHost e VentilacaoService
+- Novos utilitários de teste Entidades e RelogioQueAvanca, e testes existentes adaptados à nova forma de montar as entidades
+
 ### 10.1.11 — 17/12/2026
 
 As regras de negócio da API agora usam uma exceção própria e continuam respondendo 400 com a mesma mensagem, sem mudar o que o usuário vê.

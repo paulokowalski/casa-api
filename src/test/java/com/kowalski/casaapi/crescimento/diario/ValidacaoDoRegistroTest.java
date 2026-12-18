@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.diario;
 
+import com.kowalski.casaapi.support.RelogioQueAvanca;
 import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
@@ -26,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
+import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,18 +49,18 @@ class ValidacaoDoRegistroTest {
     final Clock relogio = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
     final RegistroService service = new RegistroService(registros, criancas, medicoes, medicaoRepository, fotos, acesso,
             mock(DiretorioUsuarios.class), relogio);
-    final Crianca crianca = new Crianca();
+    final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach
     void preparar() {
-        crianca.setId(UUID.randomUUID());
-        crianca.setNascimento(NASC);
+        com(crianca, "id", UUID.randomUUID());
+        com(crianca, "nascimento", NASC);
         when(criancas.carregar(crianca.getId(), false)).thenReturn(crianca);
         when(acesso.usuarioId()).thenReturn(7L);
         when(fotos.doRegistros(anyList())).thenReturn(Map.of());
         when(registros.saveAndFlush(any())).thenAnswer(i -> {
             Registro r = i.getArgument(0);
-            if (r.getId() == null) r.setId(UUID.randomUUID());
+            if (r.getId() == null) com(r, "id", UUID.randomUUID());
             return r;
         });
     }
@@ -141,8 +144,8 @@ class ValidacaoDoRegistroTest {
     @Test
     void mudarORetornoDesfazORetornoRealizado() {
         Registro r = existente(TipoRegistro.CONSULTA);
-        r.setProximaConsulta(HOJE.plusDays(30));
-        r.setRetornoRealizado(true);
+        com(r, "proximaConsulta", HOJE.plusDays(30));
+        com(r, "retornoRealizado", true);
 
         service.salvar(crianca, r, consulta(HOJE, null, HOJE.plusDays(60)));
 
@@ -154,8 +157,8 @@ class ValidacaoDoRegistroTest {
     @Test
     void manterORetornoMantemORetornoRealizado() {
         Registro r = existente(TipoRegistro.CONSULTA);
-        r.setProximaConsulta(HOJE.plusDays(30));
-        r.setRetornoRealizado(true);
+        com(r, "proximaConsulta", HOJE.plusDays(30));
+        com(r, "retornoRealizado", true);
 
         service.salvar(crianca, r, consulta(HOJE, "Dra. Ana", HOJE.plusDays(30)));
 
@@ -169,9 +172,9 @@ class ValidacaoDoRegistroTest {
 
     @Test
     void pesagemLigaAMedicaoGravada() {
-        Medicao m = new Medicao();
-        m.setId(UUID.randomUUID());
-        when(medicoes.gravarDoRegistro(crianca, null, HOJE, 7.5, null, null)).thenReturn(m);
+        Medicao m = nova(Medicao.class);
+        com(m, "id", UUID.randomUUID());
+        when(medicoes.gravarDoRegistro(crianca, null, HOJE, 7.5, null, null)).thenReturn(java.util.Optional.of(m));
 
         service.salvar(crianca, null, new RegistroInput(HOJE, TipoRegistro.PESAGEM, null, null, null, null, null, 7.5, null, null, null));
 
@@ -213,26 +216,26 @@ class ValidacaoDoRegistroTest {
 
     private Registro existente(TipoRegistro tipo) {
         Registro r = new Registro();
-        r.setId(UUID.randomUUID());
-        r.setCriancaId(crianca.getId());
-        r.setData(HOJE);
-        r.setTipo(tipo);
+        com(r, "id", UUID.randomUUID());
+        com(r, "criancaId", crianca.getId());
+        com(r, "data", HOJE);
+        com(r, "tipo", tipo);
         return r;
     }
 
     private Registro naLinha(LocalDate data, TipoRegistro tipo) {
         Registro r = existente(tipo);
-        r.setData(data);
-        r.setCriadoEm(data.atStartOfDay(ZoneId.of("America/Sao_Paulo")).toInstant());
+        com(r, "data", data);
+        com(r, "criadoEm", data.atStartOfDay(ZoneId.of("America/Sao_Paulo")).toInstant());
         return r;
     }
 
     private static Medicao medicao(LocalDate data) {
-        Medicao m = new Medicao();
-        m.setId(UUID.randomUUID());
-        m.setData(data);
-        m.setPesoKg(7.0);
-        m.setCriadoEm(data.atStartOfDay(ZoneId.of("America/Sao_Paulo")).toInstant());
+        Medicao m = nova(Medicao.class);
+        com(m, "id", UUID.randomUUID());
+        com(m, "data", data);
+        com(m, "pesoKg", 7.0);
+        com(m, "criadoEm", data.atStartOfDay(ZoneId.of("America/Sao_Paulo")).toInstant());
         return m;
     }
 
@@ -266,7 +269,7 @@ class ValidacaoDoRegistroTest {
         Medicao avulsa = medicao(LocalDate.of(2026, 10, 15));
         Medicao doRegistro = medicao(LocalDate.of(2026, 11, 1));
         Registro pesagem = naLinha(LocalDate.of(2026, 11, 1), TipoRegistro.PESAGEM);
-        pesagem.setMedicaoId(doRegistro.getId());
+        com(pesagem, "medicaoId", doRegistro.getId());
         naLinhaDoTempo(List.of(pesagem), List.of(avulsa, doRegistro));
 
         LinhaDoTempoResponse r = service.linhaDoTempo(crianca.getId(), null, false, 0, 10);
@@ -300,5 +303,16 @@ class ValidacaoDoRegistroTest {
         assertThat(r.itens()).hasSize(1);
         assertThat(r.itens().getFirst().registro().id()).isEqualTo(comFoto.getId());
         assertThat(r.total()).isEqualTo(1);
+    }
+
+    @Test
+    void registroNovoNasceComAAlteracaoIgualACriacao() {
+        var comRelogioQueAvanca = new RegistroService(registros, criancas, medicoes, medicaoRepository, fotos, acesso,
+                mock(DiretorioUsuarios.class), new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")));
+
+        comRelogioQueAvanca.salvar(crianca, null, registro(HOJE, TipoRegistro.MOMENTO, "sorriu"));
+
+        Registro r = gravado();
+        assertThat(r.getAtualizadoEm()).isEqualTo(r.getCriadoEm());
     }
 }

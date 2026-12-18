@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,7 +53,7 @@ class ContaServiceTest {
         when(pessoaService.referencia(Login.BRUNO_ID)).thenReturn(bruno);
         when(contaRepository.save(any())).thenAnswer(i -> {
             Conta c = i.getArgument(0);
-            if (c.getId() == null) c.setId(UUID.randomUUID());
+            if (c.getId() == null) com(c, "id", UUID.randomUUID());
             return c;
         });
         when(lancamentoRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -73,14 +74,14 @@ class ContaServiceTest {
 
     private Conta conta(Pessoa dono, TipoConta tipo, LocalDate inicio, LocalDate fim) {
         Conta c = new Conta();
-        c.setId(UUID.randomUUID());
-        c.setPessoa(dono);
-        c.setDescricao("CONTA");
-        c.setTipo(tipo);
-        c.setValor(new BigDecimal("100.00"));
-        c.setDiaVencimento(31);
-        c.setCompetenciaInicio(inicio);
-        c.setCompetenciaFim(fim);
+        com(c, "id", UUID.randomUUID());
+        com(c, "pessoa", dono);
+        com(c, "descricao", "CONTA");
+        com(c, "tipo", tipo);
+        com(c, "valor", new BigDecimal("100.00"));
+        com(c, "diaVencimento", 31);
+        com(c, "competenciaInicio", inicio);
+        com(c, "competenciaFim", fim);
         when(contaRepository.findById(c.getId())).thenReturn(Optional.of(c));
         return c;
     }
@@ -186,7 +187,7 @@ class ContaServiceTest {
     @Test
     void editarContaVariavelMantemOValorRealJaInformado() {
         Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2026, 1, 1), null);
-        c.setValorVariavel(true);
+        com(c, "valorVariavel", true);
 
         service.editar(c.getId(), input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-01", null, null, null, true, false), null);
 
@@ -196,7 +197,7 @@ class ContaServiceTest {
     @Test
     void contaQueDeixaDeSerVariavelRefazOsValoresInformados() {
         Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2026, 1, 1), null);
-        c.setValorVariavel(true);
+        com(c, "valorVariavel", true);
 
         service.editar(c.getId(), input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-01", null, null, null, false, false), null);
 
@@ -224,10 +225,10 @@ class ContaServiceTest {
     void lancamentoJaExistenteNaoEGeradoDeNovo() {
         Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
         ContaLancamento existente = new ContaLancamento();
-        existente.setConta(c);
-        existente.setCompetencia(LocalDate.of(2025, 1, 1));
-        existente.setVencimento(LocalDate.of(2025, 1, 31));
-        existente.setValor(new BigDecimal("77.00"));
+        com(existente, "conta", c);
+        com(existente, "competencia", LocalDate.of(2025, 1, 1));
+        com(existente, "vencimento", LocalDate.of(2025, 1, 31));
+        com(existente, "valor", new BigDecimal("77.00"));
         when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(c));
         gravados.add(existente);
 
@@ -240,8 +241,8 @@ class ContaServiceTest {
     void lancamentosQueFaltamSaoInseridosNaOrdemDaContaEDoMes() {
         Conta primeira = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
         Conta segunda = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
-        primeira.setId(new UUID(0, 1));
-        segunda.setId(new UUID(0, 2));
+        com(primeira, "id", new UUID(0, 1));
+        com(segunda, "id", new UUID(0, 2));
         when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(segunda, primeira));
 
         service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 1));
@@ -268,9 +269,9 @@ class ContaServiceTest {
     @Test
     void parceladaNumeraAsParcelasEVariavelUsaOUltimoValorReal() {
         Conta parcelada = conta(ana, TipoConta.PARCELADA, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 1));
-        parcelada.setParcelaInicial(5);
-        parcelada.setTotalParcelas(16);
-        parcelada.setValorVariavel(true);
+        com(parcelada, "parcelaInicial", 5);
+        com(parcelada, "totalParcelas", 16);
+        com(parcelada, "valorVariavel", true);
         when(lancamentoRepository.valoresReais(List.of(parcelada.getId()), LocalDate.of(2025, 3, 1))).thenReturn(List.of(
                 new ValorReal(parcelada.getId(), LocalDate.of(2025, 1, 1), new BigDecimal("70.00")),
                 new ValorReal(parcelada.getId(), LocalDate.of(2025, 2, 1), new BigDecimal("88.00"))));
@@ -287,7 +288,7 @@ class ContaServiceTest {
     @Test
     void variavelBuscaOsValoresReaisUmaVezSoECadaMesUsaOUltimoAnteriorAEle() {
         Conta luz = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
-        luz.setValorVariavel(true);
+        com(luz, "valorVariavel", true);
         Conta aluguel = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
         when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(luz, aluguel));
         when(lancamentoRepository.valoresReais(List.of(luz.getId()), LocalDate.of(2025, 6, 1))).thenReturn(List.of(
@@ -307,7 +308,7 @@ class ContaServiceTest {
     @Test
     void debitoAutomaticoVencidoFicaPago() {
         Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
-        c.setDebitoAutomatico(true);
+        com(c, "debitoAutomatico", true);
         when(contaRepository.ativasNoPeriodo(any(), any(), any())).thenReturn(List.of(c));
 
         LancamentoResponse l = service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 1, 1)).get(0);
@@ -327,14 +328,14 @@ class ContaServiceTest {
     @Test
     void marcarComoPagoUsaHojeSemDataEValorRealAtualizaEstimativas() {
         Conta c = conta(ana, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
-        c.setValorVariavel(true);
+        com(c, "valorVariavel", true);
         ContaLancamento l = new ContaLancamento();
-        l.setId(UUID.randomUUID());
-        l.setConta(c);
-        l.setCompetencia(LocalDate.of(2025, 2, 1));
-        l.setVencimento(LocalDate.of(2025, 2, 28));
-        l.setValor(BigDecimal.TEN);
-        l.setValorEstimado(true);
+        com(l, "id", UUID.randomUUID());
+        com(l, "conta", c);
+        com(l, "competencia", LocalDate.of(2025, 2, 1));
+        com(l, "vencimento", LocalDate.of(2025, 2, 28));
+        com(l, "valor", BigDecimal.TEN);
+        com(l, "valorEstimado", true);
         when(lancamentoRepository.findById(l.getId())).thenReturn(Optional.of(l));
 
         LancamentoResponse r = service.atualizarLancamento(l.getId(), new LancamentoInput(true, new BigDecimal("55.00"), null));
@@ -351,8 +352,8 @@ class ContaServiceTest {
     void naoAtualizaLancamentoDeOutraPessoa() {
         Conta c = conta(bruno, TipoConta.RECORRENTE, LocalDate.of(2025, 1, 1), null);
         ContaLancamento l = new ContaLancamento();
-        l.setId(UUID.randomUUID());
-        l.setConta(c);
+        com(l, "id", UUID.randomUUID());
+        com(l, "conta", c);
         when(lancamentoRepository.findById(l.getId())).thenReturn(Optional.of(l));
 
         assertThatThrownBy(() -> service.atualizarLancamento(l.getId(), new LancamentoInput(true, null, null)))
@@ -362,8 +363,8 @@ class ContaServiceTest {
 
     private Conta financiamento() {
         Conta c = conta(ana, TipoConta.PARCELADA, LocalDate.of(2026, 1, 1), LocalDate.of(2027, 12, 1));
-        c.setParcelaInicial(1);
-        c.setTotalParcelas(24);
+        com(c, "parcelaInicial", 1);
+        com(c, "totalParcelas", 24);
         return c;
     }
 

@@ -40,6 +40,7 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -180,12 +181,12 @@ class CrescimentoSegurancaTest {
 
     private static Pessoa pessoa(long id) {
         Pessoa p = new Pessoa();
-        p.setId(id);
-        p.setNome("Ana");
-        p.setEmail("ana@exemplo.com");
+        com(p, "id", id);
+        com(p, "nome", "Ana");
+        com(p, "email", "ana@exemplo.com");
         p.definirPapel(Papel.USUARIO);
         p.ativar();
-        p.setSenhaHash("hash");
+        com(p, "senhaHash", "hash");
         return p;
     }
 }
