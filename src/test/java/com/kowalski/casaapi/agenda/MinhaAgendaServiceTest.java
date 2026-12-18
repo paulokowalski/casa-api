@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.agenda;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.agenda.AgendaDtos.CompromissoInput;
 import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
@@ -88,7 +89,7 @@ class MinhaAgendaServiceTest {
     @Test
     void alertaNaHoraExigeHora() {
         assertThatThrownBy(() -> service.criar(input("Dentista", HOJE, null, Alerta.NA_HORA)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("hora");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("hora");
     }
 
     @Test
@@ -123,15 +124,15 @@ class MinhaAgendaServiceTest {
 
     @Test
     void periodoLimitado() {
-        assertThatThrownBy(() -> service.itens(HOJE, HOJE.plusDays(500))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.itens(HOJE, HOJE.minusDays(1))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.itens(HOJE, HOJE.plusDays(500))).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> service.itens(HOJE, HOJE.minusDays(1))).isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
     void testeDoTelegramExigeChat() {
         when(telegram.disponivel()).thenReturn(true);
 
-        assertThatThrownBy(service::testarTelegram).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("chat");
+        assertThatThrownBy(service::testarTelegram).isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("chat");
     }
 
     static CompromissoInput ferias(LocalDate de, LocalDate ate, LocalTime hora, Alerta alerta) {
@@ -156,15 +157,15 @@ class MinhaAgendaServiceTest {
     @Test
     void periodoNaoTerminaAntesDeComecarNemPassaDeUmAno() {
         assertThatThrownBy(() -> service.criar(ferias(HOJE, HOJE.minusDays(1), null, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("antes do primeiro");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("antes do primeiro");
         assertThatThrownBy(() -> service.criar(ferias(HOJE, HOJE.plusDays(400), null, null)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("até 366 dias");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("até 366 dias");
     }
 
     @Test
     void periodoNaoAceitaAlertaComHora() {
         assertThatThrownBy(() -> service.criar(ferias(HOJE, HOJE.plusDays(5), null, Alerta.UMA_HORA_ANTES)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("período não tem hora");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("período não tem hora");
     }
 
     @Test
@@ -213,10 +214,10 @@ class MinhaAgendaServiceTest {
     void repeticaoNaoValeParaPeriodoNemTerminaAntesDeComecar() {
         CompromissoInput periodo = new CompromissoInput("Férias", HOJE, null, null, null, Alerta.NO_DIA, HOJE.plusDays(5),
                 Repeticao.ANUAL, null);
-        assertThatThrownBy(() -> service.criar(periodo)).isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> service.criar(periodo)).isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("período");
         assertThatThrownBy(() -> service.criar(repetindo(HOJE, Repeticao.SEMANAL, HOJE.minusDays(1))))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("termina antes");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("termina antes");
     }
 
     @Test
@@ -225,7 +226,7 @@ class MinhaAgendaServiceTest {
         c.definir("Aula", HOJE, null, null, null, null, Alerta.NO_DIA, Repeticao.SEMANAL, null);
         when(compromissos.findById(c.getId())).thenReturn(Optional.of(c));
 
-        assertThatThrownBy(() -> service.marcarConcluido(c.getId(), true)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.marcarConcluido(c.getId(), true)).isInstanceOf(RegraDeNegocioException.class);
         assertThat(c.isConcluido()).isFalse();
     }
 }

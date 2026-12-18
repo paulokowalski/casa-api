@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.arcondicionado;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando.Acao;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
@@ -94,7 +95,7 @@ class ControleDoArTest {
                 new Comando("climate.quarto", Acao.MODO, null, null),
                 new Comando("climate.quarto", Acao.MODO, null, "off"),
                 new Comando("climate.quarto", Acao.MODO, null, "turbo"))) {
-            assertThatThrownBy(() -> controle.enviar(c)).as(c.toString()).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> controle.enviar(c)).as(c.toString()).isInstanceOf(RegraDeNegocioException.class);
         }
         assertThat(pedidos).isEmpty();
     }
@@ -111,7 +112,7 @@ class ControleDoArTest {
     void haRecusandoOComandoDa400() {
         status = 400;
         assertThatThrownBy(() -> controle.enviar(new Comando("climate.quarto", Acao.MODO, null, "heat")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("não aceitou");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("não aceitou");
     }
 
     @Test

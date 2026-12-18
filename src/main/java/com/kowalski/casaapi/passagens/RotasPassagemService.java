@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.passagens;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ public class RotasPassagemService {
     }
 
     private void garantirNomeLivre(String nome, Long id) {
-        if (repository.existe(nome, id)) throw new IllegalArgumentException("Já existe uma rota chamada \"" + nome + "\"");
+        if (repository.existe(nome, id)) throw new RegraDeNegocioException("Já existe uma rota chamada \"" + nome + "\"");
     }
 
     private String nome(long id) {

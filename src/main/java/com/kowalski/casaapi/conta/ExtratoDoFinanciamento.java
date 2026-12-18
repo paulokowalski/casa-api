@@ -1,7 +1,7 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.Regra;
 import io.swagger.v3.oas.annotations.media.Schema;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -82,7 +82,7 @@ public record ExtratoDoFinanciamento(
     }
 
     static ExtratoDoFinanciamento de(Conta conta, List<ContaLancamento> lancamentos, LocalDate hoje) {
-        Assert.isTrue(conta.getTipo() == TipoConta.PARCELADA, "Só uma conta parcelada tem extrato de parcelas");
+        Regra.exigir(conta.getTipo() == TipoConta.PARCELADA, "Só uma conta parcelada tem extrato de parcelas");
         Map<LocalDate, ContaLancamento> doMes = lancamentos.stream()
                 .collect(Collectors.toMap(ContaLancamento::getCompetencia, Function.identity(), (a, _) -> a));
 

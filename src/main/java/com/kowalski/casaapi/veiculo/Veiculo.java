@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.ConsultaFipe;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.FichaTecnica;
 import com.kowalski.casaapi.veiculo.VeiculoDtos.VeiculoInput;
@@ -129,7 +130,7 @@ public class Veiculo {
 
     private static String textoObrigatorio(String valor) {
         String limpo = texto(valor);
-        if (limpo == null) throw new IllegalArgumentException("Informe um nome para o carro");
+        if (limpo == null) throw new RegraDeNegocioException("Informe um nome para o carro");
         return limpo;
     }
 

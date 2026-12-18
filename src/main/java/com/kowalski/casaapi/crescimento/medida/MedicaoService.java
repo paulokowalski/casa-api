@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.medida;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
@@ -112,9 +113,9 @@ public class MedicaoService {
     }
 
     private void aplicar(Crianca c, Medicao m, MedicaoInput d) {
-        if (d.data().isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
+        if (d.data().isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
         if (d.pesoKg() == null && d.comprimentoCm() == null && d.perimetroCm() == null)
-            throw new IllegalArgumentException("Informe pelo menos uma medida");
+            throw new RegraDeNegocioException("Informe pelo menos uma medida");
         m.setData(d.data());
         m.setPesoKg(d.pesoKg());
         m.setComprimentoCm(d.comprimentoCm());

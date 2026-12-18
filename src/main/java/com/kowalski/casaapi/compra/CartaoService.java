@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
@@ -61,14 +62,14 @@ public class CartaoService {
 
     @Transactional
     public CartaoResponse criar(CartaoInput dados) {
-        if (cartoes.existsByNomeIgnoreCase(dados.nome())) throw new IllegalArgumentException("Já existe um cartão com esse nome");
+        if (cartoes.existsByNomeIgnoreCase(dados.nome())) throw new RegraDeNegocioException("Já existe um cartão com esse nome");
         return resposta(cartoes.save(TipoLancamento.novo(dados.nome(), dados.diaVencimento())));
     }
 
     @Transactional
     public CartaoResponse atualizar(UUID id, CartaoInput dados) {
         TipoLancamento c = buscar(id);
-        if (cartoes.existsByNomeIgnoreCaseAndIdNot(dados.nome(), id)) throw new IllegalArgumentException("Já existe um cartão com esse nome");
+        if (cartoes.existsByNomeIgnoreCaseAndIdNot(dados.nome(), id)) throw new RegraDeNegocioException("Já existe um cartão com esse nome");
         c.alterar(dados.nome(), dados.diaVencimento());
         return resposta(c);
     }
@@ -78,7 +79,7 @@ public class CartaoService {
         TipoLancamento c = buscar(id);
         long usadas = compras.countByTipoLancamentoId(id);
         if (usadas > 0)
-            throw new IllegalArgumentException("O cartão tem " + usadas + (usadas == 1 ? " compra" : " compras") + " e não pode ser excluído");
+            throw new RegraDeNegocioException("O cartão tem " + usadas + (usadas == 1 ? " compra" : " compras") + " e não pode ser excluído");
         cartoes.delete(c);
     }
 

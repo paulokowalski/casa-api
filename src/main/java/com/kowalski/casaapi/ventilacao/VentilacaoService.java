@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.ventilacao;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.ventilacao.VentilacaoResponse.Leitura;
 import com.kowalski.casaapi.ventilacao.VentilacaoResponse.Limite;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
@@ -9,7 +10,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.util.Assert;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -79,8 +79,8 @@ public class VentilacaoService {
     }
 
     public List<VentilacaoResponse.ResumoDia> dias(LocalDate de, LocalDate ate) {
-        Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
-        Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
+        Regra.exigir(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
+        Regra.exigir(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
         return tabelas.consultar(() -> repository.porDia(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()));
     }

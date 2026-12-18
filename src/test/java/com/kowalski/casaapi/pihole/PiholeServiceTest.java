@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.pihole;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.PiholeRecusouException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
@@ -208,7 +209,7 @@ class PiholeServiceTest {
                 """);
 
         assertThatThrownBy(() -> servico(SENHA).adicionarDominio(new NovoDominio(" x.com ", TipoDominio.BLOQUEADO, FormaDominio.EXATO, "")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Esse item já está cadastrado no Pi-hole");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Esse item já está cadastrado no Pi-hole");
         assertThat(pedidos.getLast().corpo()).contains("\"domain\":\"x.com\"");
     }
 

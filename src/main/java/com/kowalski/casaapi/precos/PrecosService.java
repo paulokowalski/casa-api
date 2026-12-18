@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.precos;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Robo;
@@ -85,7 +86,7 @@ public class PrecosService {
         String limpo = nome.strip().replaceAll("\\s+", " ");
         boolean emUso = id == null ? produtos.existsByNomeIgnoreCase(limpo) : produtos.existsByNomeIgnoreCaseAndIdNot(limpo, id);
         if (emUso) {
-            throw new IllegalArgumentException("Já existe um produto chamado \"" + nome.strip() + "\"");
+            throw new RegraDeNegocioException("Já existe um produto chamado \"" + nome.strip() + "\"");
         }
     }
 }

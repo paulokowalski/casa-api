@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.exame;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.FotoInvalidaException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
@@ -45,8 +46,8 @@ public class ExameService {
 
     public ExameResponse enviar(UUID criancaId, byte[] dados, String nomeArquivo, ExameInput d) {
         Crianca c = Objects.requireNonNull(tx.execute(_ -> crianca(criancaId, true)));
-        if (dados == null || dados.length == 0) throw new IllegalArgumentException("Escolha o arquivo do exame");
-        if (dados.length > TAMANHO_MAXIMO) throw new IllegalArgumentException("O arquivo é grande demais. O limite é de 25 MB.");
+        if (dados == null || dados.length == 0) throw new RegraDeNegocioException("Escolha o arquivo do exame");
+        if (dados.length > TAMANHO_MAXIMO) throw new RegraDeNegocioException("O arquivo é grande demais. O limite é de 25 MB.");
         Exame e = new Exame();
         aplicar(e, c, d);
         String sha = sha256(dados);
@@ -141,7 +142,7 @@ public class ExameService {
 
     private void aplicar(Exame e, Crianca c, ExameInput d) {
         if (c.getNascimento() != null && d.data().isBefore(c.getNascimento().minusMonths(10)))
-            throw new IllegalArgumentException("A data do exame é anterior à gestação");
+            throw new RegraDeNegocioException("A data do exame é anterior à gestação");
         e.setTitulo(d.titulo());
         e.setData(d.data());
         e.setObservacao(d.observacao() == null || d.observacao().isEmpty() ? null : d.observacao());

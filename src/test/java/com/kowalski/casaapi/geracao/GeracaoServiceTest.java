@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.geracao;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import org.junit.jupiter.api.Test;
 
@@ -100,7 +101,7 @@ class GeracaoServiceTest {
         var relatorio = relatorio("2026", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1", "1");
 
         assertThatThrownBy(() -> service.importarRelatorioAnual(relatorio))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("2026-12");
         verify(importadas, never()).save(any());
     }

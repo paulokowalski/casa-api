@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.precos;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -31,7 +32,7 @@ class FiltroDeTituloTest {
     @Test
     void termoQueNaoViraExpressaoEhRecusado() {
         assertThatThrownBy(() -> FiltroDeTitulo.termos(List.of("gta (vi"), "Palavras obrigatórias"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageStartingWith("Palavras obrigatórias: termo inválido");
     }
 

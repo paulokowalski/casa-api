@@ -1,12 +1,13 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.Regra;
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -97,7 +98,7 @@ public class Compra {
     }
 
     public void alterar(DadosDaCompra dados) {
-        Assert.isTrue(dados.numeroParcelas() != null && dados.numeroParcelas() >= 1 && dados.numeroParcelas() <= MAXIMO_DE_PARCELAS,
+        Regra.exigir(dados.numeroParcelas() != null && dados.numeroParcelas() >= 1 && dados.numeroParcelas() <= MAXIMO_DE_PARCELAS,
                 "O número de parcelas deve ser de 1 a " + MAXIMO_DE_PARCELAS);
         conferirValorTravadoDoCancelamento(dados);
         this.nomeProduto = dados.nomeProduto().toUpperCase(Locale.ROOT);
@@ -145,7 +146,7 @@ public class Compra {
                 && novos.valorProduto().compareTo(
                         MarcacaoDeCancelamento.valorDasPrimeiras(original, atual.totalOriginal(), nova.get().pagas())) == 0;
         if (!edicaoComum && !reverte && !cancelaDeNovo)
-            throw new IllegalArgumentException("O valor de uma compra cancelada não pode ser mudado; reverta o cancelamento para editar o valor");
+            throw new RegraDeNegocioException("O valor de uma compra cancelada não pode ser mudado; reverta o cancelamento para editar o valor");
     }
 
     private void gerarParcelas() {

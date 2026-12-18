@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.agenda;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.agenda.AgendaDtos.*;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.pessoa.Pessoa;
@@ -35,9 +36,9 @@ public class MinhaAgendaService {
 
     @Transactional
     public List<ItemAgenda> itens(LocalDate de, LocalDate ate) {
-        if (ate.isBefore(de)) throw new IllegalArgumentException("O fim do período vem antes do início");
+        if (ate.isBefore(de)) throw new RegraDeNegocioException("O fim do período vem antes do início");
         if (ChronoUnit.DAYS.between(de, ate) > DIAS_POR_CONSULTA)
-            throw new IllegalArgumentException("O período pode ter até " + DIAS_POR_CONSULTA + " dias");
+            throw new RegraDeNegocioException("O período pode ter até " + DIAS_POR_CONSULTA + " dias");
         return itensDa(pessoas.referencia(usuarioLogado.atual().getPessoaId()), de, ate);
     }
 
@@ -87,7 +88,7 @@ public class MinhaAgendaService {
     public ItemAgenda marcarConcluido(UUID id, boolean concluido) {
         Compromisso c = meu(id);
         if (c.getRepeticao().repete())
-            throw new IllegalArgumentException("Um compromisso que se repete não é marcado como feito; ele volta na próxima data");
+            throw new RegraDeNegocioException("Um compromisso que se repete não é marcado como feito; ele volta na próxima data");
         c.marcarConcluido(concluido);
         c.alteradoEm(relogio.instant());
         return item(c);
@@ -113,27 +114,27 @@ public class MinhaAgendaService {
     @Transactional(readOnly = true)
     public void testarTelegram() {
         Pessoa p = pessoas.referencia(usuarioLogado.atual().getPessoaId());
-        if (!telegram.disponivel()) throw new IllegalArgumentException("O bot do Telegram não está configurado no servidor");
-        if (p.getTelegramChatId() == null) throw new IllegalArgumentException("Informe o id do seu chat no Telegram e salve antes");
+        if (!telegram.disponivel()) throw new RegraDeNegocioException("O bot do Telegram não está configurado no servidor");
+        if (p.getTelegramChatId() == null) throw new RegraDeNegocioException("Informe o id do seu chat no Telegram e salve antes");
         if (!telegram.enviar(p.getTelegramChatId(), "✅ Agenda da casa ligada. Os alertas dos seus compromissos chegam aqui."))
-            throw new IllegalArgumentException("O Telegram não aceitou a mensagem. Confira o id e se você já mandou /start para o bot");
+            throw new RegraDeNegocioException("O Telegram não aceitou a mensagem. Confira o id e se você já mandou /start para o bot");
     }
 
     private void aplicar(Compromisso c, CompromissoInput d) {
         if (d.data().isAfter(LocalDate.now(relogio).plusYears(ANOS_A_FRENTE)))
-            throw new IllegalArgumentException("A data pode ser até " + ANOS_A_FRENTE + " anos à frente");
+            throw new RegraDeNegocioException("A data pode ser até " + ANOS_A_FRENTE + " anos à frente");
         LocalDate dataFim = fimDoPeriodo(d);
         LocalTime hora = dataFim == null ? d.hora() : null;
         boolean alertaComHora = d.alerta() == Alerta.NA_HORA || d.alerta() == Alerta.UMA_HORA_ANTES;
         if (dataFim != null && alertaComHora)
-            throw new IllegalArgumentException("Um período não tem hora: escolha o alerta no dia ou na véspera");
+            throw new RegraDeNegocioException("Um período não tem hora: escolha o alerta no dia ou na véspera");
         if (hora == null && alertaComHora)
-            throw new IllegalArgumentException("Para avisar na hora ou 1 h antes, informe a hora");
+            throw new RegraDeNegocioException("Para avisar na hora ou 1 h antes, informe a hora");
         Repeticao repeticao = d.repeticao() == null ? Repeticao.NAO : d.repeticao();
         if (repeticao.repete() && dataFim != null)
-            throw new IllegalArgumentException("Um período de vários dias não se repete: marque um dia só");
+            throw new RegraDeNegocioException("Um período de vários dias não se repete: marque um dia só");
         if (repeticao.repete() && d.repetirAte() != null && d.repetirAte().isBefore(d.data()))
-            throw new IllegalArgumentException("A repetição termina antes da primeira data");
+            throw new RegraDeNegocioException("A repetição termina antes da primeira data");
         c.definir(d.titulo(), d.data(), dataFim, hora, vazioViraNulo(d.local()), vazioViraNulo(d.observacao()), d.alerta(),
                 repeticao, d.repetirAte());
         c.alteradoEm(relogio.instant());
@@ -141,9 +142,9 @@ public class MinhaAgendaService {
 
     private static LocalDate fimDoPeriodo(CompromissoInput d) {
         if (d.dataFim() == null || d.dataFim().equals(d.data())) return null;
-        if (d.dataFim().isBefore(d.data())) throw new IllegalArgumentException("O último dia vem antes do primeiro");
+        if (d.dataFim().isBefore(d.data())) throw new RegraDeNegocioException("O último dia vem antes do primeiro");
         if (ChronoUnit.DAYS.between(d.data(), d.dataFim()) >= DIAS_POR_PERIODO)
-            throw new IllegalArgumentException("Um período pode ter até " + DIAS_POR_PERIODO + " dias");
+            throw new RegraDeNegocioException("Um período pode ter até " + DIAS_POR_PERIODO + " dias");
         return d.dataFim();
     }
 

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.passagens;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Data;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Janela;
 
@@ -24,12 +25,12 @@ public final class ConfiguracaoDaRota {
         List<String> origem = aeroportos(in.origem(), "origem");
         List<String> destino = aeroportos(in.destino(), "destino");
         if (origem.stream().anyMatch(destino::contains)) {
-            throw new IllegalArgumentException("Origem e destino não podem ter o mesmo aeroporto");
+            throw new RegraDeNegocioException("Origem e destino não podem ter o mesmo aeroporto");
         }
 
         boolean temDatas = in.datas() != null && !in.datas().isEmpty();
         if (temDatas == (in.janela() != null)) {
-            throw new IllegalArgumentException("Informe datas fixas ou um período flexível (um dos dois)");
+            throw new RegraDeNegocioException("Informe datas fixas ou um período flexível (um dos dois)");
         }
         List<Map<String, Object>> datas = new ArrayList<>();
         Map<String, Object> janela = null;
@@ -37,7 +38,7 @@ public final class ConfiguracaoDaRota {
         if (temDatas) {
             for (Data d : in.datas()) {
                 if (d.volta() != null && d.volta().isBefore(d.ida())) {
-                    throw new IllegalArgumentException("A volta não pode ser antes da ida");
+                    throw new RegraDeNegocioException("A volta não pode ser antes da ida");
                 }
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("ida", d.ida().toString());
@@ -56,9 +57,9 @@ public final class ConfiguracaoDaRota {
         int bebesAssento = in.bebesAssento() == null ? 0 : in.bebesAssento();
         int bebesColo = in.bebesColo() == null ? 0 : in.bebesColo();
         if (adultos + criancas + bebesAssento + bebesColo > 9) {
-            throw new IllegalArgumentException("No máximo 9 passageiros no total");
+            throw new RegraDeNegocioException("No máximo 9 passageiros no total");
         }
-        if (bebesColo > adultos) throw new IllegalArgumentException("Cada bebê no colo precisa de um adulto");
+        if (bebesColo > adultos) throw new RegraDeNegocioException("Cada bebê no colo precisa de um adulto");
 
         Map<String, Object> cfg = new LinkedHashMap<>();
         cfg.put("nome", nome);
@@ -79,9 +80,9 @@ public final class ConfiguracaoDaRota {
     }
 
     private static Map<String, Object> janela(Janela j) {
-        if (j.fim().isBefore(j.inicio())) throw new IllegalArgumentException("O fim do período não pode ser antes do início");
+        if (j.fim().isBefore(j.inicio())) throw new RegraDeNegocioException("O fim do período não pode ser antes do início");
         if (j.inicio().plusDays(MAX_DIAS_JANELA).isBefore(j.fim())) {
-            throw new IllegalArgumentException("O período pode ter no máximo " + MAX_DIAS_JANELA + " dias");
+            throw new RegraDeNegocioException("O período pode ter no máximo " + MAX_DIAS_JANELA + " dias");
         }
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("inicio", j.inicio().toString());
@@ -89,11 +90,11 @@ public final class ConfiguracaoDaRota {
         m.put("passoDias", j.passoDias() == null ? 1 : j.passoDias());
         if (j.duracao() != null && !j.duracao().isEmpty()) {
             if (j.duracao().size() != 2 || j.duracao().stream().anyMatch(java.util.Objects::isNull)) {
-                throw new IllegalArgumentException("Duração da viagem: informe o mínimo e o máximo de dias");
+                throw new RegraDeNegocioException("Duração da viagem: informe o mínimo e o máximo de dias");
             }
             int min = faixa(j.duracao().get(0), 1, 60, "Duração mínima");
             int max = faixa(j.duracao().get(1), 1, 60, "Duração máxima");
-            if (max < min) throw new IllegalArgumentException("A duração máxima não pode ser menor que a mínima");
+            if (max < min) throw new RegraDeNegocioException("A duração máxima não pode ser menor que a mínima");
             m.put("duracao", List.of(min, max));
         }
         if (j.diasSemana() != null && !j.diasSemana().isEmpty()) {
@@ -109,18 +110,18 @@ public final class ConfiguracaoDaRota {
             String v = c == null ? "" : c.trim().toUpperCase();
             if (v.isEmpty()) continue;
             if (!IATA.matcher(v).matches()) {
-                throw new IllegalArgumentException("Aeroporto inválido em " + campo + ": \"" + c + "\" (use o código de 3 letras, ex.: GRU)");
+                throw new RegraDeNegocioException("Aeroporto inválido em " + campo + ": \"" + c + "\" (use o código de 3 letras, ex.: GRU)");
             }
             r.add(v);
         }
-        if (r.isEmpty()) throw new IllegalArgumentException("Informe pelo menos um aeroporto de " + campo);
-        if (r.size() > MAX_AEROPORTOS) throw new IllegalArgumentException("No máximo " + MAX_AEROPORTOS + " aeroportos de " + campo);
+        if (r.isEmpty()) throw new RegraDeNegocioException("Informe pelo menos um aeroporto de " + campo);
+        if (r.size() > MAX_AEROPORTOS) throw new RegraDeNegocioException("No máximo " + MAX_AEROPORTOS + " aeroportos de " + campo);
         return List.copyOf(r);
     }
 
     private static Integer faixa(Integer v, int min, int max, String campo) {
         if (v == null) return null;
-        if (v < min || v > max) throw new IllegalArgumentException(campo + " deve ficar entre " + min + " e " + max);
+        if (v < min || v > max) throw new RegraDeNegocioException(campo + " deve ficar entre " + min + " e " + max);
         return v;
     }
 }

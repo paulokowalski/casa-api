@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
@@ -111,20 +112,20 @@ public class TabelaFipe {
     }
 
     private static String numero(String valor, String mensagem) {
-        if (valor == null || !NUMERO.matcher(valor).matches()) throw new IllegalArgumentException(mensagem);
+        if (valor == null || !NUMERO.matcher(valor).matches()) throw new RegraDeNegocioException(mensagem);
         return valor;
     }
 
     private static String codigo(String codigoFipe) {
         if (codigoFipe == null || !CODIGO_FIPE.matcher(codigoFipe).matches()) {
-            throw new IllegalArgumentException("Código FIPE inválido (ex.: 005329-5)");
+            throw new RegraDeNegocioException("Código FIPE inválido (ex.: 005329-5)");
         }
         return codigoFipe;
     }
 
     private static String anoModelo(String anoModelo) {
         if (anoModelo == null || !ANO_MODELO.matcher(anoModelo).matches()) {
-            throw new IllegalArgumentException("Ano-modelo inválido (ex.: 2011-3)");
+            throw new RegraDeNegocioException("Ano-modelo inválido (ex.: 2011-3)");
         }
         return anoModelo;
     }

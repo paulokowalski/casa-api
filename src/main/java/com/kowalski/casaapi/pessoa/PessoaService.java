@@ -1,11 +1,12 @@
 package com.kowalski.casaapi.pessoa;
 
+import com.kowalski.casaapi.comum.Regra;
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.util.Collection;
@@ -40,9 +41,9 @@ public class PessoaService {
     public PessoaResponse atualizar(Long id, PessoaInput input) {
         Pessoa pessoa = buscar(id);
         if (ehVoceMesmo(pessoa)) {
-            Assert.isTrue(input.papel() == null || input.papel() == Papel.ADMIN,
+            Regra.exigir(input.papel() == null || input.papel() == Papel.ADMIN,
                     "Você não pode remover o seu próprio acesso de admin.");
-            Assert.isTrue(input.ativo() == null || input.ativo(), "Você não pode desativar a si mesmo.");
+            Regra.exigir(input.ativo() == null || input.ativo(), "Você não pode desativar a si mesmo.");
         }
         aplicar(pessoa, input);
         return PessoaResponse.de(pessoaRepository.save(pessoa));
@@ -51,7 +52,7 @@ public class PessoaService {
     @Transactional
     public void excluir(Long id) {
         Pessoa pessoa = buscar(id);
-        Assert.isTrue(!ehVoceMesmo(pessoa), "Você não pode excluir a si mesmo.");
+        Regra.exigir(!ehVoceMesmo(pessoa), "Você não pode excluir a si mesmo.");
         pessoaRepository.delete(pessoa);
     }
 
@@ -64,9 +65,9 @@ public class PessoaService {
 
     @Transactional(readOnly = true)
     public Pessoa buscarPorNome(String nome) {
-        Assert.hasText(nome, "O nome da pessoa é obrigatório");
+        Regra.exigirTexto(nome, "O nome da pessoa é obrigatório");
         return pessoaRepository.findByNomeIgnoreCase(nome.trim())
-                .orElseThrow(() -> new IllegalArgumentException("Não existe pessoa cadastrada com o nome " + nome.trim()));
+                .orElseThrow(() -> new RegraDeNegocioException("Não existe pessoa cadastrada com o nome " + nome.trim()));
     }
 
     @Transactional(readOnly = true)
@@ -130,12 +131,12 @@ public class PessoaService {
         pessoaRepository.findByEmailIgnoreCase(in.email().trim())
                 .filter(outra -> !outra.getId().equals(pessoa.getId()))
                 .ifPresent(_ -> {
-                    throw new IllegalArgumentException("Já existe uma pessoa com este e-mail.");
+                    throw new RegraDeNegocioException("Já existe uma pessoa com este e-mail.");
                 });
         pessoaRepository.findByNomeIgnoreCase(in.nome().trim())
                 .filter(outra -> !outra.getId().equals(pessoa.getId()))
                 .ifPresent(_ -> {
-                    throw new IllegalArgumentException("Já existe uma pessoa com este nome.");
+                    throw new RegraDeNegocioException("Já existe uma pessoa com este nome.");
                 });
         pessoa.alterarDados(in.nome(), in.email());
         if (in.papel() != null) pessoa.definirPapel(in.papel());

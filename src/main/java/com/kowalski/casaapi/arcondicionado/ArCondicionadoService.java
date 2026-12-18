@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.arcondicionado;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Aparelho;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
@@ -17,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.util.Assert;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -166,7 +166,7 @@ public class ArCondicionadoService {
     }
 
     private static Leitura validada(Leitura l) {
-        Assert.isTrue(Esforco.MODOS.contains(l.modo()), "modo deve ser um de " + Esforco.MODOS);
+        Regra.exigir(Esforco.MODOS.contains(l.modo()), "modo deve ser um de " + Esforco.MODOS);
         return new Leitura(l.aparelho(), nome(l.nome()), l.modo(), temperatura(l.ajustado()), temperatura(l.ambiente()),
                 percentual(l.filtro()), potencia(l.potencia()));
     }
@@ -191,8 +191,8 @@ public class ArCondicionadoService {
     }
 
     private static void validarIntervalo(LocalDate de, LocalDate ate) {
-        Assert.isTrue(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
-        Assert.isTrue(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
+        Regra.exigir(!de.isAfter(ate), "A data inicial deve ser anterior ou igual à final");
+        Regra.exigir(ChronoUnit.DAYS.between(de, ate) < MAX_DIAS_CONSULTA,
                 "Consulte no máximo " + MAX_DIAS_CONSULTA + " dias por vez");
     }
 }

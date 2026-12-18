@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.geracao;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -51,27 +52,27 @@ class RelatorioAnualTest {
     @Test
     void recusaAnoAusenteOuInvalido() {
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("1", "100")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Informe o ano do relatório");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Informe o ano do relatório");
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "24", "1", "100")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Ano inválido: 24");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Ano inválido: 24");
         assertThatThrownBy(() -> RelatorioAnual.de(null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
     void recusaCampoQueNaoEMes() {
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "13", "100")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Campo desconhecido: '13'");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("Campo desconhecido: '13'");
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "total", "100")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Campo desconhecido: 'total'");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("Campo desconhecido: 'total'");
     }
 
     @Test
     void recusaProducaoNegativaOuQueNaoENumero() {
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "1", "-1")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Produção negativa no mês 1");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Produção negativa no mês 1");
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "5", "abc")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Produção inválida no mês 5: abc");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Produção inválida no mês 5: abc");
     }
 
     @Test
@@ -87,10 +88,10 @@ class RelatorioAnualTest {
     @Test
     void recusaProducaoAcimaDoQueCabeNaColuna() {
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "4", "1e10")))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("acima do limite no mês 4");
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "4", "9999999.995")))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("acima do limite no mês 4");
     }
 
@@ -101,21 +102,21 @@ class RelatorioAnualTest {
 
         assertThat(GeracaoSolarMensal.nova(mes, new BigDecimal("1.005"), agora).getEnergiaKwh()).isEqualTo(new BigDecimal("1.01"));
         assertThatThrownBy(() -> GeracaoSolarMensal.nova(mes, new BigDecimal("0.004"), agora))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("maior que zero");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("maior que zero");
         assertThatThrownBy(() -> GeracaoSolarMensal.nova(mes, new BigDecimal("10000000"), agora))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("máximo");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("máximo");
     }
 
     @Test
     void recusaRelatorioSemProducao() {
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "1", "0")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("não tem produção");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("não tem produção");
     }
 
     @Test
     void recusaOMesmoMesEmDuasChavesComProducao() {
         assertThatThrownBy(() -> RelatorioAnual.de(Map.of("ano", "2024", "1", "100", " 1", "200")))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("O mês 1 veio repetido");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("O mês 1 veio repetido");
     }
 
     @Test

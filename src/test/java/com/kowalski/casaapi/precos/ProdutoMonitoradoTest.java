@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.precos;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
 import org.junit.jupiter.api.Test;
 
@@ -49,7 +50,7 @@ class ProdutoMonitoradoTest {
     void precoMinimoPrecisaFicarAbaixoDoAlvo() {
         assertThatThrownBy(() -> ProdutoMonitorado.novo(
                 dados("iPhone", true, new BigDecimal("5000"), new BigDecimal("5000"), null), AGORA))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessageContaining("menor que o preço-alvo");
     }
 }

@@ -1,5 +1,7 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.Regra;
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.kowalski.casaapi.categoria.Categorias;
 import com.kowalski.casaapi.pessoa.Pessoa;
@@ -10,7 +12,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -66,10 +67,10 @@ public record CompraInput(
         }
 
         public void validar() {
-                Assert.isTrue(!pessoas().isEmpty(), "O nome da pessoa é obrigatório");
-                Assert.isTrue(valorProduto.signum() != 0, "O valor do produto não pode ser zero");
-                Assert.isTrue(valorProduto.stripTrailingZeros().scale() <= 2, "O valor do produto deve ter no máximo 2 casas decimais");
-                Assert.isTrue(cabeEmParcelas(valorProduto, numeroParcelas), mensagemParcelaZerada(numeroParcelas));
+                Regra.exigir(!pessoas().isEmpty(), "O nome da pessoa é obrigatório");
+                Regra.exigir(valorProduto.signum() != 0, "O valor do produto não pode ser zero");
+                Regra.exigir(valorProduto.stripTrailingZeros().scale() <= 2, "O valor do produto deve ter no máximo 2 casas decimais");
+                Regra.exigir(cabeEmParcelas(valorProduto, numeroParcelas), mensagemParcelaZerada(numeroParcelas));
         }
 
         /** Toda parcela precisa de pelo menos um centavo: o valor (em módulo) cobre um centavo por parcela. */
@@ -84,16 +85,16 @@ public record CompraInput(
         /** Divide o valor entre as pessoas; os centavos que sobram ficam com a primeira, e a soma fecha o total. */
         public List<CompraInput> dividirEntrePessoas() {
                 List<String> pessoas = pessoas();
-                Assert.isTrue(!pessoas.isEmpty(), "O nome da pessoa é obrigatório");
+                Regra.exigir(!pessoas.isEmpty(), "O nome da pessoa é obrigatório");
                 if (pessoas.stream().map(pessoa -> pessoa.toUpperCase(Locale.ROOT)).distinct().count() < pessoas.size()) {
-                        throw new IllegalArgumentException("A mesma pessoa aparece mais de uma vez na compra");
+                        throw new RegraDeNegocioException("A mesma pessoa aparece mais de uma vez na compra");
                 }
                 BigDecimal quantidade = BigDecimal.valueOf(pessoas.size());
                 BigDecimal valorPorPessoa = valorProduto.divide(quantidade, 2, RoundingMode.DOWN);
-                Assert.isTrue(valorPorPessoa.signum() != 0,
+                Regra.exigir(valorPorPessoa.signum() != 0,
                         "O valor é pequeno demais para dividir entre " + pessoas.size() + " pessoas: alguma parte ficaria com R$ 0,00");
                 if (numeroParcelas != null && numeroParcelas > 1) {
-                        Assert.isTrue(cabeEmParcelas(valorPorPessoa, numeroParcelas), mensagemParcelaZerada(numeroParcelas));
+                        Regra.exigir(cabeEmParcelas(valorPorPessoa, numeroParcelas), mensagemParcelaZerada(numeroParcelas));
                 }
                 BigDecimal valorDaPrimeira = valorProduto.subtract(valorPorPessoa.multiply(quantidade)).add(valorPorPessoa);
                 return IntStream.range(0, pessoas.size())

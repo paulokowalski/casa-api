@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.agenda;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.agenda.GoogleDtos.Calendario;
 import com.kowalski.casaapi.agenda.GoogleDtos.ConclusaoConexao;
 import com.kowalski.casaapi.agenda.GoogleDtos.Token;
@@ -73,8 +74,8 @@ class ConexaoGoogleTest {
     void enderecoSemCodigoOuComErroERecusado() {
         assertThatThrownBy(() -> ConexaoGoogle.lerCodigo("http://127.0.0.1/?error=access_denied&state=x"))
                 .hasMessageContaining("não foi autorizado");
-        assertThatThrownBy(() -> ConexaoGoogle.lerCodigo("oi")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ConexaoGoogle.lerCodigo(" ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ConexaoGoogle.lerCodigo("oi")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> ConexaoGoogle.lerCodigo(" ")).isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test

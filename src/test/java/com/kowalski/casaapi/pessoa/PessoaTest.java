@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.pessoa;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,7 +20,7 @@ class PessoaTest {
         Pessoa pessoa = new Pessoa();
 
         assertThatThrownBy(() -> pessoa.definirSenha("1234567", encoder))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A senha precisa ter pelo menos 8 caracteres.");
         assertThat(pessoa.isTemAcesso()).isFalse();
     }
@@ -49,8 +50,8 @@ class PessoaTest {
     void nomeEEmailSaoObrigatorios() {
         Pessoa pessoa = new Pessoa();
 
-        assertThatThrownBy(() -> pessoa.alterarDados(" ", "a@x.com")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> pessoa.alterarDados("Ana", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> pessoa.alterarDados(" ", "a@x.com")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> pessoa.alterarDados("Ana", null)).isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
@@ -91,7 +92,7 @@ class PessoaTest {
         pessoa.definirTarifaEnergia(new BigDecimal("0.95"));
 
         assertThatThrownBy(() -> pessoa.definirTarifaEnergia(new BigDecimal(valor)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A tarifa é o valor de 1 kWh em reais (ex.: 0,95)");
         assertThat(pessoa.getTarifaEnergia()).isEqualByComparingTo("0.95");
     }

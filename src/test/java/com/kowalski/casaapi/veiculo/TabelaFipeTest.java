@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.sun.net.httpserver.HttpServer;
@@ -98,7 +99,7 @@ class TabelaFipeTest {
 
     @Test
     void parametroForaDoFormatoNemChegaNaFipe() {
-        assertThatThrownBy(() -> tabela.modelos("59/../x")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> tabela.consultar("005329-5", "../2011")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> tabela.modelos("59/../x")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> tabela.consultar("005329-5", "../2011")).isInstanceOf(RegraDeNegocioException.class);
     }
 }

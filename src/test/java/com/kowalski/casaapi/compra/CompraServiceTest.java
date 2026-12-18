@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import java.time.Clock;
 import java.time.Instant;
@@ -66,7 +67,7 @@ class CompraServiceTest {
         return switch (nome.trim().toUpperCase()) {
             case "ANA" -> Login.pessoa(Login.ANA_ID, "ANA");
             case "BRUNO" -> Login.pessoa(Login.BRUNO_ID, "BRUNO");
-            default -> throw new IllegalArgumentException("Não existe pessoa cadastrada com o nome " + nome.trim());
+            default -> throw new RegraDeNegocioException("Não existe pessoa cadastrada com o nome " + nome.trim());
         };
     }
 
@@ -125,7 +126,7 @@ class CompraServiceTest {
     void mesmaPessoaRepetidaNaDivisaoNaoESalva() {
         Login.comoAna();
         assertThatThrownBy(() -> service.salvar(input("Ana, Bruno, bruno", "100.00", 1)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A mesma pessoa aparece mais de uma vez na compra");
         verify(compraRepository, never()).save(any());
     }
@@ -152,7 +153,7 @@ class CompraServiceTest {
     void compraParaNomeSemPessoaCadastradaNaoESalva() {
         Login.comoAdmin();
         assertThatThrownBy(() -> service.salvar(input("Ana, Zeca", "100.00", 1)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Não existe pessoa cadastrada com o nome Zeca");
         verify(compraRepository, never()).save(any());
     }
@@ -161,7 +162,7 @@ class CompraServiceTest {
     void salvarSemNenhumaPessoaNaListaNaoGrava() {
         Login.comoAna();
         assertThatThrownBy(() -> service.salvar(input(" , ", "10", 1)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O nome da pessoa é obrigatório");
         verify(compraRepository, never()).save(any());
     }
@@ -192,7 +193,7 @@ class CompraServiceTest {
         Compra c = compraDe("ANA");
 
         assertThatThrownBy(() -> service.editar(c.getId(), input("Ana, Bruno", "10", 1)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Na edição a compra é de uma pessoa só");
         verify(compraRepository, never()).buscarParaAlterar(any());
         verify(compraRepository, never()).save(any());
@@ -391,9 +392,9 @@ class CompraServiceTest {
     @Test
     void mesInvalidoDaErroDeValidacao() {
         assertThatThrownBy(() -> service.buscarPorMesENome("2026", "13", "ANA", "TODOS", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.buscarPorMesENome("2026", "xx", "ANA", "TODOS", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
@@ -411,11 +412,11 @@ class CompraServiceTest {
     @Test
     void periodoInvertidoOuLongoDemaisERecusado() {
         assertThatThrownBy(() -> service.buscarPorPeriodo("2026-08", "2026-07", "ANA", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.buscarPorPeriodo("2026-01", "2029-01", "ANA", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.buscarPorPeriodo("2026/01", "2026-02", "ANA", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
@@ -485,7 +486,7 @@ class CompraServiceTest {
     void removerSemIdERecusado() {
         Login.comoAna();
         assertThatThrownBy(() -> service.remover(null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O ID da compra é obrigatório");
     }
 
@@ -519,13 +520,13 @@ class CompraServiceTest {
     @Test
     void parcelasDoMesExigemAnoMesPessoaECartao() {
         assertThatThrownBy(() -> service.buscarPorMesENome(" ", "11", "ANA", "TODOS", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("O ano é obrigatório");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("O ano é obrigatório");
         assertThatThrownBy(() -> service.buscarPorMesENome("2026", null, "ANA", "TODOS", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("O mês é obrigatório");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("O mês é obrigatório");
         assertThatThrownBy(() -> service.buscarPorMesENome("2026", "11", "", "TODOS", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("A pessoa é obrigatória");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("A pessoa é obrigatória");
         assertThatThrownBy(() -> service.buscarPorMesENome("2026", "11", "ANA", null, "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("O cartão é obrigatório");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("O cartão é obrigatório");
         verifyNoInteractions(parcelaRepository);
     }
 
@@ -576,7 +577,7 @@ class CompraServiceTest {
     @Test
     void periodoDe37MesesERecusado() {
         assertThatThrownBy(() -> service.buscarPorPeriodo("2026-01", "2029-01", "ANA", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O período pode ter no máximo 36 meses");
         verifyNoInteractions(parcelaRepository);
     }
@@ -584,7 +585,7 @@ class CompraServiceTest {
     @Test
     void periodoExigePessoa() {
         assertThatThrownBy(() -> service.buscarPorPeriodo("2026-01", "2026-02", " ", "TODOS"))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A pessoa é obrigatória");
     }
 

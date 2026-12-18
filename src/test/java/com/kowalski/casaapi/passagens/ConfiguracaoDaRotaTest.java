@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.passagens;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Data;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Janela;
 import org.junit.jupiter.api.Test;
@@ -32,8 +33,8 @@ class ConfiguracaoDaRotaTest {
         assertEquals(1, cfg.get("criancas"));
         assertEquals(0, cfg.get("bebesAssento"));
         assertEquals(1, cfg.get("bebesColo"));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(1, 0, 0, 2)));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(5, 3, 2, 0)));
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(1, 0, 0, 2)));
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(5, 3, 2, 0)));
     }
 
     @Test
@@ -71,17 +72,17 @@ class ConfiguracaoDaRotaTest {
     @Test
     void recusaDadosInvalidos() {
         Data ok = new Data(LocalDate.of(2027, 9, 12), null);
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("FORT"), List.of("GRU"), List.of(ok), null)));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("GRU"), List.of("GRU"), List.of(ok), null)));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("FOR"), List.of("GRU"),
                         List.of(new Data(LocalDate.of(2027, 9, 12), LocalDate.of(2027, 9, 10))), null)));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("FOR"), List.of("GRU"), List.of(ok),
                         new Janela(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 2), 1, null, null))));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
+        assertThrows(RegraDeNegocioException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("FOR"), List.of("GRU"), List.of(), null)));
     }
 }

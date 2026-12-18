@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.api.v1.controller;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.auth.*;
 import com.kowalski.casaapi.auth.AuthService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
@@ -205,7 +206,7 @@ class ContratoEndpointsTest {
 
         @Test
         void criarInvalidaDa400ComAMensagemDoServico() throws Exception {
-            doThrow(new IllegalArgumentException("O nome do produto é obrigatório")).when(compraService).salvar(any());
+            doThrow(new RegraDeNegocioException("O nome do produto é obrigatório")).when(compraService).salvar(any());
 
             mvc.perform(post("/v1/compras").contentType(JSON).content(COMPRA))
                     .andExpect(status().isBadRequest())
@@ -981,7 +982,7 @@ class ContratoEndpointsTest {
 
         @Test
         void leituraInvalidaDa400() throws Exception {
-            org.mockito.Mockito.doThrow(new IllegalArgumentException("modo deve ser um de ..."))
+            org.mockito.Mockito.doThrow(new RegraDeNegocioException("modo deve ser um de ..."))
                     .when(arCondicionadoService).registrar(org.mockito.ArgumentMatchers.any());
             mvc.perform(post("/v1/ar-condicionado").contentType(JSON)
                             .content("{\"aparelhos\":[{\"aparelho\":\"climate.q\",\"modo\":\"turbo\"}]}"))
@@ -1059,7 +1060,7 @@ class ContratoEndpointsTest {
 
         @Test
         void comandoRecusadoDa400ComAMensagem() throws Exception {
-            org.mockito.Mockito.doThrow(new IllegalArgumentException("O ar não aceitou esse comando"))
+            org.mockito.Mockito.doThrow(new RegraDeNegocioException("O ar não aceitou esse comando"))
                     .when(controleDoAr).enviar(org.mockito.ArgumentMatchers.any());
             mvc.perform(post("/v1/ar-condicionado/comando").contentType(JSON)
                             .content("{\"aparelho\":\"climate.q\",\"acao\":\"MODO\",\"modo\":\"heat\"}"))

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.pihole;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoDominio;
@@ -210,7 +211,7 @@ public class PiholeService {
 
     private static <T> T primeiro(JsonNode resposta, String campo, Function<JsonNode, T> converter) {
         String erro = ConversaoPihole.erroAoGravar(resposta);
-        if (erro != null) throw new IllegalArgumentException(erro);
+        if (erro != null) throw new RegraDeNegocioException(erro);
         JsonNode itens = resposta.path(campo);
         if (itens.isEmpty()) throw new ServicoIndisponivelException("O Pi-hole gravou, mas não devolveu o item", null);
         return converter.apply(itens.values().iterator().next());

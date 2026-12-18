@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.familia;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
 import com.kowalski.casaapi.crescimento.familia.FamiliaDtos.MembroResponse;
@@ -186,7 +187,7 @@ class FamiliaServiceTest {
         responsaveis(1);
 
         assertThatThrownBy(() -> service.salvarMembro(familia.getId(), new NovoMembro(ANA, PapelFamilia.LEITOR)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A família precisa ter pelo menos um responsável");
         assertThat(ana.getPapel()).isEqualTo(PapelFamilia.RESPONSAVEL);
         verify(membros, never()).save(any());
@@ -223,7 +224,7 @@ class FamiliaServiceTest {
     @Test
     void usuarioQueNaoExisteNoLoginNaoEntra() {
         assertThatThrownBy(() -> service.salvarMembro(familia.getId(), new NovoMembro(ESTRANHO, PapelFamilia.LEITOR)))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Usuário não encontrado");
         verify(membros, never()).save(any());
     }
@@ -300,7 +301,7 @@ class FamiliaServiceTest {
         responsaveis(1);
 
         assertThatThrownBy(() -> service.removerMembro(familia.getId(), ANA))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A família precisa ter pelo menos um responsável");
         verify(membros, never()).delete(any());
     }

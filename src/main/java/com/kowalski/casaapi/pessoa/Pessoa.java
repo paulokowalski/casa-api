@@ -1,12 +1,12 @@
 package com.kowalski.casaapi.pessoa;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -57,7 +57,7 @@ public class Pessoa {
     private BigDecimal tarifaEnergia;
 
     public void definirPapel(Papel novo) {
-        Assert.notNull(novo, "O papel é obrigatório");
+        Regra.exigirInformado(novo, "O papel é obrigatório");
         this.papel = novo;
     }
 
@@ -78,8 +78,8 @@ public class Pessoa {
     }
 
     public void alterarDados(String nome, String email) {
-        Assert.hasText(nome, "O nome é obrigatório");
-        Assert.hasText(email, "O e-mail é obrigatório");
+        Regra.exigirTexto(nome, "O nome é obrigatório");
+        Regra.exigirTexto(email, "O e-mail é obrigatório");
         this.nome = nome.trim();
         this.email = email.trim();
     }
@@ -94,7 +94,7 @@ public class Pessoa {
 
     public void definirTelegram(String telegramChatId) {
         String chat = telegramChatId == null || telegramChatId.isBlank() ? null : telegramChatId.strip();
-        Assert.isTrue(chat == null || chat.matches("-?\\d{1,20}"), "O chat do Telegram é um número (ex.: 123456789)");
+        Regra.exigir(chat == null || chat.matches("-?\\d{1,20}"), "O chat do Telegram é um número (ex.: 123456789)");
         this.telegramChatId = chat;
     }
 
@@ -106,7 +106,7 @@ public class Pessoa {
         }
         // confere depois de arredondar: 99,99995 vira 100,0000 e não cabe no numeric(6,4)
         BigDecimal tarifa = reaisPorKwh.setScale(4, RoundingMode.HALF_UP);
-        Assert.isTrue(tarifa.signum() > 0 && tarifa.compareTo(TARIFA_MAXIMA) < 0,
+        Regra.exigir(tarifa.signum() > 0 && tarifa.compareTo(TARIFA_MAXIMA) < 0,
                 "A tarifa é o valor de 1 kWh em reais (ex.: 0,95)");
         this.tarifaEnergia = tarifa;
     }
@@ -116,7 +116,7 @@ public class Pessoa {
     }
 
     public void definirSenha(String novaSenha, PasswordEncoder encoder) {
-        Assert.isTrue(novaSenha != null && novaSenha.length() >= TAMANHO_MINIMO_SENHA,
+        Regra.exigir(novaSenha != null && novaSenha.length() >= TAMANHO_MINIMO_SENHA,
                 "A senha precisa ter pelo menos " + TAMANHO_MINIMO_SENHA + " caracteres.");
         this.senhaHash = encoder.encode(novaSenha);
     }

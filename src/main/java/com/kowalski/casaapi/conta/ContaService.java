@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import com.kowalski.casaapi.categoria.CategoriaService;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
@@ -7,7 +8,6 @@ import com.kowalski.casaapi.pessoa.PessoaService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -33,7 +33,7 @@ public class ContaService {
 
     @Transactional(readOnly = true)
     public List<ContaResponse> listar(Long pessoaId) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
         LocalDate mesAtual = atual(relogio);
         return contaRepository.findByPessoaIdOrderByDescricaoAsc(pessoaId).stream()
                 .map(c -> ContaResponse.de(c, mesAtual))
@@ -103,9 +103,9 @@ public class ContaService {
 
     @Transactional
     public List<LancamentoResponse> lancamentos(Long pessoaId, LocalDate de, LocalDate ate) {
-        Assert.notNull(pessoaId, "A pessoa é obrigatória");
-        Assert.isTrue(!ate.isBefore(de), "O fim do período deve ser depois do início");
-        Assert.isTrue(mesesEntre(de, ate) < MAX_MESES_CONSULTA, "Consulte no máximo " + MAX_MESES_CONSULTA + " meses por vez");
+        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
+        Regra.exigir(!ate.isBefore(de), "O fim do período deve ser depois do início");
+        Regra.exigir(mesesEntre(de, ate) < MAX_MESES_CONSULTA, "Consulte no máximo " + MAX_MESES_CONSULTA + " meses por vez");
 
         List<Conta> contas = contaRepository.ativasNoPeriodo(pessoaId, de, ate);
         if (contas.isEmpty()) return List.of();

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaRepository;
 import com.kowalski.casaapi.crescimento.familia.AcessoFamilia;
@@ -103,17 +104,17 @@ class FotosDoRegistroTest {
         Foto deOutraCrianca = foto(UUID.randomUUID(), null);
         when(fotos.findAllById(List.of(deOutraCrianca.getId()))).thenReturn(List.of(deOutraCrianca));
         assertThatThrownBy(() -> service.definirFotosDoRegistro(crianca, registro, List.of(deOutraCrianca.getId())))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("não encontrada");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("não encontrada");
 
         Foto deOutroRegistro = foto(crianca.getId(), UUID.randomUUID());
         when(fotos.findAllById(List.of(deOutroRegistro.getId()))).thenReturn(List.of(deOutroRegistro));
         assertThatThrownBy(() -> service.definirFotosDoRegistro(crianca, registro, List.of(deOutroRegistro.getId())))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("outro registro");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("outro registro");
 
         UUID inexistente = UUID.randomUUID();
         when(fotos.findAllById(List.of(inexistente))).thenReturn(List.of());
         assertThatThrownBy(() -> service.definirFotosDoRegistro(crianca, registro, List.of(inexistente)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
 
         verify(fotos, never()).delete(any());
         verify(fotos, never()).saveAll(any());
@@ -132,7 +133,7 @@ class FotosDoRegistroTest {
         List<UUID> trintaEUma = new ArrayList<>(ids);
         trintaEUma.add(UUID.randomUUID());
         assertThatThrownBy(() -> service.definirFotosDoRegistro(crianca, registro, trintaEUma))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage("Cada registro pode ter até 30 fotos");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Cada registro pode ter até 30 fotos");
     }
 
     @Test

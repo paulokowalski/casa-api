@@ -1,7 +1,7 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.Regra;
 import jakarta.persistence.*;
-import org.springframework.util.Assert;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -49,7 +49,7 @@ public class ContaLancamento {
     private boolean baixaManual;
 
     public void registrarValorReal(BigDecimal valorReal) {
-        Assert.isTrue(valorReal.signum() > 0, Conta.VALOR_MAIOR_QUE_ZERO);
+        Regra.exigir(valorReal.signum() > 0, Conta.VALOR_MAIOR_QUE_ZERO);
         this.valor = valorReal;
         this.valorEstimado = false;
     }

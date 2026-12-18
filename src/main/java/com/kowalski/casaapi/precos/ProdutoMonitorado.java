@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.precos;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -84,7 +85,7 @@ public class ProdutoMonitorado {
         precoMinimo = dados.precoMinimo();
         quedaPct = (short) Objects.requireNonNullElse(dados.quedaPct(), QUEDA_PADRAO).intValue();
         if (precoAlvo != null && precoMinimo != null && precoMinimo.compareTo(precoAlvo) >= 0) {
-            throw new IllegalArgumentException("O preço mínimo (que descarta anúncios suspeitos) precisa ser menor que o preço-alvo");
+            throw new RegraDeNegocioException("O preço mínimo (que descarta anúncios suspeitos) precisa ser menor que o preço-alvo");
         }
         atualizadoEm = agora;
     }

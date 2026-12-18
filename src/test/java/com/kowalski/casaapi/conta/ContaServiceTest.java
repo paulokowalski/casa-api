@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.conta;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -121,19 +122,19 @@ class ContaServiceTest {
         assertThat(service.criar(input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-05", null, null, null, false, false))
                 .competenciaFim()).isNull();
         assertThatThrownBy(() -> service.criar(input(Login.ANA_ID, TipoConta.RECORRENTE, "2026-05", "2026-04", null, null, false, false)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test
     void validaOsDadosDaConta() {
         assertThatThrownBy(() -> service.criar(new ContaInput(Login.ANA_ID, null, "x", TipoConta.UNICA, BigDecimal.ZERO, 10,
-                "2026-01", null, null, null, null, false, false))).isInstanceOf(IllegalArgumentException.class);
+                "2026-01", null, null, null, null, false, false))).isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.criar(new ContaInput(Login.ANA_ID, null, "x", TipoConta.UNICA, BigDecimal.ONE, 32,
-                "2026-01", null, null, null, null, false, false))).isInstanceOf(IllegalArgumentException.class);
+                "2026-01", null, null, null, null, false, false))).isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.criar(new ContaInput(Login.ANA_ID, null, "x", TipoConta.UNICA, BigDecimal.ONE, 10,
-                "jan/2026", null, null, null, null, false, false))).isInstanceOf(IllegalArgumentException.class);
+                "jan/2026", null, null, null, null, false, false))).isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.criar(input(Login.ANA_ID, TipoConta.PARCELADA, "2026-01", null, 5, 4, false, false)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         verify(contaRepository, never()).save(any());
     }
 
@@ -318,9 +319,9 @@ class ContaServiceTest {
     @Test
     void periodoDeConsultaEValidado() {
         assertThatThrownBy(() -> service.lancamentos(Login.ANA_ID, LocalDate.of(2025, 5, 1), LocalDate.of(2025, 4, 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
         assertThatThrownBy(() -> service.lancamentos(Login.ANA_ID, LocalDate.of(2020, 1, 1), LocalDate.of(2023, 1, 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(RegraDeNegocioException.class);
     }
 
     @Test

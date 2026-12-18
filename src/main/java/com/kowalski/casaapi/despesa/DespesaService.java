@@ -1,9 +1,9 @@
 package com.kowalski.casaapi.despesa;
 
+import com.kowalski.casaapi.comum.Regra;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 
 import java.util.Locale;
 import java.util.Map;
@@ -17,9 +17,9 @@ public class DespesaService {
 
     @Transactional(readOnly = true)
     public DespesaAnualResponse buscarDespesasAnuais(String ano, String pessoa) {
-        Assert.hasText(ano, "O ano não pode estar vazio");
-        Assert.hasText(pessoa, "O nome da pessoa não pode estar vazio");
-        Assert.isTrue(ano.matches("\\d{4}"), "O ano deve ter 4 dígitos");
+        Regra.exigirTexto(ano, "O ano não pode estar vazio");
+        Regra.exigirTexto(pessoa, "O nome da pessoa não pode estar vazio");
+        Regra.exigir(ano.matches("\\d{4}"), "O ano deve ter 4 dígitos");
         String nome = pessoa.toUpperCase(Locale.ROOT);
 
         Map<String, DespesaResponse> despesasPorMes = new TreeMap<>();

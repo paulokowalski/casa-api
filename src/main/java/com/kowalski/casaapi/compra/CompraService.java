@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
@@ -10,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
@@ -60,10 +60,10 @@ public class CompraService {
 
     @Transactional(readOnly = true)
     public CompraResponse buscarPorMesENome(String ano, String mes, String pessoa, String cartao, String ultimaParcelaSelecionado) {
-        Assert.hasText(ano, "O ano é obrigatório");
-        Assert.hasText(mes, "O mês é obrigatório");
-        Assert.hasText(pessoa, "A pessoa é obrigatória");
-        Assert.hasText(cartao, "O cartão é obrigatório");
+        Regra.exigirTexto(ano, "O ano é obrigatório");
+        Regra.exigirTexto(mes, "O mês é obrigatório");
+        Regra.exigirTexto(pessoa, "A pessoa é obrigatória");
+        Regra.exigirTexto(cartao, "O cartão é obrigatório");
 
         LocalDate inicio = Competencias.de(ano, mes);
         return CompraResponse.de(buscarParcelas(inicio, inicio.plusMonths(1), pessoa, cartao), ultimaParcelaSelecionado);
@@ -71,11 +71,11 @@ public class CompraService {
 
     @Transactional(readOnly = true)
     public CompraResponse buscarPorPeriodo(String de, String ate, String pessoa, String cartao) {
-        Assert.hasText(pessoa, "A pessoa é obrigatória");
+        Regra.exigirTexto(pessoa, "A pessoa é obrigatória");
         LocalDate inicio = Competencias.parse(de, "de");
         LocalDate fim = Competencias.parse(ate, "ate");
-        Assert.isTrue(!fim.isBefore(inicio), "O mês final deve ser igual ou posterior ao inicial");
-        Assert.isTrue(Competencias.mesesEntre(inicio, fim) < MAX_MESES_PERIODO,
+        Regra.exigir(!fim.isBefore(inicio), "O mês final deve ser igual ou posterior ao inicial");
+        Regra.exigir(Competencias.mesesEntre(inicio, fim) < MAX_MESES_PERIODO,
                 "O período pode ter no máximo " + MAX_MESES_PERIODO + " meses");
 
         return CompraResponse.de(buscarParcelas(inicio, fim.plusMonths(1), pessoa, cartao));
@@ -98,7 +98,7 @@ public class CompraService {
     @Transactional
     public void editar(UUID id, CompraInput input) {
         input.validar();
-        Assert.isTrue(input.dividirEntrePessoas().size() == 1, "Na edição a compra é de uma pessoa só");
+        Regra.exigir(input.dividirEntrePessoas().size() == 1, "Na edição a compra é de uma pessoa só");
         Compra compra = buscarDoUsuarioParaAlterar(id);
         if (!UsuarioLogado.mesmoNome(input.nomePessoaCompra(), compra.getPessoa().getNome())) {
             usuarioLogado.nomePessoa(input.nomePessoaCompra());
@@ -112,7 +112,7 @@ public class CompraService {
 
     @Transactional
     public void remover(UUID id) {
-        Assert.notNull(id, "O ID da compra é obrigatório");
+        Regra.exigirInformado(id, "O ID da compra é obrigatório");
         Compra compra = buscarDoUsuarioParaAlterar(id);
         if (compra.getDivisaoId() != null && compra.foiCadastradaPor(usuarioLogado.atual().getPessoaId())) {
             compraRepository.deleteAll(compraRepository.findByDivisaoId(compra.getDivisaoId()));

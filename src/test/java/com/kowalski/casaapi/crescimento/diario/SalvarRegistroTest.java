@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.diario;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.RegistroInput;
@@ -84,7 +85,7 @@ class SalvarRegistroTest {
     @Test
     void lugarDoAlbumSemFotoERecusado() {
         assertThatThrownBy(() -> service.salvar(crianca, null, momento(null, "mes-3", List.of())))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("pelo menos uma foto");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("pelo menos uma foto");
         verify(registros, never()).saveAndFlush(any());
         verify(fotos, never()).definirFotosDoRegistro(any(), any(), any());
     }
@@ -96,7 +97,7 @@ class SalvarRegistroTest {
         when(registros.findByCriancaIdAndAlbumChave(crianca.getId(), "mes-3")).thenReturn(Optional.of(outro));
 
         assertThatThrownBy(() -> service.salvar(crianca, null, momento(null, "mes-3", List.of(UUID.randomUUID()))))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("já tem um registro");
+                .isInstanceOf(RegraDeNegocioException.class).hasMessageContaining("já tem um registro");
         verify(registros, never()).saveAndFlush(any());
         verify(fotos, never()).definirFotosDoRegistro(any(), any(), any());
 

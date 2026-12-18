@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.familia;
 
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.familia.FamiliaDtos.*;
 import com.kowalski.casaapi.crescimento.identidade.DiretorioUsuarios;
@@ -53,7 +54,7 @@ public class FamiliaService {
     @Transactional
     public FamiliaResponse salvarMembro(UUID familiaId, NovoMembro dados) {
         acesso.exigirEscrita(familiaId);
-        if (!usuarios.existe(dados.usuarioId())) throw new IllegalArgumentException("Usuário não encontrado");
+        if (!usuarios.existe(dados.usuarioId())) throw new RegraDeNegocioException("Usuário não encontrado");
         FamiliaMembro m = membros.findByFamiliaIdAndUsuarioId(familiaId, dados.usuarioId()).orElseGet(() -> {
             FamiliaMembro novo = new FamiliaMembro();
             novo.setFamiliaId(familiaId);
@@ -80,7 +81,7 @@ public class FamiliaService {
 
     private void garantirOutroResponsavel(UUID familiaId) {
         if (membros.countByFamiliaIdAndPapel(familiaId, PapelFamilia.RESPONSAVEL) <= 1)
-            throw new IllegalArgumentException("A família precisa ter pelo menos um responsável");
+            throw new RegraDeNegocioException("A família precisa ter pelo menos um responsável");
     }
 
     private FamiliaResponse resposta(Familia f) {
