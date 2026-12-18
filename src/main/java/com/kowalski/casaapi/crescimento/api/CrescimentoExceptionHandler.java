@@ -2,6 +2,7 @@ package com.kowalski.casaapi.crescimento.api;
 
 import com.kowalski.casaapi.crescimento.comum.ArmazenamentoIndisponivelException;
 import com.kowalski.casaapi.crescimento.comum.FotoInvalidaException;
+import com.kowalski.casaapi.crescimento.comum.NaoAutenticadoException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
@@ -31,6 +32,11 @@ public class CrescimentoExceptionHandler {
     @ExceptionHandler(RegraDeNegocioException.class)
     public ResponseEntity<ErroCrescimento> regraRecusada(RegraDeNegocioException e) {
         return erro(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(NaoAutenticadoException.class)
+    public ResponseEntity<ErroCrescimento> naoAutenticado(NaoAutenticadoException e) {
+        return erro(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
     @ExceptionHandler(SemPermissaoException.class)

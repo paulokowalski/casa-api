@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.crescimento.foto;
 
 import com.kowalski.casaapi.crescimento.comum.ArmazenamentoIndisponivelException;
+import com.kowalski.casaapi.crescimento.comum.NaoAutenticadoException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
 import com.kowalski.casaapi.crescimento.foto.FotoDtos.FotoResponse;
@@ -37,6 +38,7 @@ public class FotoController {
     public static final String CAMINHO_ARQUIVO = "/v1/crescimento/fotos/{id}/arquivo";
     public static final String CAMINHO_SESSAO = "/v1/crescimento/fotos/sessao";
     private static final String BEARER = "Bearer ";
+    private static final String PEDE_LOGIN = "Entre no sistema para ver as fotos";
     private static final Duration CACHE = Duration.ofDays(365);
 
     private final FotoService service;
@@ -73,7 +75,7 @@ public class FotoController {
     @Operation(summary = "Abrir as fotos neste navegador", description = "Grava o cookie HttpOnly que deixa as tags <img> "
             + "abrirem as fotos com o login atual. Vale só para as rotas das fotos e até o login vencer.")
     public ResponseEntity<Void> abrirSessao(@RequestHeader(HttpHeaders.AUTHORIZATION) String autorizacao, HttpServletRequest requisicao) {
-        if (!autorizacao.startsWith(BEARER)) throw new IllegalArgumentException("Entre no sistema para ver as fotos");
+        if (!autorizacao.startsWith(BEARER)) throw new NaoAutenticadoException(PEDE_LOGIN);
         String token = autorizacao.substring(BEARER.length());
         Duration validade = Duration.between(relogio.instant(), vencimento(token));
         var cookie = CookieDasFotos.abrir(token, validade, requisicao.getContextPath(), requisicao.isSecure());
@@ -84,7 +86,7 @@ public class FotoController {
         try {
             return Objects.requireNonNull(SignedJWT.parse(token).getJWTClaimsSet().getExpirationTime()).toInstant();
         } catch (ParseException | NullPointerException _) {
-            throw new IllegalArgumentException("Entre no sistema para ver as fotos");
+            throw new NaoAutenticadoException(PEDE_LOGIN);
         }
     }
 
