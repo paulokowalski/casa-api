@@ -627,6 +627,12 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.15 — 18/12/2026
+
+Adiciona ao build a medição da cobertura de testes, sem mudar nada no funcionamento da API.
+
+- Incluído o plugin jacoco-maven-plugin no pom.xml: o agente é preparado antes dos testes e o relatório de cobertura sai na fase verify (target/site/jacoco).
+
 ### 10.1.14 — 18/12/2026
 
 Erros técnicos de argumento inválido deixam de virar 400 com a mensagem interna e passam a responder 500 genérico, e a consulta FIPE recusa valor zerado.
