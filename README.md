@@ -627,6 +627,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.9 — 17/12/2026
+
+As rotas de passagens agora são validadas já na entrada da API, com as mesmas regras e mensagens de antes.
+
+- Validação de POST /v1/passagens/rotas e PUT /v1/passagens/rotas/{id} movida para o DTO RotaPassagemInput com Bean Validation (@Valid); dados inválidos dão 400 antes de chegar ao serviço
+- Regras levadas para o DTO: nome obrigatório de até 80 letras, no máximo 20 datas, ida obrigatória e depois de hoje, início e fim do período obrigatórios e com fim depois de hoje
+- Faixas numéricas também no DTO: preço-alvo, máximo de escalas, queda para alerta (%), adultos, crianças, bebês, intervalo entre idas e dias da semana (de 0 a 6)
+- Nome da rota normalizado no próprio DTO, sem espaços nas pontas nem espaços repetidos
+- ConfiguracaoDaRota e RotasPassagemService simplificados: o relógio saiu deles e ficaram só as regras que cruzam campos (volta antes da ida, origem igual ao destino, total de passageiros, tamanho do período)
+- Novos testes do DTO de rota e dos endpoints de passagens; utilitário de testes ValidadorComRelogio movido para o pacote comum
+
 ### 10.1.8 — 17/12/2026
 
 A validação dos compromissos da Minha Agenda passa a ser feita no DTO, com Bean Validation, e dados inválidos são recusados com 400 antes de chegar ao serviço.

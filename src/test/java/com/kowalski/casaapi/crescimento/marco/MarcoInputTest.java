@@ -3,8 +3,8 @@ package com.kowalski.casaapi.crescimento.marco;
 import com.kowalski.casaapi.crescimento.marco.MarcoDtos.MarcoInput;
 import org.junit.jupiter.api.Test;
 
-import static com.kowalski.casaapi.crescimento.ValidadorComRelogio.HOJE;
-import static com.kowalski.casaapi.crescimento.ValidadorComRelogio.mensagens;
+import static com.kowalski.casaapi.comum.ValidadorComRelogio.HOJE;
+import static com.kowalski.casaapi.comum.ValidadorComRelogio.mensagens;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MarcoInputTest {
