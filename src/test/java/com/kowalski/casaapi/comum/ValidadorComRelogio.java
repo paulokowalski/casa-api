@@ -1,4 +1,4 @@
-package com.kowalski.casaapi.crescimento;
+package com.kowalski.casaapi.comum;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;

@@ -5,8 +5,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.Map;
 
 @Service
@@ -14,11 +12,10 @@ import java.util.Map;
 public class RotasPassagemService {
 
     private final RotaPassagemRepository repository;
-    private final Clock relogio;
 
     @Transactional
     public Map<String, Object> criar(RotaPassagemInput in) {
-        Map<String, Object> cfg = ConfiguracaoDaRota.validar(in, LocalDate.now(relogio));
+        Map<String, Object> cfg = ConfiguracaoDaRota.validar(in);
         garantirNomeLivre((String) cfg.get("nome"), null);
         return repository.buscar(repository.inserir(cfg));
     }
@@ -26,7 +23,7 @@ public class RotasPassagemService {
     @Transactional
     public Map<String, Object> atualizar(long id, RotaPassagemInput in) {
         String antigo = nome(id);
-        Map<String, Object> cfg = ConfiguracaoDaRota.validar(in, LocalDate.now(relogio));
+        Map<String, Object> cfg = ConfiguracaoDaRota.validar(in);
         String nome = (String) cfg.get("nome");
         garantirNomeLivre(nome, id);
         repository.atualizar(id, cfg);

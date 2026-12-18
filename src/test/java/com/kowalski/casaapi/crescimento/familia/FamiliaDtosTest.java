@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 
-import static com.kowalski.casaapi.crescimento.ValidadorComRelogio.mensagens;
+import static com.kowalski.casaapi.comum.ValidadorComRelogio.mensagens;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class FamiliaDtosTest {

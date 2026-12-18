@@ -1149,6 +1149,44 @@ class ContratoEndpointsTest {
             mvc.perform(delete("/v1/passagens/rotas/7").param("historico", "true")).andExpect(status().isNoContent());
             verify(rotasPassagemService).remover(7L, true);
         }
+
+        @Test
+        void rotaComNomeLongoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/passagens/rotas").contentType(JSON)
+                            .content("{\"nome\":\"" + "n".repeat(81) + "\",\"origem\":[\"FOR\"],\"destino\":[\"GRU\"]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe um nome de até 80 letras"));
+            verifyNoInteractions(rotasPassagemService);
+        }
+
+        @Test
+        void rotaComIdaHojeNaAlteracaoDa400SemChamarOServico() throws Exception {
+            String hoje = LocalDate.now(RelogioConfig.FUSO_DA_CASA).toString();
+            mvc.perform(put("/v1/passagens/rotas/7").contentType(JSON)
+                            .content("{\"nome\":\"FOR-GRU\",\"origem\":[\"FOR\"],\"destino\":[\"GRU\"],"
+                                    + "\"datas\":[{\"ida\":\"" + hoje + "\"}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A ida precisa ser depois de hoje"));
+            verifyNoInteractions(rotasPassagemService);
+        }
+
+        @Test
+        void rotaComDiaDaSemanaForaDaFaixaDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/passagens/rotas").contentType(JSON)
+                            .content("{\"nome\":\"FOR-GRU\",\"origem\":[\"FOR\"],\"destino\":[\"GRU\"],"
+                                    + "\"janela\":{\"inicio\":\"2027-03-01\",\"fim\":\"2027-03-31\",\"diasSemana\":[7]}}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Dia da semana deve ficar entre 0 e 6"));
+            verifyNoInteractions(rotasPassagemService);
+        }
+
+        @Test
+        void rotaChegaAoServicoComONomeSemEspacosRepetidos() throws Exception {
+            mvc.perform(post("/v1/passagens/rotas").contentType(JSON)
+                            .content("{\"nome\":\"  FOR   GRU \",\"origem\":[\"FOR\"],\"destino\":[\"GRU\"]}"))
+                    .andExpect(status().isCreated());
+            verify(rotasPassagemService).criar(argThat(r -> "FOR GRU".equals(r.nome())));
+        }
     }
 
     @Nested

@@ -3,7 +3,6 @@ package com.kowalski.casaapi.passagens;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Data;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Janela;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -15,16 +14,13 @@ public final class ConfiguracaoDaRota {
 
     private static final Pattern IATA = Pattern.compile("[A-Z]{3}");
     static final int MAX_AEROPORTOS = 5;
-    static final int MAX_DATAS = 20;
     static final int MAX_DIAS_JANELA = 366;
 
     private ConfiguracaoDaRota() {
     }
 
-    public static Map<String, Object> validar(RotaPassagemInput in, LocalDate hoje) {
-        if (in == null) throw new IllegalArgumentException("Envie os dados da rota");
-        String nome = in.nome() == null ? "" : in.nome().trim().replaceAll("\\s+", " ");
-        if (nome.isEmpty() || nome.length() > 80) throw new IllegalArgumentException("Informe um nome de até 80 letras");
+    public static Map<String, Object> validar(RotaPassagemInput in) {
+        String nome = in.nome();
         List<String> origem = aeroportos(in.origem(), "origem");
         List<String> destino = aeroportos(in.destino(), "destino");
         if (origem.stream().anyMatch(destino::contains)) {
@@ -39,10 +35,7 @@ public final class ConfiguracaoDaRota {
         Map<String, Object> janela = null;
         boolean somenteIda;
         if (temDatas) {
-            if (in.datas().size() > MAX_DATAS) throw new IllegalArgumentException("No máximo " + MAX_DATAS + " datas");
             for (Data d : in.datas()) {
-                if (d == null || d.ida() == null) throw new IllegalArgumentException("Informe a data de ida");
-                if (!d.ida().isAfter(hoje)) throw new IllegalArgumentException("A ida precisa ser depois de hoje");
                 if (d.volta() != null && d.volta().isBefore(d.ida())) {
                     throw new IllegalArgumentException("A volta não pode ser antes da ida");
                 }
@@ -53,17 +46,15 @@ public final class ConfiguracaoDaRota {
             }
             somenteIda = datas.stream().allMatch(m -> m.get("volta") == null);
         } else {
-            janela = janela(in.janela(), hoje);
+            janela = janela(in.janela());
             somenteIda = !janela.containsKey("duracao");
         }
 
-        Integer precoAlvo = faixa(in.precoAlvo(), 1, 1_000_000, "Preço-alvo");
-        Integer maxEscalas = faixa(in.maxEscalas(), 0, 3, "Máximo de escalas");
-        Integer quedaPct = in.quedaPct() == null ? 25 : faixa(in.quedaPct(), 1, 90, "Queda para alerta (%)");
-        Integer adultos = in.adultos() == null ? 1 : faixa(in.adultos(), 1, 9, "Adultos");
-        int criancas = in.criancas() == null ? 0 : faixa(in.criancas(), 0, 8, "Crianças");
-        int bebesAssento = in.bebesAssento() == null ? 0 : faixa(in.bebesAssento(), 0, 8, "Bebês com assento");
-        int bebesColo = in.bebesColo() == null ? 0 : faixa(in.bebesColo(), 0, 8, "Bebês no colo");
+        int quedaPct = in.quedaPct() == null ? 25 : in.quedaPct();
+        int adultos = in.adultos() == null ? 1 : in.adultos();
+        int criancas = in.criancas() == null ? 0 : in.criancas();
+        int bebesAssento = in.bebesAssento() == null ? 0 : in.bebesAssento();
+        int bebesColo = in.bebesColo() == null ? 0 : in.bebesColo();
         if (adultos + criancas + bebesAssento + bebesColo > 9) {
             throw new IllegalArgumentException("No máximo 9 passageiros no total");
         }
@@ -77,8 +68,8 @@ public final class ConfiguracaoDaRota {
         cfg.put("datas", datas);
         cfg.put("janela", janela);
         cfg.put("somenteIda", somenteIda);
-        cfg.put("precoAlvo", precoAlvo);
-        cfg.put("maxEscalas", maxEscalas);
+        cfg.put("precoAlvo", in.precoAlvo());
+        cfg.put("maxEscalas", in.maxEscalas());
         cfg.put("quedaPct", quedaPct);
         cfg.put("adultos", adultos);
         cfg.put("criancas", criancas);
@@ -87,9 +78,7 @@ public final class ConfiguracaoDaRota {
         return cfg;
     }
 
-    private static Map<String, Object> janela(Janela j, LocalDate hoje) {
-        if (j.inicio() == null || j.fim() == null) throw new IllegalArgumentException("Informe o início e o fim do período");
-        if (!j.fim().isAfter(hoje)) throw new IllegalArgumentException("O período precisa terminar depois de hoje");
+    private static Map<String, Object> janela(Janela j) {
         if (j.fim().isBefore(j.inicio())) throw new IllegalArgumentException("O fim do período não pode ser antes do início");
         if (j.inicio().plusDays(MAX_DIAS_JANELA).isBefore(j.fim())) {
             throw new IllegalArgumentException("O período pode ter no máximo " + MAX_DIAS_JANELA + " dias");
@@ -97,7 +86,7 @@ public final class ConfiguracaoDaRota {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("inicio", j.inicio().toString());
         m.put("fim", j.fim().toString());
-        m.put("passoDias", j.passoDias() == null ? 1 : faixa(j.passoDias(), 1, 30, "Intervalo entre idas"));
+        m.put("passoDias", j.passoDias() == null ? 1 : j.passoDias());
         if (j.duracao() != null && !j.duracao().isEmpty()) {
             if (j.duracao().size() != 2 || j.duracao().stream().anyMatch(java.util.Objects::isNull)) {
                 throw new IllegalArgumentException("Duração da viagem: informe o mínimo e o máximo de dias");
@@ -108,12 +97,7 @@ public final class ConfiguracaoDaRota {
             m.put("duracao", List.of(min, max));
         }
         if (j.diasSemana() != null && !j.diasSemana().isEmpty()) {
-            LinkedHashSet<Integer> dias = new LinkedHashSet<>();
-            for (Integer d : j.diasSemana()) {
-                if (d == null) throw new IllegalArgumentException("Dia da semana inválido (use de 0 = segunda a 6 = domingo)");
-                dias.add(faixa(d, 0, 6, "Dia da semana"));
-            }
-            m.put("diasSemana", dias.stream().sorted().toList());
+            m.put("diasSemana", j.diasSemana().stream().distinct().sorted().toList());
         }
         return m;
     }

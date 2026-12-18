@@ -1,12 +1,9 @@
 package com.kowalski.casaapi.passagens;
 
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
-import com.kowalski.casaapi.comum.RelogioConfig;
 import com.kowalski.casaapi.passagens.RotaPassagemInput.Data;
 import org.junit.jupiter.api.Test;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -20,10 +17,9 @@ import static org.mockito.Mockito.*;
 
 class RotasPassagemServiceTest {
 
-    private static final Clock RELOGIO = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), RelogioConfig.FUSO_DA_CASA);
 
     private final RotaPassagemRepository repository = mock(RotaPassagemRepository.class);
-    private final RotasPassagemService service = new RotasPassagemService(repository, RELOGIO);
+    private final RotasPassagemService service = new RotasPassagemService(repository);
 
     private static RotaPassagemInput rota(String nome) {
         return new RotaPassagemInput(nome, null, List.of("FOR"), List.of("GRU"),

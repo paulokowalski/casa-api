@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDate;
 import java.util.Arrays;
 
-import static com.kowalski.casaapi.crescimento.ValidadorComRelogio.HOJE;
-import static com.kowalski.casaapi.crescimento.ValidadorComRelogio.mensagens;
+import static com.kowalski.casaapi.comum.ValidadorComRelogio.HOJE;
+import static com.kowalski.casaapi.comum.ValidadorComRelogio.mensagens;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CriancaInputTest {

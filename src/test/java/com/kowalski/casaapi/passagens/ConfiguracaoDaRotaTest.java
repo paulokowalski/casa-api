@@ -14,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfiguracaoDaRotaTest {
 
-    private static final LocalDate HOJE = LocalDate.of(2026, 11, 21);
 
     private static RotaPassagemInput rota(List<String> origem, List<String> destino, List<Data> datas, Janela janela) {
         return new RotaPassagemInput("  Fortaleza   - SP ", null, origem, destino, datas, janela, 1000, 1, null, null, null, null, null);
@@ -28,19 +27,19 @@ class ConfiguracaoDaRotaTest {
 
     @Test
     void criancasEBebes() {
-        Map<String, Object> cfg = ConfiguracaoDaRota.validar(comPassageiros(2, 1, 0, 1), HOJE);
+        Map<String, Object> cfg = ConfiguracaoDaRota.validar(comPassageiros(2, 1, 0, 1));
         assertEquals(2, cfg.get("adultos"));
         assertEquals(1, cfg.get("criancas"));
         assertEquals(0, cfg.get("bebesAssento"));
         assertEquals(1, cfg.get("bebesColo"));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(1, 0, 0, 2), HOJE));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(5, 3, 2, 0), HOJE));
+        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(1, 0, 0, 2)));
+        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(comPassageiros(5, 3, 2, 0)));
     }
 
     @Test
     void normalizaEPreencheOsPadroes() {
         Map<String, Object> cfg = ConfiguracaoDaRota.validar(rota(List.of(" for "), List.of("gru", "CGH", "GRU"),
-                List.of(new Data(LocalDate.of(2027, 9, 12), LocalDate.of(2027, 9, 18))), null), HOJE);
+                List.of(new Data(LocalDate.of(2027, 9, 12), LocalDate.of(2027, 9, 18))), null));
         assertEquals("Fortaleza - SP", cfg.get("nome"));
         assertEquals(List.of("FOR"), cfg.get("origem"));
         assertEquals(List.of("GRU", "CGH"), cfg.get("destino"));
@@ -55,14 +54,14 @@ class ConfiguracaoDaRotaTest {
     @Test
     void soIdaQuandoNaoHaVolta() {
         Map<String, Object> cfg = ConfiguracaoDaRota.validar(rota(List.of("GRU"), List.of("FOR"),
-                List.of(new Data(LocalDate.of(2027, 9, 18), null)), null), HOJE);
+                List.of(new Data(LocalDate.of(2027, 9, 18), null)), null));
         assertTrue((Boolean) cfg.get("somenteIda"));
     }
 
     @Test
     void janelaComDuracaoEIdaEVolta() {
         Map<String, Object> cfg = ConfiguracaoDaRota.validar(rota(List.of("GRU"), List.of("LIS"), null,
-                new Janela(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), 2, List.of(7, 10), List.of(4, 4, 0))), HOJE);
+                new Janela(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), 2, List.of(7, 10), List.of(4, 4, 0))));
         assertEquals(false, cfg.get("somenteIda"));
         @SuppressWarnings("unchecked")
         Map<String, Object> j = (Map<String, Object>) cfg.get("janela");
@@ -73,28 +72,16 @@ class ConfiguracaoDaRotaTest {
     void recusaDadosInvalidos() {
         Data ok = new Data(LocalDate.of(2027, 9, 12), null);
         assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
-                rota(List.of("FORT"), List.of("GRU"), List.of(ok), null), HOJE));
+                rota(List.of("FORT"), List.of("GRU"), List.of(ok), null)));
         assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
-                rota(List.of("GRU"), List.of("GRU"), List.of(ok), null), HOJE));
-        assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
-                rota(List.of("FOR"), List.of("GRU"), List.of(new Data(HOJE, null)), null), HOJE));
+                rota(List.of("GRU"), List.of("GRU"), List.of(ok), null)));
         assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("FOR"), List.of("GRU"),
-                        List.of(new Data(LocalDate.of(2027, 9, 12), LocalDate.of(2027, 9, 10))), null), HOJE));
+                        List.of(new Data(LocalDate.of(2027, 9, 12), LocalDate.of(2027, 9, 10))), null)));
         assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
                 rota(List.of("FOR"), List.of("GRU"), List.of(ok),
-                        new Janela(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 2), 1, null, null)), HOJE));
+                        new Janela(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 2), 1, null, null))));
         assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
-                rota(List.of("FOR"), List.of("GRU"), List.of(), null), HOJE));
-    }
-
-    @Test
-    void diaDaSemanaNuloEhRecusadoCom400() {
-        java.util.List<Integer> comNulo = new java.util.ArrayList<>(List.of(1));
-        comNulo.add(null);
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ConfiguracaoDaRota.validar(
-                rota(List.of("FOR"), List.of("GRU"), null,
-                        new Janela(LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 31), 1, null, comNulo)), HOJE));
-        assertTrue(e.getMessage().contains("Dia da semana"));
+                rota(List.of("FOR"), List.of("GRU"), List.of(), null)));
     }
 }

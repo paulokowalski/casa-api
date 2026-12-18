@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -48,7 +49,7 @@ public class PassagensController {
     @Operation(summary = "Nova rota", description = "O robô percebe em até 30 s e já faz a primeira busca.")
     @ApiResponse(responseCode = "201", description = "Rota criada")
     @ApiResponse(responseCode = "400", description = "Dados inválidos ou nome repetido")
-    public Map<String, Object> criarRota(@RequestBody RotaPassagemInput input) {
+    public Map<String, Object> criarRota(@Valid @RequestBody RotaPassagemInput input) {
         return rotas.criar(input);
     }
 
@@ -58,7 +59,7 @@ public class PassagensController {
     @ApiResponse(responseCode = "200", description = "Rota atualizada")
     @ApiResponse(responseCode = "400", description = "Dados inválidos ou nome repetido")
     @ApiResponse(responseCode = "404", description = "Rota não encontrada")
-    public Map<String, Object> atualizarRota(@PathVariable long id, @RequestBody RotaPassagemInput input) {
+    public Map<String, Object> atualizarRota(@PathVariable long id, @Valid @RequestBody RotaPassagemInput input) {
         return rotas.atualizar(id, input);
     }
 
