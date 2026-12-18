@@ -54,6 +54,11 @@ class ApiExceptionHandlerValidacaoTest {
             throw new RegraDeNegocioException("Cada bebê no colo precisa de um adulto");
         }
 
+        @PostMapping("/erro-tecnico")
+        void erroTecnico() {
+            throw new IllegalArgumentException("Chave de foto inválida");
+        }
+
         @PostMapping("/repetido")
         void outroRepetido() {
             throw new DataIntegrityViolationException("duplicate key", new org.hibernate.exception.ConstraintViolationException(
@@ -108,5 +113,12 @@ class ApiExceptionHandlerValidacaoTest {
         mvc.perform(post("/regra"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.mensagem").value("Cada bebê no colo precisa de um adulto"));
+    }
+
+    @Test
+    void erroTecnicoDeArgumentoResponde500SemExporAMensagem() throws Exception {
+        mvc.perform(post("/erro-tecnico"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.mensagem").value("Erro inesperado. Tente novamente."));
     }
 }

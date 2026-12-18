@@ -549,11 +549,11 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 ## Erros
 
 Todo erro responde JSON no formato `{ "mensagem": "texto para o usuário" }`
-(`api/v1/handler/ApiExceptionHandler` e `config/security/ErroSegurancaJson`):
+(`comum/ApiExceptionHandler` e `config/security/ErroSegurancaJson`):
 
 | Status | Quando |
 |---|---|
-| 400 | Validação (`IllegalArgumentException`/`Assert`), JSON inválido, parâmetro faltando ou de tipo errado |
+| 400 | Validação (Bean Validation ou `RegraDeNegocioException`), JSON inválido, parâmetro faltando ou de tipo errado |
 | 401 | Sem token, token inválido/expirado, credenciais erradas |
 | 403 | Sem permissão (dados de outra pessoa, ação só de admin) |
 | 404 | Recurso não encontrado (`RecursoNaoEncontradoException`) ou rota inexistente |
@@ -626,6 +626,14 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 10.1.14 — 18/12/2026
+
+Erros técnicos de argumento inválido deixam de virar 400 com a mensagem interna e passam a responder 500 genérico, e a consulta FIPE recusa valor zerado.
+
+- Removido o tratamento de IllegalArgumentException como 400 no ApiExceptionHandler: agora esse erro cai no 500 genérico ("Erro inesperado. Tente novamente.") sem expor a mensagem interna; regras de negócio continuam respondendo 400 pela RegraDeNegocioException
+- Corrigida a conversão do valor da tabela FIPE: valor zerado ou negativo (ex.: "R$ 0,00") passa a ser rejeitado, e a consulta responde 503 com "A tabela FIPE respondeu num formato inesperado" em vez de gravar valor zero no histórico
+- Novos testes do 500 para erro técnico de argumento, do valor FIPE zerado na conversão e da consulta FIPE com preço zero
 
 ### 10.1.13 — 18/12/2026
 

@@ -39,4 +39,10 @@ class ConversaoFipeTest {
         assertThatThrownBy(() -> ConversaoFipe.valor("59777")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ConversaoFipe.valor(null)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void valorZeradoFalha() {
+        assertThatThrownBy(() -> ConversaoFipe.valor("R$ 0,00")).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Valor da FIPE precisa ser maior que zero: R$ 0,00");
+    }
 }
