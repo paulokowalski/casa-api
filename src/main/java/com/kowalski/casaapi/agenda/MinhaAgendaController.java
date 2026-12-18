@@ -3,6 +3,7 @@ package com.kowalski.casaapi.agenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -33,7 +34,7 @@ public class MinhaAgendaController {
     @PostMapping("/compromissos")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Marcar compromisso")
-    public ItemAgenda criar(@RequestBody CompromissoInput dados) {
+    public ItemAgenda criar(@Valid @RequestBody CompromissoInput dados) {
         return service.criar(dados);
     }
 
@@ -45,7 +46,7 @@ public class MinhaAgendaController {
 
     @PutMapping("/compromissos/{id}")
     @Operation(summary = "Alterar compromisso", description = "Mudar a data, a hora ou o alerta faz o alerta ser enviado de novo.")
-    public ItemAgenda atualizar(@PathVariable UUID id, @RequestBody CompromissoInput dados) {
+    public ItemAgenda atualizar(@PathVariable UUID id, @Valid @RequestBody CompromissoInput dados) {
         return service.atualizar(id, dados);
     }
 

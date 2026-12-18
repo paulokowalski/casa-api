@@ -627,6 +627,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.8 — 17/12/2026
+
+A validação dos compromissos da Minha Agenda passa a ser feita no DTO, com Bean Validation, e dados inválidos são recusados com 400 antes de chegar ao serviço.
+
+- Validação do CompromissoInput levada para o DTO com Bean Validation: título obrigatório (até 100 caracteres), data obrigatória, local até 120 e observação até 1000 caracteres, com as mesmas mensagens de antes
+- Espaços em volta do título, do local e da observação agora são removidos no próprio DTO
+- @Valid aplicado em POST /v1/agenda/compromissos e PUT /v1/agenda/compromissos/{id}: dado inválido volta 400 sem chamar o serviço
+- Removidas do MinhaAgendaService as checagens que repetiam a validação (título, data, tamanhos, período e configuração nulos); local e observação em branco continuam gravados como nulos
+- Novo teste CompromissoInputTest e testes de contrato da Agenda em ContratoEndpointsTest (corpo inválido, período sem de/ate e configuração sem corpo)
+
 ### 10.1.7 — 17/12/2026
 
 As entradas do Crescimento (família, membros, criança, marcos e vacinas) agora são validadas já na chegada da requisição, com as mesmas mensagens de antes, e a data de hoje segue o fuso da casa.

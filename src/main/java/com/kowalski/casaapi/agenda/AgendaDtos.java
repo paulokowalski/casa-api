@@ -1,6 +1,9 @@
 package com.kowalski.casaapi.agenda;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,16 +18,26 @@ public final class AgendaDtos {
     public enum TipoItem { COMPROMISSO, CONTA, FATURA, CONSULTA, VACINA, MESVERSARIO, GOOGLE, FERIADO }
 
     @Schema(description = "Compromisso marcado pelo usuário")
-    public record CompromissoInput(@Schema(example = "Dentista") String titulo,
-                                   @Schema(example = "2026-12-15") LocalDate data,
+    public record CompromissoInput(@Schema(example = "Dentista", requiredMode = Schema.RequiredMode.REQUIRED)
+                                   @NotBlank(message = "Informe o que é o compromisso")
+                                   @Size(max = 100, message = "O título pode ter até {max} caracteres") String titulo,
+                                   @Schema(example = "2026-12-15", requiredMode = Schema.RequiredMode.REQUIRED)
+                                   @NotNull(message = "Informe a data") LocalDate data,
                                    @Schema(description = "Opcional", example = "14:30") LocalTime hora,
-                                   String local, String observacao,
+                                   @Size(max = 120, message = "O local pode ter até {max} caracteres") String local,
+                                   @Size(max = 1000, message = "A observação pode ter até {max} caracteres") String observacao,
                                    @Schema(description = "Quando avisar no Telegram (padrão NO_DIA, às 8h)") Alerta alerta,
                                    @Schema(description = "Último dia, para um compromisso de vários dias (férias); vazio = um dia só",
                                            example = "2027-01-10") LocalDate dataFim,
                                    @Schema(description = "Repete toda semana, mês ou ano a partir da data (padrão NAO)") Repeticao repeticao,
                                    @Schema(description = "Última data da repetição; vazio = sem fim", example = "2027-12-31")
                                    LocalDate repetirAte) {
+
+        public CompromissoInput {
+            titulo = titulo == null ? null : titulo.strip();
+            local = local == null ? null : local.strip();
+            observacao = observacao == null ? null : observacao.strip();
+        }
 
         public CompromissoInput(String titulo, LocalDate data, LocalTime hora, String local, String observacao, Alerta alerta) {
             this(titulo, data, hora, local, observacao, alerta, null, null, null);
