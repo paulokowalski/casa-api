@@ -76,13 +76,9 @@ class MedicaoServiceTest {
     }
 
     @Test
-    void recusaDataForaDaVidaDaCrianca() {
-        assertThatThrownBy(() -> service.criar(criancaId, medida(null, 7.0, null, null, null)))
-                .hasMessage("Informe a data");
+    void recusaDataAntesDoNascimento() {
         assertThatThrownBy(() -> service.criar(criancaId, medida(NASCIMENTO.minusDays(1), 3.0, null, null, null)))
                 .hasMessage("A data é anterior ao nascimento");
-        assertThatThrownBy(() -> service.criar(criancaId, medida(HOJE.plusDays(1), 7.0, null, null, null)))
-                .hasMessage("A data não pode ser no futuro");
         verify(medicoes, never()).save(any());
     }
 
@@ -99,17 +95,6 @@ class MedicaoServiceTest {
                 .hasMessage("Informe pelo menos uma medida");
     }
 
-    @Test
-    void recusaMedidaEmOutraUnidade() {
-        assertThatThrownBy(() -> service.criar(criancaId, medida(HOJE, 7350.0, null, null, null)))
-                .hasMessageContaining("peso deve estar em kg");
-        assertThatThrownBy(() -> service.criar(criancaId, medida(HOJE, null, 0.665, null, null)))
-                .hasMessageContaining("comprimento deve estar em cm");
-        assertThatThrownBy(() -> service.criar(criancaId, medida(HOJE, null, null, 430.0, null)))
-                .hasMessageContaining("perímetro cefálico deve estar em cm");
-        assertThatThrownBy(() -> service.criar(criancaId, medida(HOJE, Double.NaN, null, null, null)))
-                .hasMessageContaining("peso deve estar em kg");
-    }
 
     @Test
     void aceitaOsLimitesDasFaixas() {
@@ -118,12 +103,6 @@ class MedicaoServiceTest {
         verify(medicoes, times(2)).save(any());
     }
 
-    @Test
-    void observacaoTemLimiteDeTamanho() {
-        assertThatThrownBy(() -> service.criar(criancaId, medida(HOJE, 7.0, null, null, "x".repeat(1001))))
-                .hasMessageContaining("até 1000 caracteres");
-        service.criar(criancaId, medida(HOJE, 7.0, null, null, "x".repeat(1000)));
-    }
 
     @Test
     void naoAtualizaNemExcluiMedicaoDeOutraCrianca() {

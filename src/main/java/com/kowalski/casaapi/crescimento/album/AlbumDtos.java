@@ -3,10 +3,19 @@ package com.kowalski.casaapi.crescimento.album;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.TipoLugar;
 import com.kowalski.casaapi.crescimento.foto.FotoDtos.FotoResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+
+import static com.kowalski.casaapi.crescimento.diario.RegistroDtos.NOME_DO_MOMENTO_LONGO;
+import static com.kowalski.casaapi.crescimento.diario.RegistroDtos.TEXTO_LONGO;
+import static com.kowalski.casaapi.crescimento.medida.MedidaDtos.DATA_NO_FUTURO;
+import static com.kowalski.casaapi.crescimento.medida.MedidaDtos.PESO;
 
 public final class AlbumDtos {
 
@@ -14,11 +23,19 @@ public final class AlbumDtos {
     }
 
     @Schema(description = "Fotos de um lugar do álbum. Envie as fotos antes (POST .../fotos) e passe os ids.")
-    public record AlbumInput(@Schema(description = "Padrão: a data do mêsversário (ou hoje)") LocalDate data,
-                             @Schema(description = "Legenda") String texto,
-                             @Schema(description = "Nome do momento (só em especiais)", example = "Primeira praia") String albumTitulo,
-                             @Schema(description = "Peso no dia (opcional)") Double pesoKg,
+    public record AlbumInput(@Schema(description = "Padrão: a data do mêsversário (ou hoje)")
+                             @PastOrPresent(message = DATA_NO_FUTURO) LocalDate data,
+                             @Schema(description = "Legenda") @Size(max = 3000, message = TEXTO_LONGO) String texto,
+                             @Schema(description = "Nome do momento (só em especiais)", example = "Primeira praia")
+                             @Size(max = 50, message = NOME_DO_MOMENTO_LONGO) String albumTitulo,
+                             @Schema(description = "Peso no dia (opcional)")
+                             @DecimalMin(value = "0.3", message = PESO) @DecimalMax(value = "80", message = PESO) Double pesoKg,
                              @Schema(description = "Fotos, na ordem; a última é a capa") List<UUID> fotoIds) {
+
+        public AlbumInput {
+            texto = texto == null ? null : texto.strip();
+            albumTitulo = albumTitulo == null ? null : albumTitulo.strip();
+        }
     }
 
     public enum Situacao {

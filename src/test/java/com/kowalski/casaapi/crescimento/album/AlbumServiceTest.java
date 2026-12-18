@@ -197,8 +197,7 @@ class AlbumServiceTest {
     }
 
     @Test
-    void salvarSemDadosOuEmLugarDesconhecidoEhRecusado() {
-        assertThatThrownBy(() -> service(HOJE).salvar(crianca.getId(), "mes-3", null)).hasMessage("Informe as fotos");
+    void salvarEmLugarDesconhecidoEhRecusado() {
         assertThatThrownBy(() -> service(HOJE).salvar(crianca.getId(), "mes-99", new AlbumInput(null, null, null, null, FOTOS)))
                 .isInstanceOf(NaoEncontradoException.class);
         verify(registros, never()).salvar(any(), any(), any());

@@ -112,24 +112,13 @@ public class MedicaoService {
     }
 
     private void aplicar(Crianca c, Medicao m, MedicaoInput d) {
-        if (d == null || d.data() == null) throw new IllegalArgumentException("Informe a data");
         if (d.data().isBefore(c.getNascimento())) throw new IllegalArgumentException("A data é anterior ao nascimento");
-        if (d.data().isAfter(LocalDate.now(relogio))) throw new IllegalArgumentException("A data não pode ser no futuro");
         if (d.pesoKg() == null && d.comprimentoCm() == null && d.perimetroCm() == null)
             throw new IllegalArgumentException("Informe pelo menos uma medida");
-        faixa(d.pesoKg(), 0.3, 80, "O peso deve estar em kg, por exemplo 7,35");
-        faixa(d.comprimentoCm(), 20, 200, "O comprimento deve estar em cm, por exemplo 66,5");
-        faixa(d.perimetroCm(), 18, 65, "O perímetro cefálico deve estar em cm, por exemplo 43,0");
-        String obs = d.observacao() == null ? null : d.observacao().trim();
-        if (obs != null && obs.length() > 1000) throw new IllegalArgumentException("A observação pode ter até 1000 caracteres");
         m.setData(d.data());
         m.setPesoKg(d.pesoKg());
         m.setComprimentoCm(d.comprimentoCm());
         m.setPerimetroCm(d.perimetroCm());
-        m.setObservacao(obs == null || obs.isEmpty() ? null : obs);
-    }
-
-    private static void faixa(Double v, double min, double max, String mensagem) {
-        if (v != null && (v.isNaN() || v < min || v > max)) throw new IllegalArgumentException(mensagem);
+        m.setObservacao(d.observacao() == null || d.observacao().isEmpty() ? null : d.observacao());
     }
 }

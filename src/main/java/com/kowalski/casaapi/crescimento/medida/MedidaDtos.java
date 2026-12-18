@@ -2,6 +2,11 @@ package com.kowalski.casaapi.crescimento.medida;
 
 import com.kowalski.casaapi.crescimento.oms.Indicador;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -10,15 +15,32 @@ import java.util.UUID;
 
 public final class MedidaDtos {
 
+    public static final String INFORME_A_DATA = "Informe a data";
+    public static final String DATA_NO_FUTURO = "A data não pode ser no futuro";
+    public static final String PESO = "O peso deve estar em kg, por exemplo 7,35";
+    public static final String COMPRIMENTO = "O comprimento deve estar em cm, por exemplo 66,5";
+    public static final String PERIMETRO = "O perímetro cefálico deve estar em cm, por exemplo 43,0";
+
     private MedidaDtos() {
     }
 
     @Schema(description = "Uma pesagem/medição. Informe pelo menos uma medida.")
-    public record MedicaoInput(@Schema(example = "2026-11-16") LocalDate data,
-                               @Schema(example = "7.35") Double pesoKg,
-                               @Schema(example = "66.5") Double comprimentoCm,
-                               @Schema(example = "43.0") Double perimetroCm,
-                               @Schema(example = "Pesagem na UBS") String observacao) {
+    public record MedicaoInput(@Schema(example = "2026-11-16", requiredMode = Schema.RequiredMode.REQUIRED)
+                               @NotNull(message = INFORME_A_DATA) @PastOrPresent(message = DATA_NO_FUTURO) LocalDate data,
+                               @Schema(example = "7.35")
+                               @DecimalMin(value = "0.3", message = PESO) @DecimalMax(value = "80", message = PESO) Double pesoKg,
+                               @Schema(example = "66.5")
+                               @DecimalMin(value = "20", message = COMPRIMENTO) @DecimalMax(value = "200", message = COMPRIMENTO)
+                               Double comprimentoCm,
+                               @Schema(example = "43.0")
+                               @DecimalMin(value = "18", message = PERIMETRO) @DecimalMax(value = "65", message = PERIMETRO)
+                               Double perimetroCm,
+                               @Schema(example = "Pesagem na UBS")
+                               @Size(max = 1000, message = "A observação pode ter até {max} caracteres") String observacao) {
+
+        public MedicaoInput {
+            observacao = observacao == null ? null : observacao.strip();
+        }
     }
 
     public enum Faixa {

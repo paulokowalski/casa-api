@@ -140,19 +140,11 @@ public class ExameService {
     }
 
     private void aplicar(Exame e, Crianca c, ExameInput d) {
-        String titulo = d == null || d.titulo() == null ? "" : d.titulo().strip();
-        if (titulo.isEmpty()) throw new IllegalArgumentException("Dê um nome ao exame (ex.: Hemograma)");
-        if (titulo.length() > MAX_TITULO) throw new IllegalArgumentException("O nome do exame pode ter até " + MAX_TITULO + " caracteres");
-        if (d.data() == null) throw new IllegalArgumentException("Informe a data do exame");
-        if (d.data().isAfter(LocalDate.now(relogio))) throw new IllegalArgumentException("A data do exame não pode ser no futuro");
         if (c.getNascimento() != null && d.data().isBefore(c.getNascimento().minusMonths(10)))
             throw new IllegalArgumentException("A data do exame é anterior à gestação");
-        String obs = d.observacao() == null ? null : d.observacao().strip();
-        if (obs != null && obs.length() > MAX_OBSERVACAO)
-            throw new IllegalArgumentException("A observação pode ter até " + MAX_OBSERVACAO + " caracteres");
-        e.setTitulo(titulo);
+        e.setTitulo(d.titulo());
         e.setData(d.data());
-        e.setObservacao(obs == null || obs.isEmpty() ? null : obs);
+        e.setObservacao(d.observacao() == null || d.observacao().isEmpty() ? null : d.observacao());
     }
 
     private static ExameResponse resposta(Exame e, boolean jaExistia) {

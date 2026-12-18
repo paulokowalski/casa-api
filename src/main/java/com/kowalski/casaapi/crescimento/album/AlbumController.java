@@ -5,6 +5,7 @@ import com.kowalski.casaapi.crescimento.album.AlbumDtos.AlbumResponse;
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.RegistroResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -29,14 +30,14 @@ public class AlbumController {
     @PutMapping("/{chave}")
     @Operation(summary = "Guardar fotos num lugar do álbum", description = "Cria ou altera o registro do lugar (ex.: nascimento, mes-3, ano-1, "
             + "primeira-sorriso). O registro aparece também na linha do tempo. Só responsáveis.")
-    public RegistroResponse salvar(@PathVariable UUID criancaId, @PathVariable String chave, @RequestBody AlbumInput dados) {
+    public RegistroResponse salvar(@PathVariable UUID criancaId, @PathVariable String chave, @Valid @RequestBody AlbumInput dados) {
         return service.salvar(criancaId, chave, dados);
     }
 
     @PostMapping("/especiais")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Novo momento especial", description = "Com o nome em albumTitulo (batizado, primeira praia...). Só responsáveis.")
-    public RegistroResponse novoEspecial(@PathVariable UUID criancaId, @RequestBody AlbumInput dados) {
+    public RegistroResponse novoEspecial(@PathVariable UUID criancaId, @Valid @RequestBody AlbumInput dados) {
         return service.novoEspecial(criancaId, dados);
     }
 

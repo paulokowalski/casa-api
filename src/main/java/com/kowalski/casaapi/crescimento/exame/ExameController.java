@@ -5,10 +5,10 @@ import com.kowalski.casaapi.crescimento.exame.ExameDtos.ExameInput;
 import com.kowalski.casaapi.crescimento.exame.ExameDtos.ExameResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
@@ -19,7 +19,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,12 +36,10 @@ public class ExameController {
             + "(AAAA-MM-DD) e 'observacao' opcional. Imagens perdem os metadados (inclusive GPS). O mesmo arquivo enviado de "
             + "novo não é duplicado (jaExistia=true). Só responsáveis.")
     public ExameResponse enviar(@PathVariable UUID criancaId, @RequestParam("arquivo") MultipartFile arquivo,
-                                @RequestParam String titulo,
-                                @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
-                                @RequestParam(required = false) String observacao) throws IOException {
+                                @Valid @ModelAttribute ExameInput exame) throws IOException {
         byte[] dados = arquivo.getBytes();
         try {
-            return service.enviar(criancaId, dados, arquivo.getOriginalFilename(), new ExameInput(titulo, data, observacao));
+            return service.enviar(criancaId, dados, arquivo.getOriginalFilename(), exame);
         } catch (DataIntegrityViolationException e) {
             return service.jaEnviado(criancaId, dados).orElseThrow(() -> e);
         }
@@ -56,7 +53,7 @@ public class ExameController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Editar nome, data e observação do exame", description = "Só responsáveis.")
-    public ExameResponse atualizar(@PathVariable UUID criancaId, @PathVariable UUID id, @RequestBody ExameInput dados) {
+    public ExameResponse atualizar(@PathVariable UUID criancaId, @PathVariable UUID id, @Valid @RequestBody ExameInput dados) {
         return service.atualizar(criancaId, id, dados);
     }
 
