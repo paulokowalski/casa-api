@@ -627,6 +627,14 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.13 — 18/12/2026
+
+Abrir as fotos do Crescimento sem estar logado agora responde 401 (não autenticado), com a mensagem pedindo login.
+
+- Corrigido o código HTTP de POST /v1/crescimento/fotos/sessao: sem cabeçalho Bearer, com token ilegível ou com token sem vencimento, a resposta agora é 401 em vez de erro de requisição inválida
+- Nova exceção NaoAutenticadoException, tratada no CrescimentoExceptionHandler como 401, com a mensagem "Entre no sistema para ver as fotos"
+- Novos testes do FotoController para os três casos sem login e do tratamento do 401 no CrescimentoExceptionHandler
+
 ### 10.1.12 — 18/12/2026
 
 Refatoração interna para deixar o código mais limpo. As entidades passam a validar os próprios dados e o monitor do servidor foi dividido em classes menores. A API e o banco não mudam.
