@@ -627,6 +627,15 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.18 — 20/12/2026
+
+A documentação Swagger dos endpoints saiu dos controllers e foi para interfaces próprias. Os endpoints e o comportamento da API continuam iguais.
+
+- Anotações Swagger (@Tag, @Operation e afins) movidas dos controllers para novas interfaces *ControllerDoc, uma por controller
+- Controllers da Agenda, Ar-condicionado, Autenticação, Cartões, Compras, Contas, Despesas, Faturas, Filtros, Geração, Tarifa de energia, Internet, Orçamento do cartão, Passagens, Pessoas, Pi-hole, Preços, Renda, Servidor, Veículos, Ventilação e Erros da tela passam a implementar a sua interface de documentação
+- Controllers do Crescimento (Agenda, Álbum, Criança, Diário, Exame, Família, Foto, Marco, Medição e Vacina) reorganizados do mesmo jeito
+- Refatoração sem mudança de rotas, contratos ou textos da documentação da API
+
 ### 10.1.17 — 20/12/2026
 
 Refatoração interna da API: funções que devolviam null passam a devolver Optional e há novos testes, sem mudança de comportamento para quem usa o sistema.
