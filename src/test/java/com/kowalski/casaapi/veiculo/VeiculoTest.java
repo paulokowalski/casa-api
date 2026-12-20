@@ -40,6 +40,12 @@ class VeiculoTest {
     }
 
     @Test
+    void apelidoEmBrancoERecusado() {
+        assertThatThrownBy(() -> Veiculo.novo(entrada("   ", null), AMAROK, AGORA))
+                .hasMessage("Informe um nome para o carro");
+    }
+
+    @Test
     void semFichaFicaTudoVazio() {
         var veiculo = Veiculo.novo(entrada("Carro", null), AMAROK, AGORA);
 

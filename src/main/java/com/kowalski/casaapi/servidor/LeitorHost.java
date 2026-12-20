@@ -69,16 +69,12 @@ public class LeitorHost {
     }
 
     public static boolean desatualizado(Map<String, Object> json, Instant agora) {
-        OffsetDateTime lido = data(json.get("lidoEm"));
-        return lido == null || lido.toInstant().isBefore(agora.minus(VALIDADE));
+        return data(json.get("lidoEm")).map(lido -> lido.toInstant().isBefore(agora.minus(VALIDADE))).orElse(true);
     }
 
     public static Object em(Object raiz, String... caminho) {
         Object atual = raiz;
-        for (String c : caminho) {
-            if (!(atual instanceof Map<?, ?> m)) return null;
-            atual = m.get(c);
-        }
+        for (String c : caminho) atual = atual instanceof Map<?, ?> m ? m.get(c) : null;
         return atual;
     }
 
@@ -102,17 +98,16 @@ public class LeitorHost {
         return o instanceof List<?> l ? l : List.of();
     }
 
-    public static OffsetDateTime data(Object o) {
-        if (o == null) return null;
+    public static Optional<OffsetDateTime> data(Object o) {
+        if (o == null) return Optional.empty();
         try {
-            return OffsetDateTime.parse(o.toString());
+            return Optional.of(OffsetDateTime.parse(o.toString()));
         } catch (DateTimeParseException _) {
-            return null;
+            return Optional.empty();
         }
     }
 
     public static LocalDateTime local(Object o) {
-        OffsetDateTime d = data(o);
-        return d == null ? null : d.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        return data(o).map(d -> d.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime()).orElse(null);
     }
 }

@@ -40,7 +40,10 @@ public class ServidorRepository {
         jdbc.execute(COLUNAS_SISTEMA);
         jdbc.execute(TABELA_DISCO);
         jdbc.execute(COLUNAS_TEMPERATURA_DISCO);
-        // histórico dos containers, que saiu junto com a aba Containers: nada mais lê nem apaga essa tabela
+        apagarTabelaDosContainersQueSaiu();
+    }
+
+    private void apagarTabelaDosContainersQueSaiu() {
         jdbc.execute("DROP TABLE IF EXISTS amostra_container");
     }
 

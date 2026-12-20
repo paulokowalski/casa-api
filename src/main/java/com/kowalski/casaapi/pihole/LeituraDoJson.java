@@ -5,6 +5,7 @@ import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 final class LeituraDoJson {
 
@@ -13,10 +14,10 @@ final class LeituraDoJson {
     private LeituraDoJson() {
     }
 
-    static LocalDateTime hora(JsonNode epoch) {
+    static Optional<LocalDateTime> hora(JsonNode epoch) {
         Double segundos = decimal(epoch);
-        if (segundos == null || segundos <= 0) return null;
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(Math.round(segundos * MILISSEGUNDOS)), RelogioConfig.FUSO_DA_CASA);
+        if (segundos == null || segundos <= 0) return Optional.empty();
+        return Optional.of(LocalDateTime.ofInstant(Instant.ofEpochMilli(Math.round(segundos * MILISSEGUNDOS)), RelogioConfig.FUSO_DA_CASA));
     }
 
     static String texto(JsonNode n) {

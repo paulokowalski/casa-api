@@ -627,6 +627,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.17 — 20/12/2026
+
+Refatoração interna da API: funções que devolviam null passam a devolver Optional e há novos testes, sem mudança de comportamento para quem usa o sistema.
+
+- Conversores do Pi-hole (horários de consultas, aparelhos, listas, domínios, mensagens e banco de consultas) passam a ler datas como Optional, com o mesmo resultado nas respostas
+- Ar-condicionado: o cálculo de kWh e a limpeza do nome do aparelho passam a usar Optional
+- Saúde do Servidor e Internet: a leitura da data "lidoEm" e a verificação de leitura desatualizada passam a usar Optional, e o caminho em mapas do JSON foi simplificado
+- Processos do servidor: o nome do container (nome conhecido ou id curto) passa a usar Optional
+- Veículos: a limpeza de textos, a placa e o nome obrigatório passam a usar Optional, com a mesma mensagem de erro
+- Filtros de compras: a consulta base das parcelas foi renomeada e passou para o topo da classe, e a remoção da tabela amostra_container (que já existia) foi para um método com nome próprio
+- Novos testes: caminho em mapas do LeitorHost, nome do container dos processos e recusa de veículo com nome em branco
+
 ### 10.1.16 — 20/12/2026
 
 Refatoração interna da API para deixar o código mais limpo. Nenhum endpoint muda e nada novo precisa ser aplicado no servidor.

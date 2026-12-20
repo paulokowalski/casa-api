@@ -72,4 +72,14 @@ class ProcessosServiceTest {
                 List.of(new LeiturasDoSistema.CpuTempos(100, 50, 0), new LeiturasDoSistema.CpuTempos(100, 50, 0)),
                 Map.of("MemTotal", 1000L, "MemAvailable", 500L), List.of(0.1, 0.2, 0.3), 60, List.of());
     }
+
+    @Test
+    void containerTemONomeConhecidoOuOIdCurtoEProcessoForaDeContainerFicaSem() {
+        String id = "a".repeat(64);
+        String outro = "b".repeat(64);
+
+        assertThat(ProcessosService.nomeDoContainer(id, java.util.Map.of(id, "casa-api"))).contains("casa-api");
+        assertThat(ProcessosService.nomeDoContainer(outro, java.util.Map.of())).contains("b".repeat(12));
+        assertThat(ProcessosService.nomeDoContainer(null, java.util.Map.of())).isEmpty();
+    }
 }

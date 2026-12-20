@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,8 +48,17 @@ class LeitorHostTest {
 
     @Test
     void dataEmTextoInvalidoFicaSemData() {
-        assertThat(LeitorHost.data("2026-11-15T10:03:00-03:00")).isEqualTo(java.time.OffsetDateTime.parse("2026-11-15T10:03:00-03:00"));
-        assertThat(LeitorHost.data("ontem")).isNull();
-        assertThat(LeitorHost.data(null)).isNull();
+        assertThat(LeitorHost.data("2026-11-15T10:03:00-03:00")).contains(java.time.OffsetDateTime.parse("2026-11-15T10:03:00-03:00"));
+        assertThat(LeitorHost.data("ontem")).isEmpty();
+        assertThat(LeitorHost.data(null)).isEmpty();
+    }
+
+    @Test
+    void caminhoSegueOsMapasEFicaSemValorQuandoUmPassoNaoEMapa() {
+        Map<String, Object> json = Map.of("backup", Map.of("ultimaExecucao", Map.of("sucesso", true)), "texto", "x");
+
+        assertThat(LeitorHost.em(json, "backup", "ultimaExecucao", "sucesso")).isEqualTo(true);
+        assertThat(LeitorHost.em(json, "texto", "sucesso")).isNull();
+        assertThat(LeitorHost.em(json, "naoExiste", "sucesso")).isNull();
     }
 }

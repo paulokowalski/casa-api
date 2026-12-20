@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -53,8 +52,7 @@ public class LeitorInternet {
     }
 
     static boolean desatualizado(Map<String, Object> json, Instant agora) {
-        OffsetDateTime lido = LeitorHost.data(json.get("lidoEm"));
-        return lido == null || lido.toInstant().isBefore(agora.minus(VALIDADE));
+        return LeitorHost.data(json.get("lidoEm")).map(lido -> lido.toInstant().isBefore(agora.minus(VALIDADE))).orElse(true);
     }
 
     private static Optional<Map<String, Object>> ler(Path arquivo) {

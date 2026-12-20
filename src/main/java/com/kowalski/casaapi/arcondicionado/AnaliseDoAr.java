@@ -81,7 +81,7 @@ final class AnaliseDoAr {
         Double maiorAmbiente = minutos.stream().map(m -> m.leitura().ambiente())
                 .filter(Objects::nonNull).max(Double::compare).orElse(null);
         ResumoDia resumo = new ResumoDia(data, ultima.aparelho(), nome(ultima), ligado, noMaximo, minutos.size(),
-                menorAjustado, maiorAmbiente, kwh(minutos));
+                menorAjustado, maiorAmbiente, kwh(minutos).orElse(null));
         return Optional.of(new DiaDoAparelho(resumo, periodosNoMaximo(minutos), minutos.stream().map(AnaliseDoAr::ponto).toList()));
     }
 
@@ -100,7 +100,7 @@ final class AnaliseDoAr {
         Leitura l = ultimo.leitura();
         LocalDate hoje = agora.toLocalDate();
         long ligadoHoje = minutos.stream().filter(m -> m.ligado() && m.em().toLocalDate().equals(hoje)).count();
-        Double kwhHoje = kwh(minutos.stream().filter(m -> m.em().toLocalDate().equals(hoje)).toList());
+        Double kwhHoje = kwh(minutos.stream().filter(m -> m.em().toLocalDate().equals(hoje)).toList()).orElse(null);
         boolean desatualizado = Duration.between(ultimo.recebidoEm(), agora).compareTo(DESATUALIZADO) > 0;
         return new Aparelho(l.aparelho(), nome(l), l.modo(), ultimo.ligado(), l.ajustado(), l.ambiente(), l.filtro(),
                 ultimo.esforco(), ultimo.recebidoEm(), desatualizado, desde(minutos), ligadoHoje, minutosNoMaximo(minutos),
@@ -168,11 +168,11 @@ final class AnaliseDoAr {
                 l.ambiente(), m.esforco(), l.potencia());
     }
 
-    private static Double kwh(List<Minuto> minutos) {
+    private static Optional<Double> kwh(List<Minuto> minutos) {
         List<Double> potencias = minutos.stream().map(m -> m.leitura().potencia()).filter(Objects::nonNull).toList();
-        if (potencias.isEmpty()) return null;
+        if (potencias.isEmpty()) return Optional.empty();
         double wattMinutos = potencias.stream().mapToDouble(Double::doubleValue).sum();
-        return Math.round(wattMinutos / WATT_MINUTOS_POR_KWH * 100) / 100.0;
+        return Optional.of(Math.round(wattMinutos / WATT_MINUTOS_POR_KWH * 100) / 100.0);
     }
 
     private static boolean emendado(LocalDateTime anterior, LocalDateTime seguinte) {

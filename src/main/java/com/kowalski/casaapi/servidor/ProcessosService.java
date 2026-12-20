@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class ProcessosService {
@@ -87,7 +88,7 @@ public class ProcessosService {
             if ("R".equals(p.estado())) rodando++;
             processos.add(new ServidorProcessosResponse.Processo(p.pid(), p.ppid(),
                     usuarios.getOrDefault(p.uid(), String.valueOf(p.uid())), p.nome(), p.comando(),
-                    nomeDoContainer(p.containerId(), containers), p.estado(),
+                    nomeDoContainer(p.containerId(), containers).orElse(null), p.estado(),
                     arredondar(100.0 * delta / JIFFIES_POR_SEGUNDO / segundos),
                     total > 0 ? arredondar(100.0 * p.memoriaBytes() / total) : 0, p.memoriaBytes(), p.virtualBytes(),
                     p.prioridade(), p.nice(), p.threads(), (double) p.jiffies() / JIFFIES_POR_SEGUNDO, p.kernel()));
@@ -106,9 +107,8 @@ public class ProcessosService {
                 depois.carga(), (long) depois.uptimeSegundos(), processos.size(), threads, rodando, processos);
     }
 
-    private static String nomeDoContainer(String id, Map<String, String> containers) {
-        if (id == null) return null;
-        return containers.getOrDefault(id, id.substring(0, TAMANHO_ID_CURTO));
+    static Optional<String> nomeDoContainer(String id, Map<String, String> containers) {
+        return Optional.ofNullable(id).map(i -> containers.getOrDefault(i, i.substring(0, TAMANHO_ID_CURTO)));
     }
 
     private Map<String, String> nomesDosContainers() {
