@@ -57,7 +57,7 @@ final class ConversaoPihole {
                 inteiro(q.path("forwarded")), inteiro(q.path("cached")), arredondar(decimal(q.path("frequency")), 0.0));
         var clientes = new Clientes(inteiro(resumo.path("clients").path("active")), inteiro(resumo.path("clients").path("total")));
         JsonNode g = resumo.path("gravity");
-        var lista = new ListaDeBloqueio(inteiro(g.path("domains_being_blocked")), hora(g.path("last_update")));
+        var lista = new ListaDeBloqueio(inteiro(g.path("domains_being_blocked")), hora(g.path("last_update")).orElse(null));
         return new Resumo(bloqueio(bloqueio), consultas, clientes, lista, servidoresDns(upstreams),
                 contagens(q.path("types")), contagens(q.path("status")), historico(historico));
     }
@@ -74,7 +74,7 @@ final class ConversaoPihole {
     }
 
     static List<PontoHistorico> historico(JsonNode n) {
-        return n.path("history").values().stream().map(p -> new PontoHistorico(hora(p.path("timestamp")),
+        return n.path("history").values().stream().map(p -> new PontoHistorico(hora(p.path("timestamp")).orElse(null),
                 inteiro(p.path("total")), inteiro(p.path("blocked")), inteiro(p.path("cached")),
                 inteiro(p.path("forwarded")))).toList();
     }
@@ -96,7 +96,7 @@ final class ConversaoPihole {
         List<Consulta> consultas = n.path("queries").values().stream().map(c -> {
             String situacao = texto(c.path("status"));
             Double ms = decimal(c.path("reply").path("time"));
-            return new Consulta(inteiro(c.path("id")), hora(c.path("time")), texto(c.path("type")),
+            return new Consulta(inteiro(c.path("id")), hora(c.path("time")).orElse(null), texto(c.path("type")),
                     texto(c.path("domain")), texto(c.path("cname")), situacao, SITUACOES_BLOQUEADAS.contains(situacao),
                     texto(c.path("client").path("ip")), texto(c.path("client").path("name")),
                     texto(c.path("reply").path("type")), ms == null || ms <= 0 ? null : arredondar(ms * MILISSEGUNDOS, null),
@@ -108,10 +108,10 @@ final class ConversaoPihole {
 
     static List<Aparelho> aparelhos(JsonNode n) {
         return n.path("devices").values().stream().map(d -> new Aparelho(inteiro(d.path("id")), texto(d.path("hwaddr")),
-                texto(d.path("macVendor")), texto(d.path("interface")), hora(d.path("firstSeen")),
-                hora(d.path("lastQuery")), inteiro(d.path("numQueries")),
+                texto(d.path("macVendor")), texto(d.path("interface")), hora(d.path("firstSeen")).orElse(null),
+                hora(d.path("lastQuery")).orElse(null), inteiro(d.path("numQueries")),
                 d.path("ips").values().stream().map(i -> new EnderecoAparelho(texto(i.path("ip")),
-                        texto(i.path("name")), hora(i.path("lastSeen")))).toList())).toList();
+                        texto(i.path("name")), hora(i.path("lastSeen")).orElse(null))).toList())).toList();
     }
 
     static List<Versao> versoes(JsonNode n) {
@@ -135,13 +135,13 @@ final class ConversaoPihole {
 
     static List<Mensagem> mensagens(JsonNode n) {
         return n.path("messages").values().stream().map(m -> new Mensagem(inteiro(m.path("id")),
-                hora(m.path("timestamp")), texto(m.path("type")), texto(m.path("plain")))).toList();
+                hora(m.path("timestamp")).orElse(null), texto(m.path("type")), texto(m.path("plain")))).toList();
     }
 
     static BancoDeConsultas banco(JsonNode n) {
         long consultas = n.path("queries_disk").isNumber() ? inteiro(n.path("queries_disk")) : inteiro(n.path("queries"));
         JsonNode desde = n.path("earliest_timestamp_disk").isNumber() ? n.path("earliest_timestamp_disk") : n.path("earliest_timestamp");
-        return new BancoDeConsultas(inteiro(n.path("size")), consultas, hora(desde));
+        return new BancoDeConsultas(inteiro(n.path("size")), consultas, hora(desde).orElse(null));
     }
 
     static Integer nivelDePrivacidade(JsonNode ftl) {

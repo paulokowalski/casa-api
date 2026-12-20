@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.Optional;
 
 @Entity
 @Getter
@@ -113,30 +114,27 @@ public class Veiculo {
 
     private void aplicar(FichaTecnica ficha) {
         placa = placa(ficha.placa());
-        cor = texto(ficha.cor());
-        motor = texto(ficha.motor());
+        cor = texto(ficha.cor()).orElse(null);
+        motor = texto(ficha.motor()).orElse(null);
         potenciaCv = ficha.potenciaCv() == null ? null : ficha.potenciaCv().shortValue();
-        cambio = texto(ficha.cambio());
+        cambio = texto(ficha.cambio()).orElse(null);
         consumoCidade = ficha.consumoCidade();
         consumoEstrada = ficha.consumoEstrada();
         quilometragem = ficha.quilometragem();
-        observacoes = texto(ficha.observacoes());
+        observacoes = texto(ficha.observacoes()).orElse(null);
     }
 
     private static String placa(String valor) {
-        String limpo = texto(valor);
-        return limpo == null ? null : limpo.replace("-", "").toUpperCase(Locale.ROOT);
+        return texto(valor).map(limpo -> limpo.replace("-", "").toUpperCase(Locale.ROOT)).orElse(null);
     }
 
     private static String textoObrigatorio(String valor) {
-        String limpo = texto(valor);
-        if (limpo == null) throw new RegraDeNegocioException("Informe um nome para o carro");
-        return limpo;
+        return texto(valor).orElseThrow(() -> new RegraDeNegocioException("Informe um nome para o carro"));
     }
 
-    private static String texto(String valor) {
-        if (valor == null || valor.isBlank()) return null;
-        return valor.strip().replaceAll("\\s+", " ");
+    private static Optional<String> texto(String valor) {
+        if (valor == null || valor.isBlank()) return Optional.empty();
+        return Optional.of(valor.strip().replaceAll("\\s+", " "));
     }
 
     @Override

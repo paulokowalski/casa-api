@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -163,14 +164,14 @@ public class ArCondicionadoService {
 
     private static Leitura validada(Leitura l) {
         Regra.exigir(Esforco.MODOS.contains(l.modo()), "modo deve ser um de " + Esforco.MODOS);
-        return new Leitura(l.aparelho(), nome(l.nome()), l.modo(), temperatura(l.ajustado()), temperatura(l.ambiente()),
+        return new Leitura(l.aparelho(), nome(l.nome()).orElse(null), l.modo(), temperatura(l.ajustado()), temperatura(l.ambiente()),
                 percentual(l.filtro()), potencia(l.potencia()));
     }
 
-    private static String nome(String nome) {
-        if (nome == null || nome.isBlank()) return null;
+    private static Optional<String> nome(String nome) {
+        if (nome == null || nome.isBlank()) return Optional.empty();
         String limpo = nome.strip();
-        return limpo.length() > TAMANHO_NOME ? limpo.substring(0, TAMANHO_NOME) : limpo;
+        return Optional.of(limpo.length() > TAMANHO_NOME ? limpo.substring(0, TAMANHO_NOME) : limpo);
     }
 
     private static Double temperatura(Double v) {

@@ -33,8 +33,8 @@ final class ConversaoDaGerencia {
         String unicode = texto(d.path("unicode"));
         return new Dominio(inteiro(d.path("id")), unicode != null ? unicode : texto(d.path("domain")),
                 TipoDominio.doPihole(texto(d.path("type"))), FormaDominio.doPihole(texto(d.path("kind"))),
-                texto(d.path("comment")), d.path("enabled").asBoolean(true), grupos(d), hora(d.path("date_added")),
-                hora(d.path("date_modified")));
+                texto(d.path("comment")), d.path("enabled").asBoolean(true), grupos(d), hora(d.path("date_added")).orElse(null),
+                hora(d.path("date_modified")).orElse(null));
     }
 
     static List<Lista> listas(JsonNode n) {
@@ -45,7 +45,7 @@ final class ConversaoDaGerencia {
         return new Lista(inteiro(l.path("id")), texto(l.path("address")), TipoLista.doPihole(texto(l.path("type"))),
                 texto(l.path("comment")), l.path("enabled").asBoolean(true), grupos(l), inteiro(l.path("number")),
                 inteiro(l.path("invalid_domains")), SituacaoLista.doPihole(inteiro(l.path("status"))),
-                hora(l.path("date_added")), hora(l.path("date_updated")));
+                hora(l.path("date_added")).orElse(null), hora(l.path("date_updated")).orElse(null));
     }
 
     static Optional<String> erroAoGravar(JsonNode n) {
