@@ -21,12 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.kowalski.casaapi.servidor.LeitorHost.decimal;
-import static com.kowalski.casaapi.servidor.LeitorHost.em;
-import static com.kowalski.casaapi.servidor.LeitorHost.inteiro;
-import static com.kowalski.casaapi.servidor.LeitorHost.lista;
-import static com.kowalski.casaapi.servidor.LeitorHost.local;
-import static com.kowalski.casaapi.servidor.LeitorHost.logico;
 import static com.kowalski.casaapi.servidor.LeitorHost.texto;
 
 @Slf4j
@@ -75,17 +69,17 @@ public class InternetService {
         carregarUltimoIp();
         try {
             List<EventosHost.Evento> eventos = new ArrayList<>();
-            Map<String, Object> i = leitor.internet();
+            Map<String, Object> i = leitor.internet().orElse(null);
             if (i != null && !LeitorInternet.desatualizado(i, instante) && !Objects.equals(texto(i.get("lidoEm")), ultimoLidoEm)) {
                 ultimoLidoEm = texto(i.get("lidoEm"));
                 AmostraInternet a = AmostraInternet.de(agora, i);
                 repository.inserir(a);
                 eventosAmostra(agora, a, eventos);
             }
-            Map<String, Object> v = leitor.velocidade();
+            Map<String, Object> v = leitor.velocidade().orElse(null);
             LocalDateTime maisNovo = null;
             if (v != null) {
-                List<InternetResponse.TesteVelocidade> lidos = testes(v);
+                List<InternetResponse.TesteVelocidade> lidos = HistoricoDeVelocidade.testes(v);
                 maisNovo = lidos.stream().map(InternetResponse.TesteVelocidade::testadoEm).max(LocalDateTime::compareTo).orElse(null);
                 if (maisNovo != null && !maisNovo.equals(ultimoTesteGravado)) {
                     for (InternetResponse.TesteVelocidade t : repository.inserirTestes(lidos)) eventosTeste(t, eventos);
@@ -149,17 +143,6 @@ public class InternetService {
             eventos.add(new EventosHost.Evento(t.testadoEm(), "internet", chave, EventosHost.ATENCAO,
                     "Internet lenta: download de %.0f Mbit/s (o normal é ~%.0f)".formatted(t.downloadMbps(), mediana)));
         }
-    }
-
-    static List<InternetResponse.TesteVelocidade> testes(Map<String, Object> v) {
-        return lista(v.get("historico")).stream().map(t -> {
-            LocalDateTime quando = local(em(t, "testadoEm"));
-            if (quando == null) return null;
-            return new InternetResponse.TesteVelocidade(quando, Boolean.TRUE.equals(logico(em(t, "ok"))),
-                    decimal(em(t, "downloadMbps")), decimal(em(t, "uploadMbps")), decimal(em(t, "latenciaMs")),
-                    decimal(em(t, "jitterMs")), decimal(em(t, "latenciaCargaMs")), inteiro(em(t, "bytes")),
-                    texto(em(t, "erro")));
-        }).filter(Objects::nonNull).toList();
     }
 
     @Scheduled(cron = "0 20 3 * * *")

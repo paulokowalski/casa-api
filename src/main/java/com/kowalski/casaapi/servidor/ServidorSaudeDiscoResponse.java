@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Schema(description = "Saúde do disco pelo SMART, com a avaliação e os contadores que a explicam")
 public record ServidorSaudeDiscoResponse(
@@ -40,11 +41,11 @@ public record ServidorSaudeDiscoResponse(
             @Schema(description = "Total escrito (bytes)") Long bytesEscritos,
             @Schema(description = "Total lido (bytes)") Long bytesLidos) { }
 
-    public static ServidorSaudeDiscoResponse de(SaudeSmart s, Double temperaturaAtual) {
-        if (s == null) return null;
+    public static Optional<ServidorSaudeDiscoResponse> de(SaudeSmart s, Double temperaturaAtual) {
+        if (s == null) return Optional.empty();
         AvaliacaoDisco.Resultado r = AvaliacaoDisco.avaliar(s, temperaturaAtual);
         SaudeSmart.Nvme n = s.nvme();
-        return new ServidorSaudeDiscoResponse(
+        return Optional.of(new ServidorSaudeDiscoResponse(
                 r.situacao().name().toLowerCase(Locale.ROOT),
                 r.alertas().stream().map(a -> new Alerta(a.nivel().name().toLowerCase(Locale.ROOT), a.mensagem())).toList(),
                 s.lidoEm(), s.aprovado(), s.horasLigado(), s.vezesLigado(), s.temperaturaMinVidaValida(),
@@ -54,6 +55,6 @@ public record ServidorSaudeDiscoResponse(
                 s.atributo(SaudeSmart.CICLOS_CABECA),
                 n == null ? null : new Nvme(n.desgaste(), n.reservaDisponivel(), n.reservaMinima(), n.errosMidia(),
                         n.desligamentosInesperados(), n.minutosAcimaAviso(), n.minutosAcimaCritico(), n.bytesEscritos(),
-                        n.bytesLidos()));
+                        n.bytesLidos())));
     }
 }

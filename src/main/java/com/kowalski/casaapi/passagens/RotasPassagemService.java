@@ -16,16 +16,16 @@ public class RotasPassagemService {
 
     @Transactional
     public Map<String, Object> criar(RotaPassagemInput in) {
-        Map<String, Object> cfg = ConfiguracaoDaRota.validar(in);
-        garantirNomeLivre((String) cfg.get("nome"), null);
+        RotaConfigurada cfg = ConfiguracaoDaRota.validar(in);
+        garantirNomeLivre(cfg.nome(), null);
         return repository.buscar(repository.inserir(cfg));
     }
 
     @Transactional
     public Map<String, Object> atualizar(long id, RotaPassagemInput in) {
         String antigo = nome(id);
-        Map<String, Object> cfg = ConfiguracaoDaRota.validar(in);
-        String nome = (String) cfg.get("nome");
+        RotaConfigurada cfg = ConfiguracaoDaRota.validar(in);
+        String nome = cfg.nome();
         garantirNomeLivre(nome, id);
         repository.atualizar(id, cfg);
         if (!antigo.equals(nome)) repository.renomearHistorico(antigo, nome);

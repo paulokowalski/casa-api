@@ -112,7 +112,7 @@ public class ContaService {
 
         List<UUID> ids = contas.stream().map(Conta::getId).toList();
         List<ContaLancamento> lancamentos = lancamentoRepository.doPeriodo(ids, de, ate);
-        List<ContaLancamento> faltando = lancamentosQueFaltam(contas, lancamentos, de, ate);
+        List<ContaLancamento> faltando = LancamentosQueFaltam.de(contas, lancamentos, valoresReais(contas, ate), de, ate);
         if (!faltando.isEmpty()) {
             faltando.stream()
                     .sorted(Comparator.comparing((ContaLancamento l) -> l.getConta().getId())
@@ -151,29 +151,6 @@ public class ContaService {
             lancamento.corrigirDataDePagamento(input.dataPagamento());
         }
         return LancamentoResponse.de(lancamentoRepository.save(lancamento));
-    }
-
-    private List<ContaLancamento> lancamentosQueFaltam(List<Conta> contas, List<ContaLancamento> existentes,
-                                                       LocalDate de, LocalDate ate) {
-        record ContaNoMes(UUID conta, LocalDate competencia) {
-        }
-        Set<ContaNoMes> jaGerados = new HashSet<>();
-        existentes.forEach(l -> jaGerados.add(new ContaNoMes(l.getConta().getId(), l.getCompetencia())));
-
-        Map<UUID, NavigableMap<LocalDate, BigDecimal>> valoresReais = valoresReais(contas, ate);
-        List<ContaLancamento> novos = new ArrayList<>();
-        for (Conta conta : contas) {
-            LocalDate inicio = conta.getCompetenciaInicio().isAfter(de) ? conta.getCompetenciaInicio() : de;
-            LocalDate fim = conta.fimOuSemFim().isBefore(ate) ? conta.fimOuSemFim() : ate;
-            NavigableMap<LocalDate, BigDecimal> reais = valoresReais.getOrDefault(conta.getId(), Collections.emptyNavigableMap());
-            for (LocalDate mes = inicio; !mes.isAfter(fim); mes = mes.plusMonths(1)) {
-                if (!jaGerados.contains(new ContaNoMes(conta.getId(), mes))) {
-                    Map.Entry<LocalDate, BigDecimal> anterior = conta.isValorVariavel() ? reais.lowerEntry(mes) : null;
-                    novos.add(conta.lancamentoDe(mes, anterior == null ? null : anterior.getValue()));
-                }
-            }
-        }
-        return novos;
     }
 
     private void registrarPagamentoAntecipado(Conta parcelada, AntecipacaoInput input) {

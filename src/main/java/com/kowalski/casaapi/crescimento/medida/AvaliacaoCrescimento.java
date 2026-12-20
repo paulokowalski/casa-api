@@ -14,7 +14,7 @@ import java.util.function.Function;
 @Component
 public class AvaliacaoCrescimento {
 
-    private static final double DIAS_MES = 30.4375;
+    static final double DIAS_MES = 30.4375;
 
     private final TabelaOms oms;
 
@@ -38,12 +38,15 @@ public class AvaliacaoCrescimento {
         };
     }
 
-    public MedidaAvaliada avaliar(Crianca c, Indicador ind, LocalDate data, Double valor) {
-        if (valor == null) return null;
+    public MedidaAvaliada avaliar(Crianca c, Indicador ind, LocalDate data, double valor) {
         OptionalDouble z = oms.z(ind, c.getSexo(), Idade.diasCurva(c, data), valor);
         if (z.isEmpty()) return new MedidaAvaliada(valor, null, null, null);
         double p = TabelaOms.percentil(z.getAsDouble());
         return new MedidaAvaliada(valor, arred(z.getAsDouble(), 2), arred(p, 1), faixa(p));
+    }
+
+    private MedidaAvaliada avaliarSeMedido(Crianca c, Indicador ind, LocalDate data, Double valor) {
+        return valor == null ? null : avaliar(c, ind, data, valor);
     }
 
     public MedicaoResponse resposta(Crianca c, Medicao m) {
@@ -51,9 +54,9 @@ public class AvaliacaoCrescimento {
                 ? arred(m.getPesoKg() / Math.pow(m.getComprimentoCm() / 100, 2), 1) : null;
         return new MedicaoResponse(m.getId(), m.getData(), Idade.dias(c.getNascimento(), m.getData()),
                 Idade.texto(c.getNascimento(), m.getData()),
-                avaliar(c, Indicador.PESO, m.getData(), m.getPesoKg()),
-                avaliar(c, Indicador.COMPRIMENTO, m.getData(), m.getComprimentoCm()),
-                avaliar(c, Indicador.PERIMETRO, m.getData(), m.getPerimetroCm()),
+                avaliarSeMedido(c, Indicador.PESO, m.getData(), m.getPesoKg()),
+                avaliarSeMedido(c, Indicador.COMPRIMENTO, m.getData(), m.getComprimentoCm()),
+                avaliarSeMedido(c, Indicador.PERIMETRO, m.getData(), m.getPerimetroCm()),
                 imc, m.getObservacao(), m.getCriadoPor());
     }
 
@@ -107,7 +110,7 @@ public class AvaliacaoCrescimento {
         }
         List<Medicao> pesos = medicoes.stream().filter(m -> m.getPesoKg() != null)
                 .sorted(Comparator.comparing(Medicao::getData)).toList();
-        GanhoPeso ganho = ganho(c, pesos);
+        GanhoPeso ganho = GanhoDePeso.calcular(c, pesos).orElse(null);
         alertasDoPeso(c, pesos, ganho, alertas);
         Integer desde = pesos.isEmpty() ? null : Idade.dias(pesos.getLast().getData(), hoje);
         alertasDeAcompanhamento(c, idade, desde, hoje, alertas);
@@ -153,31 +156,6 @@ public class AvaliacaoCrescimento {
                     "Para idades maiores, os percentis não são calculados."));
     }
 
-    GanhoPeso ganho(Crianca c, List<Medicao> pesos) {
-        if (pesos.size() < 2) return null;
-        Medicao b = pesos.getLast();
-        Medicao a = null;
-        for (int i = pesos.size() - 2; i >= 0; i--) {
-            if (Idade.dias(pesos.get(i).getData(), b.getData()) >= 21) { a = pesos.get(i); break; }
-        }
-        if (a == null) a = pesos.get(pesos.size() - 2);
-        int dias = Idade.dias(a.getData(), b.getData());
-        if (dias <= 0) return null;
-        int gramas = (int) Math.round((b.getPesoKg() - a.getPesoKg()) * 1000);
-        double porDia = (double) gramas / dias;
-        int[] esperado = ganhoEsperado(Idade.diasCurva(c, b.getData()));
-        String situacao = porDia < esperado[0] * 0.6 ? "ABAIXO" : porDia > esperado[1] * 1.6 ? "ACIMA" : "ESPERADO";
-        return new GanhoPeso(gramas, dias, arred(porDia, 1), esperado[0], esperado[1], situacao);
-    }
-
-    static int[] ganhoEsperado(int dias) {
-        double meses = dias / DIAS_MES;
-        if (meses < 3) return new int[]{25, 35};
-        if (meses < 6) return new int[]{15, 25};
-        if (meses < 12) return new int[]{10, 15};
-        return new int[]{5, 10};
-    }
-
     static Faixa faixa(double p) {
         if (p < 3) return Faixa.ABAIXO;
         if (p < 15) return Faixa.LIMITE_INFERIOR;
@@ -190,7 +168,7 @@ public class AvaliacaoCrescimento {
         return p < 3 ? 0 : p < 15 ? 1 : p < 50 ? 2 : p < 85 ? 3 : p < 97 ? 4 : 5;
     }
 
-    private static double arred(double v, int casas) {
+    static double arred(double v, int casas) {
         double f = Math.pow(10, casas);
         return Math.round(v * f) / f;
     }

@@ -1,6 +1,9 @@
 package com.kowalski.casaapi.api.v1.controller;
 
 import com.kowalski.casaapi.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.pihole.FormaDominio;
+import com.kowalski.casaapi.pihole.TipoDominio;
+import com.kowalski.casaapi.pihole.EstadoBloqueio;
 import com.kowalski.casaapi.auth.*;
 import com.kowalski.casaapi.auth.AuthService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
@@ -721,7 +724,7 @@ class ContratoEndpointsTest {
         @Test
         void pausarPorCincoMinutos() throws Exception {
             when(piholeService.alterarBloqueio(any())).thenReturn(new com.kowalski.casaapi.pihole.PiholeDtos.Bloqueio(
-                    com.kowalski.casaapi.pihole.PiholeDtos.EstadoBloqueio.DESLIGADO, 300L));
+                    com.kowalski.casaapi.pihole.EstadoBloqueio.DESLIGADO, 300L));
 
             mvc.perform(put(RAIZ + "/bloqueio").contentType(JSON).content("{\"ligado\":false,\"segundos\":300}"))
                     .andExpect(status().isOk())
@@ -742,7 +745,7 @@ class ContratoEndpointsTest {
         @Test
         void novoDominioCriado() throws Exception {
             when(piholeService.adicionarDominio(any())).thenReturn(new com.kowalski.casaapi.pihole.PiholeDtos.Dominio(4, "x.com",
-                    com.kowalski.casaapi.pihole.PiholeDtos.TipoDominio.BLOQUEADO, com.kowalski.casaapi.pihole.PiholeDtos.FormaDominio.EXATO,
+                    com.kowalski.casaapi.pihole.TipoDominio.BLOQUEADO, com.kowalski.casaapi.pihole.FormaDominio.EXATO,
                     null, true, List.of(0), null, null));
 
             mvc.perform(post(RAIZ + "/dominios").contentType(JSON).content("{\"dominio\":\"x.com\",\"tipo\":\"BLOQUEADO\",\"forma\":\"EXATO\"}"))

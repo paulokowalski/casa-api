@@ -69,7 +69,7 @@ class ProcessosServiceTest {
 
     private static LeitorProcessos.Amostra amostra(long nanos) {
         return new LeitorProcessos.Amostra(nanos,
-                List.of(new LeitorSistema.CpuTempos(100, 50, 0), new LeitorSistema.CpuTempos(100, 50, 0)),
+                List.of(new LeiturasDoSistema.CpuTempos(100, 50, 0), new LeiturasDoSistema.CpuTempos(100, 50, 0)),
                 Map.of("MemTotal", 1000L, "MemAvailable", 500L), List.of(0.1, 0.2, 0.3), 60, List.of());
     }
 }

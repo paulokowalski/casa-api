@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,7 +116,7 @@ class InternetServiceEventosTest {
     @Test
     void soGravaOsTestesQuandoChegaUmTesteNovo() {
         Map<String, Object> v = Map.of("historico", List.of(Map.of("testadoEm", "2026-11-21T08:00:00-03:00", "ok", true)));
-        when(leitor.velocidade()).thenReturn(v);
+        when(leitor.velocidade()).thenReturn(Optional.of(v));
         when(repository.inserirTestes(anyList())).thenReturn(List.of());
         Instant agora = Instant.parse("2026-11-21T15:00:00Z");
 
@@ -123,17 +124,17 @@ class InternetServiceEventosTest {
         service.coletar(T0.plusMinutes(1), agora);
         verify(repository, times(1)).inserirTestes(anyList());
 
-        when(leitor.velocidade()).thenReturn(Map.of("historico", List.of(
+        when(leitor.velocidade()).thenReturn(Optional.of(Map.of("historico", List.of(
                 Map.of("testadoEm", "2026-11-21T12:00:00-03:00", "ok", true),
-                Map.of("testadoEm", "2026-11-21T08:00:00-03:00", "ok", true))));
+                Map.of("testadoEm", "2026-11-21T08:00:00-03:00", "ok", true)))));
         service.coletar(T0.plusMinutes(2), agora);
         verify(repository, times(2)).inserirTestes(anyList());
     }
 
     @Test
     void falhaAoGravarTentaDeNovoNoMinutoSeguinte() {
-        when(leitor.velocidade()).thenReturn(
-                Map.of("historico", List.of(Map.of("testadoEm", "2026-11-21T08:00:00-03:00", "ok", true))));
+        when(leitor.velocidade()).thenReturn(Optional.of(
+                Map.of("historico", List.of(Map.of("testadoEm", "2026-11-21T08:00:00-03:00", "ok", true)))));
         when(repository.inserirTestes(anyList())).thenThrow(new IllegalStateException("banco fora")).thenReturn(List.of());
         Instant agora = Instant.parse("2026-11-21T15:00:00Z");
 

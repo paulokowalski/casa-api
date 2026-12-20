@@ -95,8 +95,8 @@ public class ProcessosService {
         processos.sort(Comparator.comparingDouble(ServidorProcessosResponse.Processo::cpuPct).reversed()
                 .thenComparing(Comparator.comparingLong(ServidorProcessosResponse.Processo::memoriaBytes).reversed()));
 
-        List<LeitorSistema.CpuTempos> cpusAntes = antes.cpus();
-        List<LeitorSistema.CpuTempos> cpus = depois.cpus();
+        List<LeiturasDoSistema.CpuTempos> cpusAntes = antes.cpus();
+        List<LeiturasDoSistema.CpuTempos> cpus = depois.cpus();
         List<Double> nucleos = new ArrayList<>();
         for (int i = 1; i < Math.min(cpus.size(), cpusAntes.size()); i++) {
             nucleos.add(arredondar(cpus.get(i).usoPct(cpusAntes.get(i))));

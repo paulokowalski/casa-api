@@ -8,13 +8,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,13 +50,13 @@ public class LeitorProcessos {
                            String comando, boolean kernel) {
     }
 
-    public record Amostra(long nanos, List<LeitorSistema.CpuTempos> cpus, Map<String, Long> memoria,
+    public record Amostra(long nanos, List<LeiturasDoSistema.CpuTempos> cpus, Map<String, Long> memoria,
                           List<Double> carga, double uptimeSegundos, List<Processo> processos) {
     }
 
     public Amostra ler() {
         long nanos = System.nanoTime();
-        List<LeitorSistema.CpuTempos> cpus = FormatoProc.parseStat(linhas(proc.resolve("stat")));
+        List<LeiturasDoSistema.CpuTempos> cpus = FormatoProc.parseStat(linhas(proc.resolve("stat")));
         Map<String, Long> memoria = FormatoProc.parseMeminfo(linhas(proc.resolve("meminfo")));
         List<Double> carga = parseCarga(texto(proc.resolve("loadavg")));
         double uptime = Double.parseDouble(texto(proc.resolve("uptime")).trim().split("\\s+")[0]);
@@ -65,8 +65,7 @@ public class LeitorProcessos {
             for (Path dir : dirs) {
                 String nome = dir.getFileName().toString();
                 if (!SO_NUMEROS.matcher(nome).matches()) continue;
-                Processo p = lerProcesso(dir, Integer.parseInt(nome));
-                if (p != null) processos.add(p);
+                lerProcesso(dir, Integer.parseInt(nome)).ifPresent(processos::add);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -85,17 +84,15 @@ public class LeitorProcessos {
         return nomes;
     }
 
-    private Processo lerProcesso(Path dir, int pid) {
+    private Optional<Processo> lerProcesso(Path dir, int pid) {
         try {
             String stat = Files.readString(dir.resolve("stat"), StandardCharsets.UTF_8);
             Map<String, String> status = parseStatus(Files.readAllLines(dir.resolve("status"), StandardCharsets.UTF_8));
             String comando = parseCmdline(Files.readAllBytes(dir.resolve("cmdline")));
             String cgroup = Files.readString(dir.resolve("cgroup"), StandardCharsets.UTF_8);
-            return montar(pid, stat, status, comando, cgroup);
-        } catch (NoSuchFileException _) {
-            return null;
+            return Optional.of(montar(pid, stat, status, comando, cgroup));
         } catch (IOException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

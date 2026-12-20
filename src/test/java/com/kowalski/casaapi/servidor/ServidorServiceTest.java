@@ -1,11 +1,11 @@
 package com.kowalski.casaapi.servidor;
 
-import com.kowalski.casaapi.servidor.LeitorSistema.Contadores;
-import com.kowalski.casaapi.servidor.LeitorSistema.CpuTempos;
-import com.kowalski.casaapi.servidor.LeitorSistema.DiscoContadores;
-import com.kowalski.casaapi.servidor.LeitorSistema.Instantaneo;
-import com.kowalski.casaapi.servidor.LeitorSistema.Temperatura;
-import com.kowalski.casaapi.servidor.LeitorSistema.Trafego;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.Contadores;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.CpuTempos;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.DiscoContadores;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.Instantaneo;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.Temperatura;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.Trafego;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import org.junit.jupiter.api.Test;
 
@@ -25,7 +25,7 @@ import static org.mockito.Mockito.*;
 class ServidorServiceTest {
 
     static final LocalDateTime AGORA = LocalDateTime.of(2026, 12, 7, 10, 30, 15, 987_000_000);
-    static final LeitorSistema.Identificacao ID = new LeitorSistema.Identificacao("servidor", "Placa", "6.1");
+    static final LeiturasDoSistema.Identificacao ID = new LeiturasDoSistema.Identificacao("servidor", "Placa", "6.1");
     static final long MEIO_SEGUNDO = 500_000_000L;
 
     final ServidorRepository repositorio = mock(ServidorRepository.class);
@@ -51,7 +51,7 @@ class ServidorServiceTest {
         Contadores atual = contadores(MEIO_SEGUNDO, new CpuTempos(2000, 1500, 60),
                 List.of(new CpuTempos(200, 50, 0), new CpuTempos(200, 150, 0), new CpuTempos(50, 50, 0)), Map.of(), 0, 0, Map.of(), 0);
 
-        ServidorAgoraResponse r = ServidorService.montarAgora(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of(1800L)));
+        ServidorAgoraResponse r = MontagemDoAgora.montar(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of(1800L)));
 
         assertThat(r.cpu().usoPct()).isEqualTo(30.0);
         assertThat(r.cpu().iowaitPct()).isEqualTo(5.0);
@@ -69,7 +69,7 @@ class ServidorServiceTest {
         Contadores atual = contadores(MEIO_SEGUNDO, new CpuTempos(0, 0, 0), List.of(),
                 Map.of("eth0", new Trafego(6000, 2500), "lo", new Trafego(0, 0), "wlan0", new Trafego(99, 99)), 100_000, 100, Map.of(), 0);
 
-        ServidorAgoraResponse r = ServidorService.montarAgora(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of()));
+        ServidorAgoraResponse r = MontagemDoAgora.montar(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of()));
 
         Map<String, ServidorAgoraResponse.Rede> rede = r.rede().stream()
                 .collect(java.util.stream.Collectors.toMap(ServidorAgoraResponse.Rede::interfaceRede, x -> x));
@@ -89,7 +89,7 @@ class ServidorServiceTest {
         Contadores atual = contadores(MEIO_SEGUNDO, new CpuTempos(0, 0, 0), List.of(), Map.of(), 0, 0,
                 Map.of("sda", new DiscoContadores(150, 1100, 250), "sdb", new DiscoContadores(5, 5, 5)), 13);
 
-        ServidorAgoraResponse r = ServidorService.montarAgora(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of()));
+        ServidorAgoraResponse r = MontagemDoAgora.montar(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of()));
 
         assertThat(r.discosAtividade()).hasSize(1);
         assertThat(r.discosAtividade().getFirst().disco()).isEqualTo("sda");
@@ -104,7 +104,7 @@ class ServidorServiceTest {
         Contadores antes = contadores(0, new CpuTempos(0, 0, 0), List.of(), Map.of(), 0, 0, Map.of(), 10);
         Contadores atual = contadores(MEIO_SEGUNDO, new CpuTempos(0, 0, 0), List.of(), Map.of(), 0, 0, Map.of(), 7);
 
-        assertThat(ServidorService.montarAgora(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of())).redeErros()).isZero();
+        assertThat(MontagemDoAgora.montar(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of())).redeErros()).isZero();
     }
 
     @Test
@@ -112,7 +112,7 @@ class ServidorServiceTest {
         Contadores antes = contadores(5, new CpuTempos(0, 0, 0), List.of(), Map.of("eth0", new Trafego(0, 0)), 0, 0, Map.of(), 0);
         Contadores atual = contadores(5, new CpuTempos(0, 0, 0), List.of(), Map.of("eth0", new Trafego(1, 0)), 0, 0, Map.of(), 0);
 
-        ServidorAgoraResponse r = ServidorService.montarAgora(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of()));
+        ServidorAgoraResponse r = MontagemDoAgora.montar(AGORA, ID, antes, atual, instantaneo(1000, 250, List.of()));
 
         assertThat(r.rede().getFirst().recebidaBps()).isEqualTo(1000);
     }
@@ -121,7 +121,7 @@ class ServidorServiceTest {
     void memoriaTemperaturaEIdentificacao() {
         Contadores c = contadores(0, new CpuTempos(0, 0, 0), List.of(), Map.of(), 0, 0, Map.of(), 0);
 
-        ServidorAgoraResponse r = ServidorService.montarAgora(AGORA, ID, c, c, instantaneo(3000, 2000, List.of()));
+        ServidorAgoraResponse r = MontagemDoAgora.montar(AGORA, ID, c, c, instantaneo(3000, 2000, List.of()));
 
         assertThat(r.memoria().usada()).isEqualTo(1000);
         assertThat(r.memoria().pct()).isEqualTo(33.3);

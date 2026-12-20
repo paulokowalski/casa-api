@@ -72,19 +72,19 @@ class LeitorSistemaTest {
 
     @Test
     void leContadoresDoProc() {
-        LeitorSistema.Contadores c = leitor().contadores();
+        LeiturasDoSistema.Contadores c = leitor().contadores();
 
-        assertThat(c.cpu()).isEqualTo(new LeitorSistema.CpuTempos(10000, 8500, 500));
+        assertThat(c.cpu()).isEqualTo(new LeiturasDoSistema.CpuTempos(10000, 8500, 500));
         assertThat(c.nucleos()).hasSize(2);
         assertThat(c.discoLidos()).isEqualTo((100 + 1000) * 512L);
         assertThat(c.discoEscritos()).isEqualTo((200 + 2000) * 512L);
         assertThat(c.rede()).containsOnlyKeys("enP4p65s0");
-        assertThat(c.rede().get("enP4p65s0")).isEqualTo(new LeitorSistema.Trafego(5000, 9000));
+        assertThat(c.rede().get("enP4p65s0")).isEqualTo(new LeiturasDoSistema.Trafego(5000, 9000));
     }
 
     @Test
     void leValoresInstantaneos() {
-        LeitorSistema.Instantaneo i = leitor().instantaneo();
+        LeiturasDoSistema.Instantaneo i = leitor().instantaneo();
 
         assertThat(i.memTotal()).isEqualTo(16_000_000L * 1024);
         assertThat(i.memUsada()).isEqualTo(4_000_000L * 1024);
@@ -96,7 +96,7 @@ class LeitorSistemaTest {
         assertThat(i.uptimeSegundos()).isEqualTo(156239);
         assertThat(i.frequenciasMhz()).containsExactly(1800L, 408L);
 
-        assertThat(i.temperaturas()).extracting(LeitorSistema.Temperatura::sensor)
+        assertThat(i.temperaturas()).extracting(LeiturasDoSistema.Temperatura::sensor)
                 .containsExactly("soc", "bigcore0", "gpu", "npu");
         assertThat(i.temperaturas().get(0).celsius()).isEqualTo(54.5);
         assertThat(i.temperaturaMax()).isEqualTo(61.0);
@@ -114,7 +114,7 @@ class LeitorSistemaTest {
 
     @Test
     void identificaOServidor() {
-        LeitorSistema.Identificacao id = leitor().identificacao();
+        LeiturasDoSistema.Identificacao id = leitor().identificacao();
         assertThat(id.host()).isEqualTo("orangepi5plus");
         assertThat(id.modelo()).isEqualTo("Orange Pi 5 Plus");
         assertThat(id.kernel()).isEqualTo("5.10.160-rockchip-rk3588");
@@ -122,8 +122,8 @@ class LeitorSistemaTest {
 
     @Test
     void usoDeCpuEhADiferencaEntreLeituras() {
-        var antes = new LeitorSistema.CpuTempos(10_000, 8_500, 500);
-        var depois = new LeitorSistema.CpuTempos(11_000, 9_250, 600);
+        var antes = new LeiturasDoSistema.CpuTempos(10_000, 8_500, 500);
+        var depois = new LeiturasDoSistema.CpuTempos(11_000, 9_250, 600);
 
         assertThat(depois.usoPct(antes)).isEqualTo(25.0);
         assertThat(depois.iowaitPct(antes)).isEqualTo(10.0);
@@ -133,10 +133,10 @@ class LeitorSistemaTest {
     @Test
     void amostraCalculaTaxasPorSegundo() {
         var inst = leitor().instantaneo();
-        var antes = new LeitorSistema.Contadores(0, new LeitorSistema.CpuTempos(10_000, 8_500, 500), List.of(),
-                Map.of("eth0", new LeitorSistema.Trafego(1_000, 2_000)), 10_000, 20_000);
-        var depois = new LeitorSistema.Contadores(60_000_000_000L, new LeitorSistema.CpuTempos(16_000, 13_000, 500), List.of(),
-                Map.of("eth0", new LeitorSistema.Trafego(61_000, 122_000), "nova0", new LeitorSistema.Trafego(9_999, 9_999)),
+        var antes = new LeiturasDoSistema.Contadores(0, new LeiturasDoSistema.CpuTempos(10_000, 8_500, 500), List.of(),
+                Map.of("eth0", new LeiturasDoSistema.Trafego(1_000, 2_000)), 10_000, 20_000);
+        var depois = new LeiturasDoSistema.Contadores(60_000_000_000L, new LeiturasDoSistema.CpuTempos(16_000, 13_000, 500), List.of(),
+                Map.of("eth0", new LeiturasDoSistema.Trafego(61_000, 122_000), "nova0", new LeiturasDoSistema.Trafego(9_999, 9_999)),
                 10_000 + 6_000, 20_000 + 12_000);
 
         Amostra a = Amostra.de(LocalDateTime.of(2026, 11, 15, 10, 0), antes, depois, inst);
@@ -155,10 +155,10 @@ class LeitorSistemaTest {
     @Test
     void contadorQueZerouNaoGeraTaxaNegativa() {
         var inst = leitor().instantaneo();
-        var antes = new LeitorSistema.Contadores(0, new LeitorSistema.CpuTempos(100, 50, 0), List.of(),
-                Map.of("eth0", new LeitorSistema.Trafego(5_000, 5_000)), 5_000, 5_000);
-        var depois = new LeitorSistema.Contadores(1_000_000_000L, new LeitorSistema.CpuTempos(200, 100, 0), List.of(),
-                Map.of("eth0", new LeitorSistema.Trafego(10, 10)), 10, 10);
+        var antes = new LeiturasDoSistema.Contadores(0, new LeiturasDoSistema.CpuTempos(100, 50, 0), List.of(),
+                Map.of("eth0", new LeiturasDoSistema.Trafego(5_000, 5_000)), 5_000, 5_000);
+        var depois = new LeiturasDoSistema.Contadores(1_000_000_000L, new LeiturasDoSistema.CpuTempos(200, 100, 0), List.of(),
+                Map.of("eth0", new LeiturasDoSistema.Trafego(10, 10)), 10, 10);
 
         Amostra a = Amostra.de(LocalDateTime.now(), antes, depois, inst);
 
@@ -170,12 +170,12 @@ class LeitorSistemaTest {
     void leituraAoVivoMontaNucleosERede() {
         var leitor = leitor();
         var antes = leitor.contadores();
-        var depois = new LeitorSistema.Contadores(antes.nanos() + 500_000_000L,
-                new LeitorSistema.CpuTempos(10_100, 8_550, 500),
-                List.of(new LeitorSistema.CpuTempos(5_050, 4_250, 250), new LeitorSistema.CpuTempos(5_050, 4_300, 250)),
-                Map.of("enP4p65s0", new LeitorSistema.Trafego(5_500, 10_000)), antes.discoLidos(), antes.discoEscritos());
+        var depois = new LeiturasDoSistema.Contadores(antes.nanos() + 500_000_000L,
+                new LeiturasDoSistema.CpuTempos(10_100, 8_550, 500),
+                List.of(new LeiturasDoSistema.CpuTempos(5_050, 4_250, 250), new LeiturasDoSistema.CpuTempos(5_050, 4_300, 250)),
+                Map.of("enP4p65s0", new LeiturasDoSistema.Trafego(5_500, 10_000)), antes.discoLidos(), antes.discoEscritos());
 
-        ServidorAgoraResponse r = ServidorService.montarAgora(LocalDateTime.now(), leitor.identificacao(), antes, depois, leitor.instantaneo());
+        ServidorAgoraResponse r = MontagemDoAgora.montar(LocalDateTime.now(), leitor.identificacao(), antes, depois, leitor.instantaneo());
 
         assertThat(r.host()).isEqualTo("orangepi5plus");
         assertThat(r.cpu().usoPct()).isEqualTo(50.0);
@@ -192,11 +192,11 @@ class LeitorSistemaTest {
 
     @Test
     void decodificaMajorMinorDoDevT() {
-        assertThat(LeitorSistema.majorMinor(66305)).isEqualTo("259:1");
-        assertThat(LeitorSistema.majorMinor(2097)).isEqualTo("8:49");
-        assertThat(LeitorSistema.majorMinor(45826)).isEqualTo("179:2");
-        assertThat(LeitorSistema.majorMinor(makedev(4096, 256))).isEqualTo("4096:256");
-        assertThat(LeitorSistema.majorMinor(makedev(300, 70000))).isEqualTo("300:70000");
+        assertThat(MontagemDosDiscos.majorMinor(66305)).isEqualTo("259:1");
+        assertThat(MontagemDosDiscos.majorMinor(2097)).isEqualTo("8:49");
+        assertThat(MontagemDosDiscos.majorMinor(45826)).isEqualTo("179:2");
+        assertThat(MontagemDosDiscos.majorMinor(makedev(4096, 256))).isEqualTo("4096:256");
+        assertThat(MontagemDosDiscos.majorMinor(makedev(300, 70000))).isEqualTo("300:70000");
     }
 
     private static long makedev(long major, long minor) {
@@ -209,14 +209,14 @@ class LeitorSistemaTest {
 
     @Test
     void temperaturaDoDiscoVemDoSmartPeloDispositivo() throws IOException {
-        String dev = LeitorSistema.dispositivo(raiz);
+        String dev = MontagemDosDiscos.dispositivo(raiz).orElseThrow();
         assertThat(dev).matches("\\d+:\\d+");
         smart(java.time.OffsetDateTime.now().toString(), """
                 {"dispositivo":"sdx","modelo":"OUTRO","tipo":"ssd","temperatura":30,"estado":"ativo","dispositivos":["999:0"]},
                 {"dispositivo":"sdd","modelo":"WDC WD30PURX","tipo":"hdd","temperatura":56,"estado":"ativo","dispositivos":["0:0","%s"]}
                 """.formatted(dev));
 
-        LeitorSistema.EspacoDisco d = leitor().instantaneo().discos().get(0);
+        LeiturasDoSistema.EspacoDisco d = leitor().instantaneo().discos().get(0);
 
         assertThat(d.dispositivo()).isEqualTo(dev);
         assertThat(d.modelo()).isEqualTo("WDC WD30PURX");
@@ -229,9 +229,9 @@ class LeitorSistemaTest {
     void discoEmRepousoFicaSemTemperatura() throws IOException {
         smart(java.time.OffsetDateTime.now().toString(), """
                 {"dispositivo":"sdd","tipo":"hdd","temperatura":null,"estado":"repouso","dispositivos":["%s"]}
-                """.formatted(LeitorSistema.dispositivo(raiz)));
+                """.formatted(MontagemDosDiscos.dispositivo(raiz).orElseThrow()));
 
-        LeitorSistema.EspacoDisco d = leitor().instantaneo().discos().get(0);
+        LeiturasDoSistema.EspacoDisco d = leitor().instantaneo().discos().get(0);
 
         assertThat(d.temperatura()).isNull();
         assertThat(d.estadoTemperatura()).isEqualTo("repouso");
@@ -331,6 +331,77 @@ class LeitorSistemaTest {
         assertThat(props.retencaoDias()).isEqualTo(365);
         assertThat(props.habilitado()).isTrue();
         assertThat(props.smartArquivo()).isNull();
+    }
+
+    @Test
+    void clustersVemNaOrdemDaPoliticaComOsNucleosEAsFrequencias() throws IOException {
+        Path cpufreq = sys.resolve("devices/system/cpu/cpufreq");
+        escrever(cpufreq.resolve("policy4/related_cpus"), "4 5\n");
+        escrever(cpufreq.resolve("policy4/scaling_cur_freq"), "2256000\n");
+        escrever(cpufreq.resolve("policy4/cpuinfo_max_freq"), "2400000\n");
+        escrever(cpufreq.resolve("policy4/scaling_max_freq"), "2400000\n");
+        escrever(cpufreq.resolve("policy0/related_cpus"), "0 1 x 3\n");
+        escrever(cpufreq.resolve("policy0/scaling_cur_freq"), "1800000\n");
+
+        List<LeiturasDoSistema.Cluster> clusters = leitor().instantaneo().clusters();
+
+        assertThat(clusters).extracting(LeiturasDoSistema.Cluster::nome).containsExactly("policy0", "policy4");
+        assertThat(clusters.get(0)).isEqualTo(new LeiturasDoSistema.Cluster("policy0", List.of(0, 1, 3), 1800L, null, null));
+        assertThat(clusters.get(1)).isEqualTo(new LeiturasDoSistema.Cluster("policy4", List.of(4, 5), 2256L, 2400L, 2400L));
+    }
+
+    @Test
+    void semCpufreqNaoHaClusters() {
+        assertThat(leitor().instantaneo().clusters()).isEmpty();
+    }
+
+    @Test
+    void cargaDaGpuVemDoDevfreqDaGpu() throws IOException {
+        escrever(sys.resolve("class/devfreq/dmc/load"), "90@2112000000Hz\n");
+        escrever(sys.resolve("class/devfreq/fb000000.gpu/load"), "35@300000000Hz\n");
+
+        assertThat(leitor().instantaneo().gpuPct()).isEqualTo(35.0);
+    }
+
+    @Test
+    void semGpuOuComCargaIlegivelFicaSemCarga() throws IOException {
+        assertThat(leitor().instantaneo().gpuPct()).isNull();
+
+        escrever(sys.resolve("class/devfreq/fb000000.gpu/load"), "lixo\n");
+        assertThat(leitor().instantaneo().gpuPct()).isNull();
+    }
+
+    @Test
+    void errosDeRedeSomamSoAsInterfacesFisicas() throws IOException {
+        Path fisica = sys.resolve("class/net/enP4p65s0/statistics");
+        escrever(fisica.resolve("rx_errors"), "2\n");
+        escrever(fisica.resolve("tx_dropped"), "3\n");
+        escrever(fisica.resolve("rx_dropped"), "lixo\n");
+        escrever(sys.resolve("class/net/tailscale0/statistics/rx_errors"), "100\n");
+
+        assertThat(leitor().contadores().redeErros()).isEqualTo(5);
+    }
+
+    @Test
+    void modeloVemDoFirmwareQuandoNaoHaDeviceTreeEFicaSemQuandoNenhumExiste() throws IOException {
+        Files.delete(proc.resolve("device-tree/model"));
+        assertThat(leitor().identificacao().modelo()).isNull();
+
+        escrever(sys.resolve("devices/virtual/dmi/id/product_name"), "Mini PC\n");
+        assertThat(leitor().identificacao().modelo()).isEqualTo("Mini PC");
+
+        escrever(sys.resolve("firmware/devicetree/base/model"), "Placa do firmware\0");
+        assertThat(leitor().identificacao().modelo()).isEqualTo("Placa do firmware");
+    }
+
+    @Test
+    void zonaComTemperaturaZeradaOuIlegivelFicaDeFora() throws IOException {
+        zona(3, "zerada-thermal", 0);
+        escrever(sys.resolve("class/thermal/thermal_zone4/type"), "ilegivel-thermal\n");
+        escrever(sys.resolve("class/thermal/thermal_zone4/temp"), "lixo\n");
+
+        assertThat(leitor().instantaneo().temperaturas()).extracting(LeiturasDoSistema.Temperatura::sensor)
+                .containsExactly("soc", "bigcore0", "gpu", "npu");
     }
 
     private void zona(int n, String tipo, int miliGraus) throws IOException {

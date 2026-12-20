@@ -20,64 +20,6 @@ public final class PiholeDtos {
     private PiholeDtos() {
     }
 
-    public enum EstadoBloqueio { LIGADO, DESLIGADO, FALHOU, DESCONHECIDO }
-
-    public enum TipoDominio {
-        PERMITIDO("allow"), BLOQUEADO("deny");
-
-        final String noPihole;
-
-        TipoDominio(String noPihole) {
-            this.noPihole = noPihole;
-        }
-
-        static TipoDominio doPihole(String valor) {
-            return "allow".equals(valor) ? PERMITIDO : BLOQUEADO;
-        }
-    }
-
-    public enum FormaDominio {
-        EXATO("exact"), REGEX("regex");
-
-        final String noPihole;
-
-        FormaDominio(String noPihole) {
-            this.noPihole = noPihole;
-        }
-
-        static FormaDominio doPihole(String valor) {
-            return "regex".equals(valor) ? REGEX : EXATO;
-        }
-    }
-
-    public enum TipoLista {
-        BLOQUEIO("block"), PERMISSAO("allow");
-
-        final String noPihole;
-
-        TipoLista(String noPihole) {
-            this.noPihole = noPihole;
-        }
-
-        static TipoLista doPihole(String valor) {
-            return "allow".equals(valor) ? PERMISSAO : BLOQUEIO;
-        }
-    }
-
-    public enum SituacaoLista {
-        NUNCA_BAIXADA, ATUALIZADA, SEM_MUDANCA, FALHOU_USANDO_COPIA, FALHOU;
-
-        static SituacaoLista doPihole(long codigo) {
-            return switch ((int) codigo) {
-                case 1 -> ATUALIZADA;
-                case 2 -> SEM_MUDANCA;
-                case 3 -> FALHOU_USANDO_COPIA;
-                case 4 -> FALHOU;
-                default -> NUNCA_BAIXADA;
-            };
-        }
-    }
-
     @Schema(description = "Bloqueio de anúncios agora")
     public record Bloqueio(EstadoBloqueio estado,
                            @Schema(description = "Segundos até o bloqueio voltar sozinho (pausa com tempo)") Long segundosRestantes) {

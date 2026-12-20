@@ -25,7 +25,7 @@ class LinhaDoTempoTest {
     @Test
     void ganhoComparaComAPesagemAnteriorIgnorandoMedicoesSemPeso() {
         Medicao a = m("2026-01-10", 3.3), semPeso = m("2026-01-20", null), b = m("2026-02-10", 4.25);
-        var g = RegistroService.ganhos(List.of(b, semPeso, a));
+        var g = RegrasDoRegistro.ganhos(List.of(b, semPeso, a));
         assertThat(g).doesNotContainKey(a.getId()).doesNotContainKey(semPeso.getId());
         assertThat(g.get(b.getId())).containsExactly(950, 31);
     }
@@ -34,8 +34,8 @@ class LinhaDoTempoTest {
     void mesDeVida() {
         Crianca c = nova(Crianca.class);
         com(c, "nascimento", LocalDate.of(2026, 1, 31));
-        assertThat(RegistroService.mesDeVida(c, LocalDate.of(2026, 2, 27))).isZero();
-        assertThat(RegistroService.mesDeVida(c, LocalDate.of(2026, 2, 28))).isEqualTo(1);
-        assertThat(RegistroService.mesDeVida(c, LocalDate.of(2027, 3, 1))).isEqualTo(13);
+        assertThat(RegrasDoRegistro.mesDeVida(c, LocalDate.of(2026, 2, 27))).isZero();
+        assertThat(RegrasDoRegistro.mesDeVida(c, LocalDate.of(2026, 2, 28))).isEqualTo(1);
+        assertThat(RegrasDoRegistro.mesDeVida(c, LocalDate.of(2027, 3, 1))).isEqualTo(13);
     }
 }

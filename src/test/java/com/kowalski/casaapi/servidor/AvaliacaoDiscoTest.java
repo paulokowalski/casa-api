@@ -96,11 +96,11 @@ class AvaliacaoDiscoTest {
     @Test
     void respostaUsaNomesEmMinusculasEEscondeMinimaInvalida() {
         var s = new SaudeSmart(null, true, 1L, 1L, 0.0, 61.0, 60.0, 85.0, 5L, Map.of(193, 54_622L), List.of(), null);
-        var resp = ServidorSaudeDiscoResponse.de(s, 51.0);
+        var resp = ServidorSaudeDiscoResponse.de(s, 51.0).orElseThrow();
         assertThat(resp.situacao()).isEqualTo("atencao");
         assertThat(resp.alertas()).singleElement().satisfies(a -> assertThat(a.nivel()).isEqualTo("atencao"));
         assertThat(resp.temperaturaMinVida()).isNull();
         assertThat(resp.ciclosCabeca()).isEqualTo(54_622L);
-        assertThat(ServidorSaudeDiscoResponse.de(null, 40.0)).isNull();
+        assertThat(ServidorSaudeDiscoResponse.de(null, 40.0)).isEmpty();
     }
 }

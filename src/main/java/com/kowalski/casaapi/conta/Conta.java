@@ -24,7 +24,6 @@ import static com.kowalski.casaapi.comum.Competencias.vencimento;
 public class Conta {
 
     static final int TAMANHO_MAXIMO_DESCRICAO = 120;
-    static final int MAXIMO_DE_PARCELAS = 600;
     static final String VALOR_MAIOR_QUE_ZERO = "O valor deve ser maior que zero";
     private static final DateTimeFormatter MES_ANO = DateTimeFormatter.ofPattern("MM/yyyy");
 
@@ -88,20 +87,11 @@ public class Conta {
     }
 
     public void alterar(DadosDaConta dados) {
-        Regra.exigirTexto(dados.descricao(), "A descrição é obrigatória");
-        Regra.exigir(dados.descricao().trim().length() <= TAMANHO_MAXIMO_DESCRICAO,
-                "A descrição deve ter até " + TAMANHO_MAXIMO_DESCRICAO + " caracteres");
-        Regra.exigirInformado(dados.tipo(), "O tipo é obrigatório (RECORRENTE, PARCELADA ou UNICA)");
-        Regra.exigir(dados.valor() != null && dados.valor().signum() > 0, VALOR_MAIOR_QUE_ZERO);
-        Regra.exigir(dados.diaVencimento() != null && dados.diaVencimento() >= 1 && dados.diaVencimento() <= 31,
-                "O dia do vencimento deve estar entre 1 e 31");
-        Regra.exigir(dados.jurosMes() == null || dados.jurosMes().signum() >= 0, "Os juros não podem ser negativos");
-        Regra.exigirInformado(dados.inicio(), "O primeiro mês é obrigatório");
-
-        Periodo periodo = switch (dados.tipo()) {
-            case PARCELADA -> manterEncerramento(periodoParcelado(dados, parcelasAntecipadas), dados.inicio());
-            case UNICA -> new Periodo(dados.inicio(), null, null);
-            case RECORRENTE -> periodoRecorrente(dados);
+        dados.exigirValidos();
+        PeriodoDaConta periodo = switch (dados.tipo()) {
+            case PARCELADA -> manterEncerramento(PeriodoDaConta.parcelado(dados, parcelasAntecipadas), dados.inicio());
+            case UNICA -> PeriodoDaConta.unico(dados);
+            case RECORRENTE -> PeriodoDaConta.recorrente(dados);
         };
 
         this.descricao = dados.descricao().trim();
@@ -199,30 +189,11 @@ public class Conta {
         return ContaLancamento.doMes(this, competencia, vencimento(competencia, diaVencimento), parcela, valorDoMes, valorVariavel);
     }
 
-    private static Periodo periodoParcelado(DadosDaConta dados, int antecipadas) {
-        Regra.exigir(dados.totalParcelas() != null && dados.totalParcelas() >= 1, "Informe o total de parcelas");
-        int inicial = Objects.requireNonNullElse(dados.parcelaInicial(), 1);
-        int total = dados.totalParcelas();
-        Regra.exigir(total <= MAXIMO_DE_PARCELAS, "O total de parcelas deve ser no máximo " + MAXIMO_DE_PARCELAS);
-        Regra.exigir(inicial >= 1 && inicial <= total, "A parcela atual deve estar entre 1 e o total de parcelas");
-        Regra.exigir(total - inicial >= antecipadas,
-                "Esta conta tem " + antecipadas + " parcelas antecipadas: desfaça a antecipação antes de diminuir as parcelas");
-        return new Periodo(dados.inicio().plusMonths((long) total - inicial - antecipadas), inicial, total);
-    }
-
-    private Periodo manterEncerramento(Periodo novo, LocalDate novoInicio) {
+    private PeriodoDaConta manterEncerramento(PeriodoDaConta novo, LocalDate novoInicio) {
         if (tipo != TipoConta.PARCELADA || competenciaFim == null || !foiEncerradaAntesDoFim()) return novo;
         if (!competenciaFim.isBefore(novo.fim())) return novo;
         Regra.exigir(!competenciaFim.isBefore(novoInicio),
                 "Esta conta foi encerrada em " + MES_ANO.format(competenciaFim) + ": o primeiro mês não pode ser depois disso");
-        return new Periodo(competenciaFim, novo.parcelaInicial(), novo.totalParcelas());
-    }
-
-    private static Periodo periodoRecorrente(DadosDaConta dados) {
-        Regra.exigir(dados.fim() == null || !dados.fim().isBefore(dados.inicio()), "O último mês deve ser depois do primeiro");
-        return new Periodo(dados.fim(), null, null);
-    }
-
-    private record Periodo(LocalDate fim, Integer parcelaInicial, Integer totalParcelas) {
+        return new PeriodoDaConta(competenciaFim, novo.parcelaInicial(), novo.totalParcelas());
     }
 }

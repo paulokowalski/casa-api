@@ -1,12 +1,13 @@
 package com.kowalski.casaapi.servidor;
 
-import com.kowalski.casaapi.servidor.LeitorSistema.CpuTempos;
-import com.kowalski.casaapi.servidor.LeitorSistema.DiscoContadores;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.CpuTempos;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.DiscoContadores;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -69,22 +70,21 @@ final class FormatoProc {
         return discos;
     }
 
-    static Double parsePressao(List<String> linhas, String tipo) {
+    static Optional<Double> parsePressao(List<String> linhas, String tipo) {
         for (String linha : linhas) {
             if (!linha.startsWith(tipo + " ")) continue;
             Matcher m = MEDIA10.matcher(linha);
-            if (m.find()) return Double.parseDouble(m.group(1));
+            if (m.find()) return Optional.of(Double.parseDouble(m.group(1)));
         }
-        return null;
+        return Optional.empty();
     }
 
-    static Double parseCargaDevfreq(String texto) {
-        if (texto == null) return null;
+    static Optional<Double> parseCargaDevfreq(String texto) {
         int i = texto.indexOf('@');
         try {
-            return limitar(Double.parseDouble((i < 0 ? texto : texto.substring(0, i)).trim()));
+            return Optional.of(limitar(Double.parseDouble((i < 0 ? texto : texto.substring(0, i)).trim())));
         } catch (NumberFormatException _) {
-            return null;
+            return Optional.empty();
         }
     }
 

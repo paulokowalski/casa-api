@@ -36,6 +36,13 @@ public final class TabelasDoMonitor {
         }
     }
 
+    public void executar(Runnable comando) {
+        consultar(() -> {
+            comando.run();
+            return true;
+        });
+    }
+
     public <T> T consultar(Supplier<T> consulta) {
         if (!preparar()) throw new ServicoIndisponivelException(INDISPONIVEL, null);
         try {

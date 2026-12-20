@@ -7,17 +7,11 @@ import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaRepository;
 import com.kowalski.casaapi.crescimento.familia.AcessoFamilia;
 import com.kowalski.casaapi.crescimento.foto.FotoDtos.FotoResponse;
-import com.kowalski.casaapi.crescimento.foto.FotoDtos.FotoUrls;
 import com.kowalski.casaapi.crescimento.foto.ProcessadorImagem.ImagemProcessada;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,11 +20,10 @@ import java.time.LocalDate;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
-@Slf4j
 @Service
-@RequiredArgsConstructor
 public class FotoService {
 
     public static final long TAMANHO_MAXIMO = 25L * 1024 * 1024;
@@ -43,6 +36,19 @@ public class FotoService {
     private final ProcessadorImagem processador;
     private final Clock relogio;
     private final TransactionTemplate tx;
+    private final LimpezaDeArquivos limpeza;
+
+    public FotoService(FotoRepository fotos, CriancaRepository criancas, AcessoFamilia acesso, FotoStorage storage,
+                       ProcessadorImagem processador, Clock relogio, TransactionTemplate tx) {
+        this.fotos = fotos;
+        this.criancas = criancas;
+        this.acesso = acesso;
+        this.storage = storage;
+        this.processador = processador;
+        this.relogio = relogio;
+        this.tx = tx;
+        this.limpeza = new LimpezaDeArquivos(storage);
+    }
 
     public FotoResponse enviar(UUID criancaId, byte[] dados) {
         Crianca c = Objects.requireNonNull(tx.execute(_ -> crianca(criancaId, true)));
@@ -64,11 +70,11 @@ public class FotoService {
             Foto f = Foto.enviada(c.getFamiliaId(), c.getId(), acesso.usuarioId(), relogio.instant());
             f.arquivar(chave, img, total, sha);
             return tx.execute(_ -> {
-                apagarSeDesfizer(chave);
+                limpeza.apagarSeDesfizer(chave);
                 return resposta(fotos.saveAndFlush(f), false);
             });
         } catch (RuntimeException e) {
-            apagarArquivos(chave);
+            limpeza.apagarArquivos(chave);
             throw e;
         }
     }
@@ -92,14 +98,14 @@ public class FotoService {
             criancas.saveAndFlush(c);
         });
         fotos.delete(f);
-        apagarDepoisDeConfirmar(List.of(f.getChave()));
+        limpeza.apagarDepoisDeConfirmar(List.of(f.getChave()));
     }
 
     @Transactional
     public void excluirTodasDaCrianca(UUID criancaId) {
         List<Foto> lista = fotos.findByCriancaIdOrderByCriadaEmDesc(criancaId);
         fotos.deleteAll(lista);
-        apagarDepoisDeConfirmar(lista.stream().map(Foto::getChave).toList());
+        limpeza.apagarDepoisDeConfirmar(lista.stream().map(Foto::getChave).toList());
     }
 
     @Transactional
@@ -140,7 +146,7 @@ public class FotoService {
             fotos.save(f);
         } else {
             fotos.delete(f);
-            apagarDepoisDeConfirmar(List.of(f.getChave()));
+            limpeza.apagarDepoisDeConfirmar(List.of(f.getChave()));
         }
     }
 
@@ -153,8 +159,8 @@ public class FotoService {
                 .orElseThrow(() -> new RegraDeNegocioException("A foto de perfil precisa ser uma foto desta criança"));
     }
 
-    public FotoResponse resposta(UUID fotoId) {
-        return fotos.findById(fotoId).map(f -> resposta(f, false)).orElse(null);
+    public Optional<FotoResponse> resposta(UUID fotoId) {
+        return fotos.findById(fotoId).map(f -> resposta(f, false));
     }
 
     @Transactional(readOnly = true)
@@ -163,24 +169,9 @@ public class FotoService {
         return storage.ler(f.getChave() + v.sufixo());
     }
 
-    private FotoResponse resposta(Foto f, boolean jaExistia) {
-        String base = caminhoApi() + "/v1/crescimento/fotos/" + f.getId() + "/arquivo";
-        FotoUrls urls = new FotoUrls(url(base, Variante.MINI), url(base, Variante.MEDIA), url(base, Variante.ORIGINAL));
+    private static FotoResponse resposta(Foto f, boolean jaExistia) {
         return new FotoResponse(f.getId(), f.getCriancaId(), f.getLargura(), f.getAltura(), f.getTiradaEm(),
-                f.getCriadaEm(), f.getEnviadaPor(), f.getRegistroId(), jaExistia, urls);
-    }
-
-    private static String url(String base, Variante v) {
-        return base + "?v=" + v.name();
-    }
-
-    private static String caminhoApi() {
-        try {
-            String p = ServletUriComponentsBuilder.fromCurrentContextPath().build().getPath();
-            return p == null ? "" : p;
-        } catch (IllegalStateException semRequisicao) {
-            return "";
-        }
+                f.getCriadaEm(), f.getEnviadaPor(), f.getRegistroId(), jaExistia, EnderecosDaFoto.de(f.getId()));
     }
 
     private Crianca crianca(UUID id, boolean escrita) {
@@ -195,39 +186,6 @@ public class FotoService {
         if (escrita) acesso.exigirEscrita(f.getFamiliaId());
         else acesso.exigirLeitura(f.getFamiliaId());
         return f;
-    }
-
-    private void apagarSeDesfizer(String chave) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-                if (status != STATUS_COMMITTED) apagarArquivos(chave);
-            }
-        });
-    }
-
-    private void apagarDepoisDeConfirmar(List<String> chaves) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            chaves.forEach(this::apagarArquivos);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                chaves.forEach(FotoService.this::apagarArquivos);
-            }
-        });
-    }
-
-    private void apagarArquivos(String chave) {
-        for (Variante v : Variante.values()) {
-            try {
-                storage.apagar(chave + v.sufixo());
-            } catch (RuntimeException e) {
-                log.warn("Não apaguei {}{}: {}", chave, v.sufixo(), e.getMessage());
-            }
-        }
     }
 
     static String sha256(byte[] dados) {
