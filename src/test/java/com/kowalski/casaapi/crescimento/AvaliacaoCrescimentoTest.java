@@ -64,6 +64,16 @@ class AvaliacaoCrescimentoTest {
     }
 
     @Test
+    void semDuasPesagensEmDiasDiferentesNaoHaGanhoDePeso() {
+        ResumoResponse umaPesagem = avaliacao.resumo(crianca(39.0), List.of(peso(30, pesoNoZ(30, 0))), NASC.plusDays(40));
+        ResumoResponse mesmoDia = avaliacao.resumo(crianca(39.0),
+                List.of(peso(30, pesoNoZ(30, 0)), peso(30, pesoNoZ(30, 0.1))), NASC.plusDays(40));
+
+        assertThat(umaPesagem.ganhoPeso()).isNull();
+        assertThat(mesmoDia.ganhoPeso()).isNull();
+    }
+
+    @Test
     void quedaDeDuasLinhasDePercentil() {
         List<Medicao> ms = List.of(peso(60, pesoNoZ(60, 0.2)), peso(120, pesoNoZ(120, -1.5)));
         ResumoResponse r = avaliacao.resumo(crianca(39.0), ms, NASC.plusDays(125));

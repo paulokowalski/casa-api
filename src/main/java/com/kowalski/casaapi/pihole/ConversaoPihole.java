@@ -1,45 +1,36 @@
 package com.kowalski.casaapi.pihole;
 
-import com.kowalski.casaapi.comum.RelogioConfig;
 import com.kowalski.casaapi.pihole.PiholeDtos.Aparelho;
 import com.kowalski.casaapi.pihole.PiholeDtos.BancoDeConsultas;
 import com.kowalski.casaapi.pihole.PiholeDtos.Bloqueio;
 import com.kowalski.casaapi.pihole.PiholeDtos.Clientes;
 import com.kowalski.casaapi.pihole.PiholeDtos.Consulta;
 import com.kowalski.casaapi.pihole.PiholeDtos.Consultas;
-import com.kowalski.casaapi.pihole.PiholeDtos.Dominio;
 import com.kowalski.casaapi.pihole.PiholeDtos.EnderecoAparelho;
-import com.kowalski.casaapi.pihole.PiholeDtos.EstadoBloqueio;
-import com.kowalski.casaapi.pihole.PiholeDtos.FormaDominio;
 import com.kowalski.casaapi.pihole.PiholeDtos.ItemRanking;
-import com.kowalski.casaapi.pihole.PiholeDtos.Lista;
 import com.kowalski.casaapi.pihole.PiholeDtos.ListaDeBloqueio;
 import com.kowalski.casaapi.pihole.PiholeDtos.Mensagem;
 import com.kowalski.casaapi.pihole.PiholeDtos.PaginaConsultas;
 import com.kowalski.casaapi.pihole.PiholeDtos.PontoHistorico;
 import com.kowalski.casaapi.pihole.PiholeDtos.Resumo;
 import com.kowalski.casaapi.pihole.PiholeDtos.ServidorDns;
-import com.kowalski.casaapi.pihole.PiholeDtos.SituacaoLista;
-import com.kowalski.casaapi.pihole.PiholeDtos.TipoDominio;
-import com.kowalski.casaapi.pihole.PiholeDtos.TipoLista;
 import com.kowalski.casaapi.pihole.PiholeDtos.Uso;
 import com.kowalski.casaapi.pihole.PiholeDtos.Versao;
 import tools.jackson.databind.JsonNode;
 
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
+
+import static com.kowalski.casaapi.pihole.LeituraDoJson.MILISSEGUNDOS;
+import static com.kowalski.casaapi.pihole.LeituraDoJson.decimal;
+import static com.kowalski.casaapi.pihole.LeituraDoJson.hora;
+import static com.kowalski.casaapi.pihole.LeituraDoJson.inteiro;
+import static com.kowalski.casaapi.pihole.LeituraDoJson.texto;
 
 final class ConversaoPihole {
 
-    private static final double MILISSEGUNDOS = 1000.0;
-    private static final int LINHAS_DA_SAIDA = 15;
-    private static final Pattern QUEBRA_DE_LINHA = Pattern.compile("\\r?\\n");
-    private static final Pattern CODIGO_DE_COR = Pattern.compile("\\u001B\\[[;\\d]*[A-Za-z]");
     private static final Set<String> SITUACOES_BLOQUEADAS = Set.of("GRAVITY", "REGEX", "DENYLIST",
             "EXTERNAL_BLOCKED_IP", "EXTERNAL_BLOCKED_NULL", "EXTERNAL_BLOCKED_NXRA", "EXTERNAL_BLOCKED_EDE15",
             "GRAVITY_CNAME", "REGEX_CNAME", "DENYLIST_CNAME", "SPECIAL_DOMAIN");
@@ -158,49 +149,6 @@ final class ConversaoPihole {
         return nivel.isNumber() ? nivel.asInt() : null;
     }
 
-    static List<Dominio> dominiosDaLista(JsonNode n) {
-        return n.path("domains").values().stream().map(ConversaoPihole::dominio).toList();
-    }
-
-    static Dominio dominio(JsonNode d) {
-        String unicode = texto(d.path("unicode"));
-        return new Dominio(inteiro(d.path("id")), unicode != null ? unicode : texto(d.path("domain")),
-                TipoDominio.doPihole(texto(d.path("type"))), FormaDominio.doPihole(texto(d.path("kind"))),
-                texto(d.path("comment")), d.path("enabled").asBoolean(true), grupos(d), hora(d.path("date_added")),
-                hora(d.path("date_modified")));
-    }
-
-    static List<Lista> listas(JsonNode n) {
-        return n.path("lists").values().stream().map(ConversaoPihole::lista).toList();
-    }
-
-    static Lista lista(JsonNode l) {
-        return new Lista(inteiro(l.path("id")), texto(l.path("address")), TipoLista.doPihole(texto(l.path("type"))),
-                texto(l.path("comment")), l.path("enabled").asBoolean(true), grupos(l), inteiro(l.path("number")),
-                inteiro(l.path("invalid_domains")), SituacaoLista.doPihole(inteiro(l.path("status"))),
-                hora(l.path("date_added")), hora(l.path("date_updated")));
-    }
-
-    static String erroAoGravar(JsonNode n) {
-        JsonNode erros = n.path("processed").path("errors");
-        if (erros.isEmpty()) return null;
-        String erro = texto(erros.values().iterator().next().path("error"));
-        if (erro != null && erro.contains("UNIQUE")) return "Esse item já está cadastrado no Pi-hole";
-        return "O Pi-hole recusou: " + (erro == null ? "erro desconhecido" : erro);
-    }
-
-    static List<String> ultimasLinhas(String saida) {
-        if (saida == null || saida.isBlank()) return List.of();
-        List<String> linhas = QUEBRA_DE_LINHA.splitAsStream(CODIGO_DE_COR.matcher(saida).replaceAll(""))
-                .map(l -> l.contains("\r") ? l.substring(l.lastIndexOf('\r') + 1) : l)
-                .map(String::strip).filter(l -> !l.isEmpty()).toList();
-        return linhas.subList(Math.max(0, linhas.size() - LINHAS_DA_SAIDA), linhas.size());
-    }
-
-    private static List<Integer> grupos(JsonNode n) {
-        return n.path("groups").values().stream().filter(JsonNode::isNumber).map(JsonNode::asInt).toList();
-    }
-
     private static Map<String, Long> contagens(JsonNode n) {
         Map<String, Long> contagens = new LinkedHashMap<>();
         n.properties().forEach(e -> {
@@ -208,24 +156,6 @@ final class ConversaoPihole {
             if (quantidade > 0) contagens.put(e.getKey(), quantidade);
         });
         return contagens;
-    }
-
-    private static LocalDateTime hora(JsonNode epoch) {
-        Double segundos = decimal(epoch);
-        if (segundos == null || segundos <= 0) return null;
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(Math.round(segundos * MILISSEGUNDOS)), RelogioConfig.FUSO_DA_CASA);
-    }
-
-    private static String texto(JsonNode n) {
-        return n.isString() ? n.stringValue() : null;
-    }
-
-    private static long inteiro(JsonNode n) {
-        return n.isNumber() ? n.asLong() : 0;
-    }
-
-    private static Double decimal(JsonNode n) {
-        return n.isNumber() ? n.asDouble() : null;
     }
 
     private static Double arredondar(Double valor, Double seVazio) {

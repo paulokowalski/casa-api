@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 final class AnaliseDoAr {
@@ -70,8 +71,8 @@ final class AnaliseDoAr {
         return r;
     }
 
-    static DiaDoAparelho dia(LocalDate data, List<Minuto> minutos) {
-        if (minutos.isEmpty()) return null;
+    static Optional<DiaDoAparelho> dia(LocalDate data, List<Minuto> minutos) {
+        if (minutos.isEmpty()) return Optional.empty();
         Leitura ultima = minutos.getLast().leitura();
         long ligado = minutos.stream().filter(Minuto::ligado).count();
         long noMaximo = minutos.stream().filter(m -> m.esforco() == Esforco.MAXIMO).count();
@@ -81,7 +82,7 @@ final class AnaliseDoAr {
                 .filter(Objects::nonNull).max(Double::compare).orElse(null);
         ResumoDia resumo = new ResumoDia(data, ultima.aparelho(), nome(ultima), ligado, noMaximo, minutos.size(),
                 menorAjustado, maiorAmbiente, kwh(minutos));
-        return new DiaDoAparelho(resumo, periodosNoMaximo(minutos), minutos.stream().map(AnaliseDoAr::ponto).toList());
+        return Optional.of(new DiaDoAparelho(resumo, periodosNoMaximo(minutos), minutos.stream().map(AnaliseDoAr::ponto).toList()));
     }
 
     static Map<String, List<Minuto>> porAparelho(List<Minuto> minutos) {

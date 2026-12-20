@@ -5,19 +5,16 @@ import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.PiholeRecusouException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoDominio;
-import com.kowalski.casaapi.pihole.PiholeDtos.EstadoBloqueio;
 import com.kowalski.casaapi.pihole.PiholeDtos.FiltroConsultas;
-import com.kowalski.casaapi.pihole.PiholeDtos.FormaDominio;
 import com.kowalski.casaapi.pihole.PiholeDtos.NovoDominio;
 import com.kowalski.casaapi.pihole.PiholeDtos.PedidoBloqueio;
-import com.kowalski.casaapi.pihole.PiholeDtos.SituacaoLista;
-import com.kowalski.casaapi.pihole.PiholeDtos.TipoDominio;
-import com.kowalski.casaapi.pihole.PiholeDtos.TipoLista;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -83,6 +80,14 @@ class PiholeServiceTest {
         troca.sendResponseHeaders(resposta.status(), resposta.status() == 204 ? -1 : bytes.length);
         if (resposta.status() != 204) troca.getResponseBody().write(bytes);
         troca.close();
+    }
+
+    private static JsonNode json(String texto) {
+        return JsonMapper.shared().readTree(texto);
+    }
+
+    private JsonNode corpoEnviado() {
+        return json(pedidos.getLast().corpo());
     }
 
     private PiholeService servico(String senha) {
@@ -196,10 +201,10 @@ class PiholeServiceTest {
         var bloqueio = servico.alterarBloqueio(new PedidoBloqueio(false, 300));
         assertThat(bloqueio.estado()).isEqualTo(EstadoBloqueio.DESLIGADO);
         assertThat(bloqueio.segundosRestantes()).isEqualTo(300);
-        assertThat(pedidos.getLast().corpo()).contains("\"blocking\":false").contains("\"timer\":300");
+        assertThat(corpoEnviado()).isEqualTo(json("{\"blocking\":false,\"timer\":300}"));
 
         servico.alterarBloqueio(new PedidoBloqueio(true, 300));
-        assertThat(pedidos.getLast().corpo()).contains("\"blocking\":true").contains("\"timer\":null");
+        assertThat(corpoEnviado()).isEqualTo(json("{\"blocking\":true,\"timer\":null}"));
     }
 
     @Test
@@ -210,7 +215,7 @@ class PiholeServiceTest {
 
         assertThatThrownBy(() -> servico(SENHA).adicionarDominio(new NovoDominio(" x.com ", TipoDominio.BLOQUEADO, FormaDominio.EXATO, "")))
                 .isInstanceOf(RegraDeNegocioException.class).hasMessage("Esse item já está cadastrado no Pi-hole");
-        assertThat(pedidos.getLast().corpo()).contains("\"domain\":\"x.com\"");
+        assertThat(corpoEnviado()).isEqualTo(json("{\"domain\":\"x.com\",\"comment\":null,\"enabled\":true}"));
     }
 
     @Test
@@ -230,7 +235,8 @@ class PiholeServiceTest {
         var dominio = servico.alterarDominio(7, new AlteracaoDominio(false, "novo"));
         assertThat(dominio.ativo()).isFalse();
         assertThat(dominio.forma()).isEqualTo(FormaDominio.REGEX);
-        assertThat(pedidos.getLast().corpo()).contains("\"groups\":[0,2]").contains("\"enabled\":false");
+        assertThat(corpoEnviado()).isEqualTo(json("""
+                {"type":"deny","kind":"regex","comment":"novo","groups":[0,2],"enabled":false}"""));
 
         servico.removerDominio(7);
         assertThat(pedidos.getLast().metodo()).isEqualTo("DELETE");
@@ -250,10 +256,26 @@ class PiholeServiceTest {
         var servico = servico(SENHA);
 
         servico.alterarLista(1, new PiholeDtos.AlteracaoLista(false, null));
-        assertThat(pedidos.getLast().corpo()).contains("\"comment\":\"da casa\"").contains("\"enabled\":false");
+        assertThat(corpoEnviado()).isEqualTo(json("""
+                {"type":"block","comment":"da casa","groups":[0],"enabled":false}"""));
 
         servico.alterarLista(1, new PiholeDtos.AlteracaoLista(true, " "));
-        assertThat(pedidos.getLast().corpo()).contains("\"comment\":null");
+        assertThat(corpoEnviado()).isEqualTo(json("""
+                {"type":"block","comment":null,"groups":[0],"enabled":true}"""));
+    }
+
+    @Test
+    void novaListaMandaOEnderecoSemEspacosEOComentario() {
+        responder("POST /api/lists", """
+                {"lists":[{"id":2,"address":"https://exemplo.com/nova.txt","type":"allow","comment":"teste","groups":[0],
+                  "enabled":true}],"processed":{"success":[{"item":"x"}],"errors":[]}}
+                """);
+
+        servico(SENHA).adicionarLista(new PiholeDtos.NovaLista(" https://exemplo.com/nova.txt ", TipoLista.PERMISSAO, " teste "));
+
+        assertThat(pedidos.getLast().consultaCrua()).isEqualTo("type=allow");
+        assertThat(corpoEnviado()).isEqualTo(json("""
+                {"address":"https://exemplo.com/nova.txt","comment":"teste","enabled":true}"""));
     }
 
     @Test

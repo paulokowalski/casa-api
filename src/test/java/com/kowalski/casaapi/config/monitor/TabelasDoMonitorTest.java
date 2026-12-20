@@ -52,6 +52,33 @@ class TabelasDoMonitorTest {
     }
 
     @Test
+    void comandoRodaComAsTabelasProntas() {
+        AtomicInteger gravacoes = new AtomicInteger();
+
+        falhandoAs(0).executar(gravacoes::incrementAndGet);
+
+        assertThat(gravacoes).hasValue(1);
+    }
+
+    @Test
+    void comandoComOBancoForaDa503SemRodar() {
+        AtomicInteger gravacoes = new AtomicInteger();
+
+        assertThatThrownBy(() -> falhandoAs(1).executar(gravacoes::incrementAndGet))
+                .isInstanceOf(ServicoIndisponivelException.class);
+        assertThat(gravacoes).hasValue(0);
+    }
+
+    @Test
+    void erroDoBancoNoComandoViraServicoIndisponivel() {
+        var erro = new DataAccessResourceFailureException("caiu no meio");
+
+        assertThatThrownBy(() -> falhandoAs(0).executar(() -> { throw erro; }))
+                .isInstanceOf(ServicoIndisponivelException.class)
+                .hasCause(erro);
+    }
+
+    @Test
     void consultaComAsTabelasProntasDevolveOResultado() {
         assertThat(falhandoAs(0).consultar(() -> 42)).isEqualTo(42);
     }

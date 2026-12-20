@@ -40,7 +40,7 @@ class MonitorHostTest {
                 raiz.resolve("hostname").toString(), List.of(), null, null, null), java.time.Clock.systemDefaultZone());
         var inst = leitor.instantaneo();
 
-        assertThat(inst.pressao()).isEqualTo(new LeitorSistema.Pressao(1.5, 0.25, 0.10, 3.0, 2.0));
+        assertThat(inst.pressao()).isEqualTo(new LeiturasDoSistema.Pressao(1.5, 0.25, 0.10, 3.0, 2.0));
         assertThat(inst.gpuPct()).isEqualTo(37.0);
         assertThat(inst.clusters()).hasSize(2);
         assertThat(inst.clusters().get(1).nucleos()).containsExactly(4, 5);
@@ -62,10 +62,10 @@ class MonitorHostTest {
 
     @Test
     void semPsiNemGpuFicamNulos() {
-        assertThat(FormatoProc.parsePressao(List.of(), "some")).isNull();
-        assertThat(FormatoProc.parseCargaDevfreq(null)).isNull();
-        assertThat(FormatoProc.parseCargaDevfreq("lixo")).isNull();
-        assertThat(FormatoProc.parseCargaDevfreq("12")).isEqualTo(12.0);
+        assertThat(FormatoProc.parsePressao(List.of(), "some")).isEmpty();
+        assertThat(FormatoProc.parseCargaDevfreq("lixo")).isEmpty();
+        assertThat(FormatoProc.parseCargaDevfreq("12")).contains(12.0);
+        assertThat(FormatoProc.parseCargaDevfreq("35@500000000Hz")).contains(35.0);
     }
 
     @Test
@@ -77,8 +77,8 @@ class MonitorHostTest {
                 "8 48 sdd 130 0 900 1300 60 0 500 600 0 2250 1900 0 0 0 0"));
         assertThat(antes).containsOnlyKeys("sdd");
 
-        var a = new LeitorSistema.Contadores(0, new LeitorSistema.CpuTempos(1, 1, 0), List.of(), Map.of(), 0, 0, antes, 10);
-        var d = new LeitorSistema.Contadores(1_000_000_000L, new LeitorSistema.CpuTempos(2, 2, 0), List.of(), Map.of(), 0, 0, depois, 7);
+        var a = new LeiturasDoSistema.Contadores(0, new LeiturasDoSistema.CpuTempos(1, 1, 0), List.of(), Map.of(), 0, 0, antes, 10);
+        var d = new LeiturasDoSistema.Contadores(1_000_000_000L, new LeiturasDoSistema.CpuTempos(2, 2, 0), List.of(), Map.of(), 0, 0, depois, 7);
 
         assertThat(d.latenciaDiscosMs(a)).isCloseTo(10.0, within(0.001));
         assertThat(d.ocupacaoMaxDiscosPct(a)).isCloseTo(25.0, within(0.001));

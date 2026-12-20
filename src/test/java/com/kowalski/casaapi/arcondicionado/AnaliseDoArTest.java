@@ -295,7 +295,7 @@ class AnaliseDoArTest {
             m.addAll(quartoSeguido(3, 1, "cool", 23, 24));
             m.add(quarto(0, "unavailable", null, null));
 
-            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, m);
+            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, m).orElseThrow();
 
             assertThat(d.resumo()).isEqualTo(new ArCondicionadoDtos.ResumoDia(HOJE, QUARTO, "Quarto", 6, 3, 11, 23.0, 27.0, null));
             assertThat(d.noMaximo()).containsExactly(new Periodo(AGORA.minusMinutes(6), AGORA.minusMinutes(3), 3));
@@ -313,7 +313,7 @@ class AnaliseDoArTest {
                 m.add(new Minuto(em, em, new Leitura(QUARTO, "Quarto", "cool", 23.0, 25.0, null, i < 10 ? null : 1200.0)));
             }
 
-            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, m);
+            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, m).orElseThrow();
 
             assertThat(d.resumo().kwh()).isEqualTo(0.4);
             assertThat(d.pontos().getFirst().potencia()).isNull();
@@ -322,16 +322,14 @@ class AnaliseDoArTest {
 
         @Test
         void pontoComModoDesconhecidoFicaSemValorDeLigado() {
-            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, List.of(quarto(0, "unknown", 23.0, 25.0)));
+            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, List.of(quarto(0, "unknown", 23.0, 25.0))).orElseThrow();
 
             assertThat(d.pontos()).containsExactly(new Ponto("15:00", null, 23.0, 25.0, Esforco.SEM_DADOS, null));
         }
 
         @Test
         void semMinutosNoDiaNaoHaResumo() {
-            DiaDoAparelho d = AnaliseDoAr.dia(HOJE, List.of());
-
-            assertThat(d).isNull();
+            assertThat(AnaliseDoAr.dia(HOJE, List.of())).isEmpty();
         }
     }
 

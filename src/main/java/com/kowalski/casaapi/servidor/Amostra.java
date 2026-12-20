@@ -12,13 +12,13 @@ public record Amostra(LocalDateTime coletadoEm, int intervaloSeg,
                       double discoLeituraBps, double discoEscritaBps,
                       Double psiCpu, Double psiMemoria, Double psiIo, Double gpuPct, Double cpuLimitePct,
                       Double discoLatenciaMs, Double discoOcupacaoPct, long redeErros) {
-    public static Amostra de(LocalDateTime coletadoEm, LeitorSistema.Contadores antes, LeitorSistema.Contadores atual,
-                             LeitorSistema.Instantaneo inst) {
+    public static Amostra de(LocalDateTime coletadoEm, LeiturasDoSistema.Contadores antes, LeiturasDoSistema.Contadores atual,
+                             LeiturasDoSistema.Instantaneo inst) {
         double seg = atual.segundosDesde(antes);
         long rx = 0;
         long tx = 0;
         for (var e : atual.rede().entrySet()) {
-            LeitorSistema.Trafego anterior = antes.rede().get(e.getKey());
+            LeiturasDoSistema.Trafego anterior = antes.rede().get(e.getKey());
             if (anterior == null) continue;
             rx += Math.max(e.getValue().recebidos() - anterior.recebidos(), 0);
             tx += Math.max(e.getValue().enviados() - anterior.enviados(), 0);

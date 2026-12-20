@@ -85,7 +85,7 @@ public class FiltroRepository {
         @SuppressWarnings("unchecked")
         List<Tuple> linhas = consulta.getResultList();
         return linhas.stream()
-                .map(linha -> new FiltroResponse(String.valueOf(linha.get(0)), (String) linha.get(1)))
+                .map(linha -> new FiltroResponse(String.valueOf(linha.get(0)), linha.get(1, String.class)))
                 .toList();
     }
 }

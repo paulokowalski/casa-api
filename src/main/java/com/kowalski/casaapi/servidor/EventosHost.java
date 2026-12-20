@@ -22,7 +22,6 @@ import java.util.Set;
 import static com.kowalski.casaapi.servidor.LeitorHost.em;
 import static com.kowalski.casaapi.servidor.LeitorHost.inteiro;
 import static com.kowalski.casaapi.servidor.LeitorHost.lista;
-import static com.kowalski.casaapi.servidor.LeitorHost.local;
 import static com.kowalski.casaapi.servidor.LeitorHost.logico;
 import static com.kowalski.casaapi.servidor.LeitorHost.texto;
 
@@ -34,10 +33,6 @@ public final class EventosHost {
     public static final String ERRO = "erro";
 
     static final int LEITURAS_PARA_QUEDA = 2;
-
-    static final Duration VPN_OCIOSO = Duration.ofMinutes(5);
-    static final Duration VPN_HANDSHAKE_RECENTE = Duration.ofMinutes(3);
-    static final Duration VPN_APARELHO_NOVO = Duration.ofDays(7);
 
     public record Evento(LocalDateTime quando, String tipo, String chave, String nivel, String mensagem) {
     }
@@ -51,70 +46,8 @@ public final class EventosHost {
         private Boolean reboot;
         private int leiturasSemInternet;
         private LocalDateTime internetCaiuEm;
-        private Map<String, AcessoVpn> vpn = new HashMap<>();
-        private boolean inicializado;
-    }
-
-    private static final class AcessoVpn {
-        private long recebidos;
-        private long enviados;
-        private String handshake;
-        private boolean acessando;
-        private LocalDateTime inicio;
-        private LocalDateTime ultimoTrafego;
-        private long bytes;
-
-        private static AcessoVpn lido(Object aparelho) {
-            AcessoVpn a = new AcessoVpn();
-            a.recebidos = naoNulo(inteiro(em(aparelho, "recebidos")));
-            a.enviados = naoNulo(inteiro(em(aparelho, "enviados")));
-            a.handshake = texto(em(aparelho, "ultimoHandshake"));
-            return a;
-        }
-
-        private void primeiraLeitura(LocalDateTime agora) {
-            LocalDateTime hs = local(handshake);
-            if (hs != null && !hs.isBefore(agora.minus(VPN_HANDSHAKE_RECENTE))) {
-                acessando = true;
-                ultimoTrafego = agora;
-            }
-        }
-
-        private void continuar(AcessoVpn antes, String id, String desc, NovosEventos novos) {
-            acessando = antes.acessando;
-            inicio = antes.inicio;
-            ultimoTrafego = antes.ultimoTrafego;
-            bytes = antes.bytes;
-            long delta = (recebidos >= antes.recebidos ? recebidos - antes.recebidos : recebidos)
-                    + (enviados >= antes.enviados ? enviados - antes.enviados : enviados);
-            boolean trafego = delta > 0 || (handshake != null && !handshake.equals(antes.handshake));
-            if (trafego) comTrafego(delta, id, desc, novos);
-            else if (acessando && ultimoTrafego != null && !ultimoTrafego.isAfter(novos.agora.minus(VPN_OCIOSO)))
-                parouDeAcessar(id, desc, novos);
-        }
-
-        private void comTrafego(long delta, String id, String desc, NovosEventos novos) {
-            if (!acessando) {
-                acessando = true;
-                inicio = novos.agora;
-                bytes = 0;
-                novos.estado("tailscale", "inicio|" + id, INFO, desc + " começou a acessar o servidor pela VPN");
-            }
-            bytes += delta;
-            ultimoTrafego = novos.agora;
-        }
-
-        private void parouDeAcessar(String id, String desc, NovosEventos novos) {
-            String detalhe = inicio == null
-                    ? "%s trocados desde que a API subiu".formatted(tamanho(bytes))
-                    : "%d min, %s trocados".formatted(
-                            Math.max(Duration.between(inicio, ultimoTrafego).toMinutes(), 1), tamanho(bytes));
-            novos.estado("tailscale", "fim|" + id, INFO,
-                    "%s parou de acessar o servidor pela VPN (%s)".formatted(desc, detalhe));
-            acessando = false;
-            inicio = null;
-            bytes = 0;
-        }
+        Map<String, AcessosVpn.Acesso> vpn = new HashMap<>();
+        boolean inicializado;
     }
 
     private EventosHost() {
@@ -122,7 +55,7 @@ public final class EventosHost {
 
     public static List<Evento> calcular(LocalDateTime agora, Map<String, Object> h, Estado estado) {
         List<Evento> eventos = new ArrayList<>();
-        comDataPropria(h, eventos);
+        EventosComDataPropria.adicionar(h, eventos);
         mudancas(agora, h, estado, eventos);
         return eventos;
     }
@@ -130,50 +63,6 @@ public final class EventosHost {
     public static Evento boot(long bootEpoch) {
         LocalDateTime quando = LocalDateTime.ofInstant(Instant.ofEpochSecond(bootEpoch), ZoneId.systemDefault());
         return new Evento(quando, "boot", "boot|" + bootEpoch, ATENCAO, "Servidor ligado (reinício)");
-    }
-
-    private static void comDataPropria(Map<String, Object> h, List<Evento> eventos) {
-        loginsSsh(h, eventos);
-        backup(h, eventos);
-        kernel(h, eventos);
-    }
-
-    private static void loginsSsh(Map<String, Object> h, List<Evento> eventos) {
-        for (Object l : lista(h.get("loginsSsh"))) {
-            LocalDateTime quando = local(em(l, "quando"));
-            if (quando == null) continue;
-            String origem = texto(em(l, "origem"));
-            eventos.add(new Evento(quando, "ssh", "ssh|" + texto(em(l, "quando")) + "|" + origem, INFO,
-                    "Login SSH de %s vindo de %s (%s)".formatted(texto(em(l, "usuario")), origem, texto(em(l, "metodo")))));
-        }
-    }
-
-    private static void backup(Map<String, Object> h, List<Evento> eventos) {
-        Object exec = em(h, "backup", "ultimaExecucao");
-        LocalDateTime inicio = local(em(exec, "inicio"));
-        LocalDateTime fim = local(em(exec, "fim"));
-        if (inicio == null || fim == null || fim.isBefore(inicio) || Boolean.TRUE.equals(logico(em(exec, "rodandoAgora")))) return;
-        boolean ok = Boolean.TRUE.equals(logico(em(exec, "sucesso")));
-        long minutos = Duration.between(inicio, fim).toMinutes();
-        Long falhas = inteiro(em(exec, "falhas"));
-        eventos.add(new Evento(fim, "backup", "backup|" + texto(em(exec, "inicio")), ok ? SUCESSO : ERRO,
-                ok ? "Backup concluído em %d min".formatted(minutos)
-                        : "Backup terminou com %s falha(s) — veja journalctl -u backup-servidor"
-                        .formatted(falhas == null ? "?" : falhas)));
-    }
-
-    private static void kernel(Map<String, Object> h, List<Evento> eventos) {
-        for (Object o : lista(em(h, "kernel", "ultimos"))) {
-            String linha = texto(o);
-            if (linha == null || linha.isBlank()) continue;
-            int espaco = linha.indexOf(' ');
-            LocalDateTime quando = espaco > 0 ? local(linha.substring(0, espaco)) : null;
-            if (quando == null) continue;
-            String msg = linha.substring(espaco + 1);
-            int k = msg.indexOf("kernel: ");
-            if (k >= 0) msg = msg.substring(k + 8);
-            eventos.add(new Evento(quando, "kernel", "kernel|" + hash(linha), ERRO, "Kernel: " + msg));
-        }
     }
 
     private record Leitura(Set<String> alertas, Map<String, Boolean> servicos, Map<String, Boolean> montagens,
@@ -215,32 +104,11 @@ public final class EventosHost {
         }
     }
 
-    private static final class NovosEventos {
-        private final LocalDateTime agora;
-        private final String minuto;
-        private final List<Evento> eventos;
-
-        private NovosEventos(LocalDateTime agora, List<Evento> eventos) {
-            this.agora = agora;
-            this.minuto = agora.truncatedTo(ChronoUnit.MINUTES).toString();
-            this.eventos = eventos;
-        }
-
-        private void estado(String tipo, String sujeito, String nivel, String mensagem) {
-            eventos.add(EventosHost.estado(agora, minuto, tipo, sujeito, nivel, mensagem));
-        }
-
-        private void mudou(String tipo, String sujeito, Boolean antes, boolean agoraOk, String falha, String voltou) {
-            if (Boolean.TRUE.equals(antes) && !agoraOk) estado(tipo, sujeito, ERRO, falha);
-            if (Boolean.FALSE.equals(antes) && agoraOk) estado(tipo, sujeito, SUCESSO, voltou);
-        }
-    }
-
     private static void mudancas(LocalDateTime agora, Map<String, Object> h, Estado e, List<Evento> eventos) {
         Leitura atual = Leitura.de(h);
         NovosEventos novos = new NovosEventos(agora, eventos);
         if (e.inicializado) compararComAnterior(atual, e, novos);
-        acessosVpn(h, e, novos);
+        AcessosVpn.registrar(h, e, novos);
         internet(atual.internet(), e, novos);
         guardar(atual, e);
     }
@@ -301,47 +169,6 @@ public final class EventosHost {
         e.inicializado = true;
     }
 
-    private static void acessosVpn(Map<String, Object> h, Estado e, NovosEventos novos) {
-        Object ts = em(h, "rede", "tailscale");
-        if (!(em(ts, "aparelhos") instanceof List<?> aparelhos)) return;
-        String eu = texto(em(ts, "usuario"));
-        Map<String, AcessoVpn> atual = new HashMap<>();
-        for (Object a : aparelhos) {
-            String id = texto(em(a, "id"));
-            if (id == null) continue;
-            String desc = descricaoAparelho(a, eu);
-            avisarAparelhoNovo(a, id, desc, novos);
-            AcessoVpn agora = AcessoVpn.lido(a);
-            AcessoVpn antes = e.vpn.get(id);
-            if (antes == null && !e.inicializado) agora.primeiraLeitura(novos.agora);
-            else agora.continuar(antes == null ? new AcessoVpn() : antes, id, desc, novos);
-            atual.put(id, agora);
-        }
-        e.vpn = atual;
-    }
-
-    private static void avisarAparelhoNovo(Object a, String id, String desc, NovosEventos novos) {
-        LocalDateTime criado = local(em(a, "criado"));
-        if (criado != null && criado.isAfter(novos.agora.minus(VPN_APARELHO_NOVO))) {
-            novos.eventos.add(new Evento(criado, "tailscale", "tailscale-novo|" + id, ATENCAO,
-                    "Aparelho novo na rede Tailscale: " + desc));
-        }
-    }
-
-    private static String descricaoAparelho(Object a, String eu) {
-        String nome = Objects.toString(texto(em(a, "nome")), "aparelho sem nome");
-        List<String> partes = new ArrayList<>();
-        if (texto(em(a, "so")) != null && !texto(em(a, "so")).isBlank()) partes.add(texto(em(a, "so")));
-        if (texto(em(a, "ip")) != null) partes.add(texto(em(a, "ip")));
-        String dono = texto(em(a, "dono"));
-        if (dono != null && !dono.equals(eu)) partes.add("de " + dono);
-        return partes.isEmpty() ? nome : nome + " (" + String.join(" · ", partes) + ")";
-    }
-
-    private static long naoNulo(Long v) {
-        return v == null ? 0 : v;
-    }
-
     static String tamanho(long bytes) {
         String[] unidades = {"B", "KB", "MB", "GB", "TB"};
         double v = bytes;
@@ -353,7 +180,7 @@ public final class EventosHost {
         return i == 0 ? bytes + " B" : String.format(Locale.forLanguageTag("pt-BR"), "%.1f %s", v, unidades[i]);
     }
 
-    private static Evento estado(LocalDateTime quando, String minuto, String tipo, String sujeito, String nivel, String msg) {
+    static Evento estado(LocalDateTime quando, String minuto, String tipo, String sujeito, String nivel, String msg) {
         return new Evento(quando, tipo, tipo + "|" + nivel + "|" + minuto + "|" + hash(Objects.toString(sujeito, "")), nivel, msg);
     }
 

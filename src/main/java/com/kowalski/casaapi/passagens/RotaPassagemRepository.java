@@ -16,14 +16,14 @@ public class RotaPassagemRepository {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    public Long inserir(Map<String, Object> cfg) {
+    public Long inserir(RotaConfigurada cfg) {
         return jdbc.queryForObject("""
                 INSERT INTO passagens.rota (nome, ordem, ativa, config, atualizado_em)
                 VALUES (:nome, (SELECT COALESCE(MAX(ordem), -1) + 1 FROM passagens.rota), :ativa, CAST(:config AS jsonb), now())
                 RETURNING id""", parametros(cfg), Long.class);
     }
 
-    public void atualizar(long id, Map<String, Object> cfg) {
+    public void atualizar(long id, RotaConfigurada cfg) {
         jdbc.update("""
                 UPDATE passagens.rota SET nome = :nome, ativa = :ativa, config = CAST(:config AS jsonb), atualizado_em = now()
                 WHERE id = :id""", parametros(cfg).addValue("id", id));
@@ -63,9 +63,9 @@ public class RotaPassagemRepository {
                 new MapSqlParameterSource("id", id), (rs, _) -> PassagensRepository.json(rs.getString(1))).getFirst();
     }
 
-    private static MapSqlParameterSource parametros(Map<String, Object> cfg) {
-        return new MapSqlParameterSource("nome", cfg.get("nome"))
-                .addValue("ativa", cfg.get("ativa"))
+    private static MapSqlParameterSource parametros(RotaConfigurada cfg) {
+        return new MapSqlParameterSource("nome", cfg.nome())
+                .addValue("ativa", cfg.ativa())
                 .addValue("config", JsonMapper.shared().writeValueAsString(cfg));
     }
 }

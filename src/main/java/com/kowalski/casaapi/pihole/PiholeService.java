@@ -1,8 +1,5 @@
 package com.kowalski.casaapi.pihole;
 
-import com.kowalski.casaapi.comum.RegraDeNegocioException;
-import com.kowalski.casaapi.comum.ServicoIndisponivelException;
-import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoDominio;
 import com.kowalski.casaapi.pihole.PiholeDtos.AlteracaoLista;
 import com.kowalski.casaapi.pihole.PiholeDtos.Aparelho;
@@ -27,12 +24,14 @@ import tools.jackson.databind.JsonNode;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.function.Function;
+
+import static com.kowalski.casaapi.pihole.ConversaoDaGerencia.comentario;
+import static com.kowalski.casaapi.pihole.ConversaoDaGerencia.comentarioNovoOuAtual;
+import static com.kowalski.casaapi.pihole.ConversaoDaGerencia.porId;
+import static com.kowalski.casaapi.pihole.ConversaoDaGerencia.primeiro;
+import static com.kowalski.casaapi.pihole.LeiturasEmParalelo.esperar;
+import static com.kowalski.casaapi.pihole.LeiturasEmParalelo.iniciar;
 
 @Service
 @RequiredArgsConstructor
@@ -108,15 +107,13 @@ public class PiholeService {
     }
 
     public Bloqueio alterarBloqueio(PedidoBloqueio pedido) {
-        Map<String, Object> corpo = new HashMap<>();
-        corpo.put("blocking", pedido.ligado());
-        corpo.put("timer", pedido.ligado() ? null : pedido.segundos());
+        var corpo = new CorposDoPihole.Bloqueio(pedido.ligado(), pedido.ligado() ? null : pedido.segundos());
         return ConversaoPihole.bloqueio(pihole.enviar(HttpMethod.POST, u -> u.path("/dns/blocking").build(), corpo));
     }
 
     public ResultadoAcao atualizarListas() {
         String saida = pihole.executarDemorado("/action/gravity");
-        return new ResultadoAcao("Listas de bloqueio atualizadas", ConversaoPihole.ultimasLinhas(saida));
+        return new ResultadoAcao("Listas de bloqueio atualizadas", ConversaoDaGerencia.ultimasLinhas(saida));
     }
 
     public ResultadoAcao reiniciarDns() {
@@ -129,32 +126,25 @@ public class PiholeService {
     }
 
     public List<Dominio> dominios() {
-        return ConversaoPihole.dominiosDaLista(pihole.ler("/domains"));
+        return ConversaoDaGerencia.dominiosDaLista(pihole.ler("/domains"));
     }
 
     public Dominio adicionarDominio(NovoDominio novo) {
-        Map<String, Object> corpo = new HashMap<>();
-        corpo.put("domain", novo.dominio().strip());
-        corpo.put("comment", comentario(novo.comentario()));
-        corpo.put("enabled", true);
+        var corpo = new CorposDoPihole.DominioNovo(novo.dominio().strip(), comentario(novo.comentario()), true);
         JsonNode resposta = pihole.enviar(HttpMethod.POST,
                 u -> u.path("/domains/{tipo}/{forma}").build(novo.tipo().noPihole, novo.forma().noPihole), corpo);
-        return primeiro(resposta, "domains", ConversaoPihole::dominio);
+        return primeiro(resposta, "domains", ConversaoDaGerencia::dominio);
     }
 
     public Dominio alterarDominio(long id, AlteracaoDominio alteracao) {
         JsonNode atual = dominioDoPihole(id);
         String tipo = atual.path("type").stringValue();
         String forma = atual.path("kind").stringValue();
-        Map<String, Object> corpo = new HashMap<>();
-        corpo.put("type", tipo);
-        corpo.put("kind", forma);
-        corpo.put("comment", comentarioNovoOuAtual(alteracao.comentario(), atual));
-        corpo.put("groups", atual.path("groups"));
-        corpo.put("enabled", alteracao.ativo());
+        var corpo = new CorposDoPihole.DominioAlterado(tipo, forma, comentarioNovoOuAtual(alteracao.comentario(), atual),
+                atual.path("groups"), alteracao.ativo());
         JsonNode resposta = pihole.enviar(HttpMethod.PUT, u -> u.path("/domains/{tipo}/{forma}/{dominio}")
                 .build(tipo, forma, atual.path("domain").stringValue()), corpo);
-        return primeiro(resposta, "domains", ConversaoPihole::dominio);
+        return primeiro(resposta, "domains", ConversaoDaGerencia::dominio);
     }
 
     public void removerDominio(long id) {
@@ -164,30 +154,24 @@ public class PiholeService {
     }
 
     public List<Lista> listas() {
-        return ConversaoPihole.listas(pihole.ler("/lists"));
+        return ConversaoDaGerencia.listas(pihole.ler("/lists"));
     }
 
     public Lista adicionarLista(NovaLista nova) {
-        Map<String, Object> corpo = new HashMap<>();
-        corpo.put("address", nova.endereco().strip());
-        corpo.put("comment", comentario(nova.comentario()));
-        corpo.put("enabled", true);
+        var corpo = new CorposDoPihole.ListaNova(nova.endereco().strip(), comentario(nova.comentario()), true);
         JsonNode resposta = pihole.enviar(HttpMethod.POST,
                 u -> u.path("/lists").queryParam("type", nova.tipo().noPihole).build(), corpo);
-        return primeiro(resposta, "lists", ConversaoPihole::lista);
+        return primeiro(resposta, "lists", ConversaoDaGerencia::lista);
     }
 
     public Lista alterarLista(long id, AlteracaoLista alteracao) {
         JsonNode atual = listaDoPihole(id);
         String tipo = atual.path("type").stringValue();
-        Map<String, Object> corpo = new HashMap<>();
-        corpo.put("type", tipo);
-        corpo.put("comment", comentarioNovoOuAtual(alteracao.comentario(), atual));
-        corpo.put("groups", atual.path("groups"));
-        corpo.put("enabled", alteracao.ativa());
+        var corpo = new CorposDoPihole.ListaAlterada(tipo, comentarioNovoOuAtual(alteracao.comentario(), atual),
+                atual.path("groups"), alteracao.ativa());
         JsonNode resposta = pihole.enviar(HttpMethod.PUT, u -> u.path("/lists/{endereco}").queryParam("type", tipo)
                 .build(atual.path("address").stringValue()), corpo);
-        return primeiro(resposta, "lists", ConversaoPihole::lista);
+        return primeiro(resposta, "lists", ConversaoDaGerencia::lista);
     }
 
     public void removerLista(long id) {
@@ -202,43 +186,5 @@ public class PiholeService {
 
     private JsonNode listaDoPihole(long id) {
         return porId(pihole.ler("/lists").path("lists"), id, "Lista não encontrada no Pi-hole");
-    }
-
-    private static JsonNode porId(JsonNode itens, long id, String mensagem) {
-        return itens.values().stream().filter(i -> i.path("id").isNumber() && i.path("id").asLong() == id).findFirst()
-                .orElseThrow(() -> new RecursoNaoEncontradoException(mensagem));
-    }
-
-    private static <T> T primeiro(JsonNode resposta, String campo, Function<JsonNode, T> converter) {
-        String erro = ConversaoPihole.erroAoGravar(resposta);
-        if (erro != null) throw new RegraDeNegocioException(erro);
-        JsonNode itens = resposta.path(campo);
-        if (itens.isEmpty()) throw new ServicoIndisponivelException("O Pi-hole gravou, mas não devolveu o item", null);
-        return converter.apply(itens.values().iterator().next());
-    }
-
-    private static String comentarioNovoOuAtual(String novo, JsonNode atual) {
-        if (novo != null) return comentario(novo);
-        return atual.path("comment").isString() ? atual.path("comment").stringValue() : null;
-    }
-
-    private static String comentario(String comentario) {
-        return comentario == null || comentario.isBlank() ? null : comentario.strip();
-    }
-
-    private static <T> Future<T> iniciar(ExecutorService paralelo, Callable<T> leitura) {
-        return paralelo.submit(leitura);
-    }
-
-    private static <T> T esperar(Future<T> leitura) {
-        try {
-            return leitura.get();
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof RuntimeException erro) throw erro;
-            throw new ServicoIndisponivelException("Pi-hole indisponível no momento", e.getCause());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ServicoIndisponivelException("Leitura do Pi-hole interrompida", e);
-        }
     }
 }

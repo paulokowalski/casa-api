@@ -17,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -123,7 +124,7 @@ public class MinhaAgendaService {
     private void aplicar(Compromisso c, CompromissoInput d) {
         if (d.data().isAfter(LocalDate.now(relogio).plusYears(ANOS_A_FRENTE)))
             throw new RegraDeNegocioException("A data pode ser até " + ANOS_A_FRENTE + " anos à frente");
-        LocalDate dataFim = fimDoPeriodo(d);
+        LocalDate dataFim = fimDoPeriodo(d).orElse(null);
         LocalTime hora = dataFim == null ? d.hora() : null;
         boolean alertaComHora = d.alerta() == Alerta.NA_HORA || d.alerta() == Alerta.UMA_HORA_ANTES;
         if (dataFim != null && alertaComHora)
@@ -140,12 +141,12 @@ public class MinhaAgendaService {
         c.alteradoEm(relogio.instant());
     }
 
-    private static LocalDate fimDoPeriodo(CompromissoInput d) {
-        if (d.dataFim() == null || d.dataFim().equals(d.data())) return null;
+    private static Optional<LocalDate> fimDoPeriodo(CompromissoInput d) {
+        if (d.dataFim() == null || d.dataFim().equals(d.data())) return Optional.empty();
         if (d.dataFim().isBefore(d.data())) throw new RegraDeNegocioException("O último dia vem antes do primeiro");
         if (ChronoUnit.DAYS.between(d.data(), d.dataFim()) >= DIAS_POR_PERIODO)
             throw new RegraDeNegocioException("Um período pode ter até " + DIAS_POR_PERIODO + " dias");
-        return d.dataFim();
+        return Optional.of(d.dataFim());
     }
 
     private Compromisso meu(UUID id) {

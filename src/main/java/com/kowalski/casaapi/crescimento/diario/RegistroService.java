@@ -16,7 +16,6 @@ import com.kowalski.casaapi.crescimento.identidade.DiretorioUsuarios;
 import com.kowalski.casaapi.crescimento.medida.Medicao;
 import com.kowalski.casaapi.crescimento.medida.MedicaoRepository;
 import com.kowalski.casaapi.crescimento.medida.MedicaoService;
-import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +27,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class RegistroService {
 
     private static final String LUGAR_OCUPADO = "Este lugar do álbum já tem um registro; altere o existente";
@@ -39,15 +37,28 @@ public class RegistroService {
     private final MedicaoRepository medicaoRepository;
     private final FotoService fotos;
     private final AcessoFamilia acesso;
-    private final DiretorioUsuarios usuarios;
     private final Clock relogio;
+    private final RespostaDoRegistro respostas;
+
+    public RegistroService(RegistroRepository registros, CriancaService criancas, MedicaoService medicoes,
+                           MedicaoRepository medicaoRepository, FotoService fotos, AcessoFamilia acesso,
+                           DiretorioUsuarios usuarios, Clock relogio) {
+        this.registros = registros;
+        this.criancas = criancas;
+        this.medicoes = medicoes;
+        this.medicaoRepository = medicaoRepository;
+        this.fotos = fotos;
+        this.acesso = acesso;
+        this.relogio = relogio;
+        this.respostas = new RespostaDoRegistro(medicoes, medicaoRepository, fotos, usuarios);
+    }
 
     @Transactional(readOnly = true)
     public LinhaDoTempoResponse linhaDoTempo(UUID criancaId, TipoRegistro tipo, boolean soComFotos, int pagina, int tamanho) {
         Crianca c = criancas.carregar(criancaId, false);
         List<Registro> regs = registros.findByCriancaIdOrderByDataDescCriadoEmDesc(criancaId);
         List<Medicao> meds = medicaoRepository.findByCriancaIdOrderByDataAscCriadoEmAsc(criancaId);
-        Map<UUID, int[]> ganhos = ganhos(meds);
+        Map<UUID, int[]> ganhos = RegrasDoRegistro.ganhos(meds);
         Map<UUID, Medicao> medPorId = meds.stream().collect(Collectors.toMap(Medicao::getId, m -> m));
         Set<UUID> ligadas = regs.stream().map(Registro::getMedicaoId).filter(Objects::nonNull).collect(Collectors.toSet());
 
@@ -59,27 +70,23 @@ public class RegistroService {
         if (!soComFotos && (tipo == null || tipo == TipoRegistro.PESAGEM))
             meds.stream().filter(m -> !ligadas.contains(m.getId()))
                     .forEach(m -> todos.add(new Item(m.getData(), m.getCriadoEm(), null, m)));
-        Map<UUID, List<FotoResponse>> fotosDe;
-        List<Item> filtrados = todos;
-        if (soComFotos) {
-            fotosDe = fotos.doRegistros(regs.stream().map(Registro::getId).toList());
-            filtrados = todos.stream().filter(i -> !fotosDe.getOrDefault(i.reg().getId(), List.of()).isEmpty()).toList();
-        } else {
-            fotosDe = null;
-        }
+        Map<UUID, List<FotoResponse>> fotosDe = soComFotos ? fotos.doRegistros(regs.stream().map(Registro::getId).toList()) : null;
+        List<Item> filtrados = soComFotos
+                ? todos.stream().filter(i -> !fotosDe.getOrDefault(i.reg().getId(), List.of()).isEmpty()).toList()
+                : todos;
         filtrados = filtrados.stream().sorted(Comparator.comparing(Item::data).thenComparing(Item::criadoEm).reversed()).toList();
 
         int ini = Math.min(filtrados.size(), pagina * tamanho), fim = Math.min(filtrados.size(), ini + tamanho);
         List<Item> pag = filtrados.subList(ini, fim);
         List<Registro> regsPag = pag.stream().map(Item::reg).filter(Objects::nonNull).toList();
         Map<UUID, List<FotoResponse>> fotosPag = fotosDe != null ? fotosDe : fotos.doRegistros(regsPag.stream().map(Registro::getId).toList());
-        Map<Long, String> nomes = nomes(regsPag);
+        Map<Long, String> nomes = respostas.nomes(regsPag);
         List<ItemLinhaDoTempo> itens = pag.stream().map(i -> {
             Medicao m = i.reg() != null ? (i.reg().getMedicaoId() == null ? null : medPorId.get(i.reg().getMedicaoId())) : i.med();
             int[] g = m == null ? null : ganhos.get(m.getId());
-            RegistroResponse rr = i.reg() == null ? null : resposta(c, i.reg(), m, fotosPag.getOrDefault(i.reg().getId(), List.of()), nomes);
+            RegistroResponse rr = i.reg() == null ? null : respostas.resposta(c, i.reg(), m, fotosPag.getOrDefault(i.reg().getId(), List.of()), nomes);
             return new ItemLinhaDoTempo(i.reg() != null ? "REGISTRO" : "MEDICAO", i.reg() != null ? i.reg().getTipo() : TipoRegistro.PESAGEM,
-                    i.data(), Idade.dias(c.getNascimento(), i.data()), Idade.texto(c.getNascimento(), i.data()), mesDeVida(c, i.data()),
+                    i.data(), Idade.dias(c.getNascimento(), i.data()), Idade.texto(c.getNascimento(), i.data()), RegrasDoRegistro.mesDeVida(c, i.data()),
                     rr, i.reg() == null ? medicoes.resposta(c, m) : null, g == null ? null : g[0], g == null ? null : g[1]);
         }).toList();
         return new LinhaDoTempoResponse(itens, pagina, tamanho, filtrados.size(), fim < filtrados.size());
@@ -88,7 +95,7 @@ public class RegistroService {
     @Transactional(readOnly = true)
     public RegistroResponse buscar(UUID criancaId, UUID id) {
         Crianca c = criancas.carregar(criancaId, false);
-        return resposta(c, daCrianca(criancaId, id));
+        return respostas.resposta(c, daCrianca(criancaId, id));
     }
 
     @Transactional
@@ -130,7 +137,7 @@ public class RegistroService {
     public RegistroResponse salvar(Crianca c, Registro existente, RegistroInput d) {
         ConteudoDoRegistro conteudo = conteudo(c, existente, d);
         List<UUID> fotoIds = fotosEscolhidas(existente, d);
-        exigirFotosOuMedidas(d, conteudo, fotoIds);
+        RegrasDoRegistro.exigirFotosOuMedidas(d, conteudo, fotoIds);
         Instant agora = relogio.instant();
         Registro r = existente != null ? existente : Registro.novo(c.getId(), acesso.usuarioId(), agora);
         UUID medicaoId = medicoes.gravarDoRegistro(c, r.getMedicaoId(), d.data(), d.pesoKg(), d.comprimentoCm(), d.perimetroCm())
@@ -138,19 +145,16 @@ public class RegistroService {
         r.descrever(conteudo, medicaoId, agora);
         r = gravar(r);
         fotos.definirFotosDoRegistro(c, r.getId(), fotoIds);
-        return resposta(c, r);
+        return respostas.resposta(c, r);
     }
 
     private ConteudoDoRegistro conteudo(Crianca c, Registro existente, RegistroInput d) {
-        if (d.data().isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
+        LocalDate retorno = RegrasDoRegistro.retornoValidado(c, d);
         boolean consulta = d.tipo() == TipoRegistro.CONSULTA;
-        LocalDate retorno = consulta ? d.proximaConsulta() : null;
-        if (retorno != null && (retorno.isBefore(d.data()) || retorno.isAfter(d.data().plusYears(2))))
-            throw new RegraDeNegocioException("O retorno deve ser depois da consulta (até 2 anos)");
         String chave = d.albumChave() == null || d.albumChave().isBlank() ? null : d.albumChave().trim();
-        String titulo = chave == null ? null : tituloDoLugar(c, existente, chave, vazioViraNulo(d.albumTitulo()));
-        return new ConteudoDoRegistro(d.data(), d.tipo(), vazioViraNulo(d.texto()),
-                consulta ? vazioViraNulo(d.profissional()) : null, retorno, chave, titulo);
+        String titulo = chave == null ? null : tituloDoLugar(c, existente, chave, RegrasDoRegistro.vazioViraNulo(d.albumTitulo()));
+        return new ConteudoDoRegistro(d.data(), d.tipo(), RegrasDoRegistro.vazioViraNulo(d.texto()),
+                consulta ? RegrasDoRegistro.vazioViraNulo(d.profissional()) : null, retorno, chave, titulo);
     }
 
     private String tituloDoLugar(Crianca c, Registro existente, String chave, String tituloEspecial) {
@@ -173,15 +177,6 @@ public class RegistroService {
                 .map(FotoResponse::id).toList();
     }
 
-    private static void exigirFotosOuMedidas(RegistroInput d, ConteudoDoRegistro conteudo, List<UUID> fotoIds) {
-        boolean temMedida = d.pesoKg() != null || d.comprimentoCm() != null || d.perimetroCm() != null;
-        if (conteudo.albumChave() != null && fotoIds.isEmpty())
-            throw new RegraDeNegocioException("Escolha pelo menos uma foto para o álbum");
-        if (d.tipo() == TipoRegistro.PESAGEM && !temMedida) throw new RegraDeNegocioException("Informe pelo menos uma medida");
-        if (d.tipo() == TipoRegistro.MOMENTO && conteudo.texto() == null && fotoIds.isEmpty())
-            throw new RegraDeNegocioException("Escreva algo ou escolha uma foto");
-    }
-
     private Registro gravar(Registro r) {
         try {
             return registros.saveAndFlush(r);
@@ -192,43 +187,9 @@ public class RegistroService {
 
     @Transactional(readOnly = true)
     public Map<String, Registro> doAlbum(UUID criancaId) {
-        Map<String, Registro> r = new LinkedHashMap<>();
-        registros.findByCriancaIdAndAlbumChaveNotNull(criancaId).stream()
-                .sorted(Comparator.comparing(Registro::getData)).forEach(x -> r.put(x.getAlbumChave(), x));
-        return r;
-    }
-
-    private RegistroResponse resposta(Crianca c, Registro r) {
-        Medicao m = r.getMedicaoId() == null ? null : medicaoRepository.findById(r.getMedicaoId()).orElse(null);
-        return resposta(c, r, m, fotos.doRegistros(List.of(r.getId())).getOrDefault(r.getId(), List.of()), nomes(List.of(r)));
-    }
-
-    private RegistroResponse resposta(Crianca c, Registro r, Medicao m, List<FotoResponse> fs, Map<Long, String> nomes) {
-        AlbumRef album = r.getAlbumChave() == null ? null : CatalogoAlbum.lugar(r.getAlbumChave(), r.getAlbumTitulo())
-                .map(l -> new AlbumRef(l.chave(), l.titulo(), CatalogoAlbum.rotulo(l))).orElse(null);
-        return new RegistroResponse(r.getId(), r.getCriancaId(), r.getData(), Idade.dias(c.getNascimento(), r.getData()),
-                Idade.texto(c.getNascimento(), r.getData()), mesDeVida(c, r.getData()), r.getTipo(), r.getTexto(), r.getProfissional(),
-                r.getProximaConsulta(), album, m == null ? null : medicoes.resposta(c, m), fs, r.getCriadoPor(),
-                r.getCriadoPor() == null ? null : nomes.get(r.getCriadoPor()), r.getCriadoEm(), r.getAtualizadoEm());
-    }
-
-    private Map<Long, String> nomes(List<Registro> regs) {
-        Set<Long> ids = regs.stream().map(Registro::getCriadoPor).filter(Objects::nonNull).collect(Collectors.toSet());
-        return ids.isEmpty() ? Map.of() : usuarios.nomes(ids);
-    }
-
-    static Map<UUID, int[]> ganhos(List<Medicao> meds) {
-        Map<UUID, int[]> r = new HashMap<>();
-        Medicao ant = null;
-        for (Medicao m : meds.stream().filter(x -> x.getPesoKg() != null).sorted(Comparator.comparing(Medicao::getData)).toList()) {
-            if (ant != null) r.put(m.getId(), new int[]{(int) Math.round((m.getPesoKg() - ant.getPesoKg()) * 1000), Idade.dias(ant.getData(), m.getData())});
-            ant = m;
-        }
-        return r;
-    }
-
-    static int mesDeVida(Crianca c, LocalDate data) {
-        return Idade.mesesCompletos(c.getNascimento(), data);
+        return registros.findByCriancaIdAndAlbumChaveNotNull(criancaId).stream()
+                .sorted(Comparator.comparing(Registro::getData))
+                .collect(Collectors.toMap(Registro::getAlbumChave, x -> x, (_, depois) -> depois, LinkedHashMap::new));
     }
 
     private Registro daCrianca(UUID criancaId, UUID id) {
@@ -236,7 +197,4 @@ public class RegistroService {
                 .orElseThrow(() -> new NaoEncontradoException("Registro não encontrado"));
     }
 
-    private static String vazioViraNulo(String s) {
-        return s == null || s.isEmpty() ? null : s;
-    }
 }

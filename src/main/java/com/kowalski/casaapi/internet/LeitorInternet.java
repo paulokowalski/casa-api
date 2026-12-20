@@ -2,7 +2,6 @@ package com.kowalski.casaapi.internet;
 
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import com.kowalski.casaapi.servidor.LeitorHost;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -25,7 +24,6 @@ public class LeitorInternet {
     private final Path velocidade;
     private final Clock relogio;
 
-    @Autowired
     public LeitorInternet(MonitorProperties props, Clock relogio) {
         Path host = props.hostArquivo() == null ? null : Path.of(props.hostArquivo());
         this.internet = host == null ? null : host.resolveSibling("internet.json");
@@ -33,32 +31,25 @@ public class LeitorInternet {
         this.relogio = relogio;
     }
 
-    LeitorInternet(Path internet, Path velocidade, Clock relogio) {
-        this.internet = internet;
-        this.velocidade = velocidade;
-        this.relogio = relogio;
-    }
-
     public boolean habilitado() {
         return internet != null;
     }
 
-    public Map<String, Object> internet() {
+    public Optional<Map<String, Object>> internet() {
         return ler(internet);
     }
 
-    public Map<String, Object> velocidade() {
+    public Optional<Map<String, Object>> velocidade() {
         return ler(velocidade);
     }
 
     public Optional<Map<String, Object>> lerParaTela() {
-        Map<String, Object> i = internet();
-        if (i == null) return Optional.empty();
-        Map<String, Object> r = new LinkedHashMap<>(i);
-        r.put("desatualizado", desatualizado(i, relogio.instant()));
-        Map<String, Object> v = velocidade();
-        r.put("velocidade", v == null ? null : v.get("ultimo"));
-        return Optional.of(r);
+        return internet().map(i -> {
+            Map<String, Object> r = new LinkedHashMap<>(i);
+            r.put("desatualizado", desatualizado(i, relogio.instant()));
+            r.put("velocidade", velocidade().map(v -> v.get("ultimo")).orElse(null));
+            return r;
+        });
     }
 
     static boolean desatualizado(Map<String, Object> json, Instant agora) {
@@ -66,14 +57,14 @@ public class LeitorInternet {
         return lido == null || lido.toInstant().isBefore(agora.minus(VALIDADE));
     }
 
-    private static Map<String, Object> ler(Path arquivo) {
-        if (arquivo == null || !Files.isReadable(arquivo)) return null;
+    private static Optional<Map<String, Object>> ler(Path arquivo) {
+        if (arquivo == null || !Files.isReadable(arquivo)) return Optional.empty();
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> json = JsonMapper.shared().readValue(arquivo, Map.class);
-            return json;
+            return Optional.ofNullable(json);
         } catch (JacksonException _) {
-            return null;
+            return Optional.empty();
         }
     }
 }

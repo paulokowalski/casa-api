@@ -87,6 +87,6 @@ public class CriancaService {
         return new CriancaResponse(c.getId(), c.getFamiliaId(), c.getNome(), c.getNascimento(), c.getSexo(),
                 c.getIdadeGestacionalSemanas(), c.getPesoNascerKg(), c.getComprimentoNascerCm(), c.getPerimetroNascerCm(),
                 Idade.prematuro(c), Idade.dias(c.getNascimento(), hoje), Idade.diasCorrigidos(c, hoje),
-                Idade.texto(c.getNascimento(), hoje), c.getFotoId() == null ? null : fotos.resposta(c.getFotoId()), podeEditar);
+                Idade.texto(c.getNascimento(), hoje), c.getFotoId() == null ? null : fotos.resposta(c.getFotoId()).orElse(null), podeEditar);
     }
 }

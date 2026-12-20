@@ -627,6 +627,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
 
+### 10.1.16 — 20/12/2026
+
+Refatoração interna da API para deixar o código mais limpo. Nenhum endpoint muda e nada novo precisa ser aplicado no servidor.
+
+- Separadas em classes próprias as regras de Contas: período da conta e lançamentos que faltam.
+- Reorganizados os serviços do Crescimento: as regras e a resposta do registro do diário, os endereços e a limpeza de arquivos das fotos e o cálculo do ganho de peso ficaram em classes próprias.
+- Dividido o serviço do Pi-hole em partes menores: enums próprios (EstadoBloqueio, TipoDominio, FormaDominio, TipoLista, SituacaoLista), corpos das requisições, leitura do JSON e leituras em paralelo.
+- Reestruturada a coleta da Saúde do Servidor: leitura dos arquivos do sistema, frequências da CPU, acessos VPN, consultas do host e do servidor, montagem do agora e dos discos e novos eventos ficaram em classes separadas.
+- Separadas na Internet as consultas e o histórico de velocidade, e em Passagens a rota configurada.
+- Feitos ajustes de limpeza em Agenda, Ar-condicionado, Ventilação, Filtros e tabelas do monitor.
+- Atualizados os testes para a nova estrutura e criado o teste ArquivosDoSistemaTest.
+
 ### 10.1.15 — 18/12/2026
 
 Adiciona ao build a medição da cobertura de testes, sem mudar nada no funcionamento da API.

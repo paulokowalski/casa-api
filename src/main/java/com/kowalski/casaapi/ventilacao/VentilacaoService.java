@@ -45,10 +45,8 @@ public class VentilacaoService {
                 temperatura(recebida.soc()), temperatura(recebida.hds()), temperatura(recebida.nvme()),
                 limite(recebida.limiteSoc()), limite(recebida.limiteHds()), limite(recebida.limiteNvme()));
         LocalDateTime agora = LocalDateTime.now(relogio);
-        tabelas.consultar(() -> {
-            repository.gravar(agora.truncatedTo(ChronoUnit.MINUTES), agora.truncatedTo(ChronoUnit.SECONDS), l);
-            return null;
-        });
+        tabelas.executar(() ->
+                repository.gravar(agora.truncatedTo(ChronoUnit.MINUTES), agora.truncatedTo(ChronoUnit.SECONDS), l));
     }
 
     public VentilacaoResponse.Agora agora() {

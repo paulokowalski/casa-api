@@ -76,10 +76,10 @@ class LeitorProcessosTest {
 
     @Test
     void calculaCpuDoProcessoEntreDuasLeituras() {
-        var antes = amostra(0, List.of(new LeitorSistema.CpuTempos(1000, 800, 0), new LeitorSistema.CpuTempos(500, 400, 0)),
+        var antes = amostra(0, List.of(new LeiturasDoSistema.CpuTempos(1000, 800, 0), new LeiturasDoSistema.CpuTempos(500, 400, 0)),
                 List.of(processo(42, 100, "S", ID)));
         var depois = amostra(2_000_000_000L,
-                List.of(new LeitorSistema.CpuTempos(1200, 900, 0), new LeitorSistema.CpuTempos(600, 420, 0)),
+                List.of(new LeiturasDoSistema.CpuTempos(1200, 900, 0), new LeiturasDoSistema.CpuTempos(600, 420, 0)),
                 List.of(processo(42, 250, "R", ID), processo(99, 10, "S", null)));
 
         ServidorProcessosResponse r = ProcessosService.montar(antes, depois, Map.of(1000, "app"),
@@ -101,7 +101,7 @@ class LeitorProcessosTest {
         assertThat(r.processos().get(1).cpuPct()).isZero();
     }
 
-    private static LeitorProcessos.Amostra amostra(long nanos, List<LeitorSistema.CpuTempos> cpus,
+    private static LeitorProcessos.Amostra amostra(long nanos, List<LeiturasDoSistema.CpuTempos> cpus,
                                                    List<LeitorProcessos.Processo> processos) {
         return new LeitorProcessos.Amostra(nanos, cpus,
                 Map.of("MemTotal", 1000L, "MemAvailable", 400L, "SwapTotal", 100L, "SwapFree", 90L),

@@ -27,10 +27,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
@@ -65,20 +65,16 @@ public class ArCondicionadoService {
     public void registrar(Envio envio) {
         List<Leitura> leituras = envio.aparelhos().stream().map(ArCondicionadoService::validada).toList();
         LocalDateTime agora = LocalDateTime.now(relogio);
-        tabelas.consultar(() -> {
+        tabelas.executar(() -> {
             for (Leitura l : leituras) {
                 repository.gravar(agora.truncatedTo(ChronoUnit.MINUTES), agora.truncatedTo(ChronoUnit.SECONDS), l,
                         Esforco.de(l.modo(), l.ajustado(), l.ambiente(), l.potencia(), regua().referencias().get(l.aparelho())));
             }
-            return null;
         });
     }
 
     public void definirPotenciaNominal(String aparelho, Double watts) {
-        tabelas.consultar(() -> {
-            repository.definirPotenciaNominal(aparelho, watts);
-            return null;
-        });
+        tabelas.executar(() -> repository.definirPotenciaNominal(aparelho, watts));
         versaoDaRegua.incrementAndGet();
     }
 
@@ -124,7 +120,7 @@ public class ArCondicionadoService {
         return tabelas.consultar(() -> {
             List<Minuto> minutos = repository.minutos(data.atStartOfDay(), data.plusDays(1).atStartOfDay());
             List<DiaDoAparelho> aparelhos = AnaliseDoAr.porAparelho(minutos).values().stream()
-                    .map(m -> AnaliseDoAr.dia(data, m))
+                    .flatMap(m -> AnaliseDoAr.dia(data, m).stream())
                     .sorted(Comparator.comparing(d -> d.resumo().nome()))
                     .toList();
             return new Dia(data, aparelhos);

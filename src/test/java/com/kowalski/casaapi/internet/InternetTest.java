@@ -5,6 +5,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -34,7 +36,7 @@ class InternetTest {
     @Test
     void amostraPegaCadaAlvoPeloId(@TempDir Path dir) throws Exception {
         LeitorInternet leitor = leitor(dir);
-        AmostraInternet a = AmostraInternet.de(LocalDateTime.of(2026, 11, 21, 12, 24), leitor.internet());
+        AmostraInternet a = AmostraInternet.de(LocalDateTime.of(2026, 11, 21, 12, 24), leitor.internet().orElseThrow());
 
         assertThat(a.online()).isTrue();
         assertThat(a.roteador().mediaMs()).isEqualTo(0.8);
@@ -50,7 +52,7 @@ class InternetTest {
 
     @Test
     void testesIgnoramItensSemData(@TempDir Path dir) throws Exception {
-        var testes = InternetService.testes(leitor(dir).velocidade());
+        var testes = HistoricoDeVelocidade.testes(leitor(dir).velocidade().orElseThrow());
 
         assertThat(testes).hasSize(2);
         assertThat(testes.get(0).downloadMbps()).isEqualTo(718.3);
@@ -66,19 +68,25 @@ class InternetTest {
         assertThat(tela).containsEntry("desatualizado", true).containsKey("velocidade");
         assertThat(LeitorInternet.desatualizado(Map.of("lidoEm", "2026-11-21T12:24:36-03:00"),
                 Instant.parse("2026-11-21T15:26:00Z"))).isFalse();
-        assertThat(new LeitorInternet(dir.resolve("nao-existe.json"), null, java.time.Clock.systemDefaultZone()).lerParaTela()).isEmpty();
+        assertThat(leitorDaPasta(dir.resolve("vazia")).lerParaTela()).isEmpty();
     }
 
     @Test
     void arquivoQuebradoNaoTemLeitura(@TempDir Path dir) throws Exception {
-        Path arquivo = java.nio.file.Files.writeString(dir.resolve("internet.json"), "{ quebrado");
+        Files.writeString(dir.resolve("internet.json"), "{ quebrado");
 
-        assertThat(new LeitorInternet(arquivo, null, java.time.Clock.systemDefaultZone()).lerParaTela()).isEmpty();
+        assertThat(leitorDaPasta(dir).lerParaTela()).isEmpty();
     }
 
     private static LeitorInternet leitor(Path dir) throws Exception {
-        Path i = Files.writeString(dir.resolve("internet.json"), INTERNET);
-        Path v = Files.writeString(dir.resolve("velocidade.json"), VELOCIDADE);
-        return new LeitorInternet(i, v, java.time.Clock.systemDefaultZone());
+        Files.writeString(dir.resolve("internet.json"), INTERNET);
+        Files.writeString(dir.resolve("velocidade.json"), VELOCIDADE);
+        return leitorDaPasta(dir);
+    }
+
+    private static LeitorInternet leitorDaPasta(Path dir) {
+        MonitorProperties props = new MonitorProperties(true, 30, null, null, null, null, null,
+                dir.resolve("host.json").toString(), null);
+        return new LeitorInternet(props, Clock.systemDefaultZone());
     }
 }
