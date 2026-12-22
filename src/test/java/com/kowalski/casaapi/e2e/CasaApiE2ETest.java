@@ -3,6 +3,7 @@ package com.kowalski.casaapi.e2e;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -11,6 +12,8 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 import com.sun.net.httpserver.HttpServer;
@@ -19,6 +22,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,6 +70,12 @@ class CasaApiE2ETest {
             throw new UncheckedIOException(e);
         }
     }
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate transacao;
 
     @LocalServerPort
     int porta;
@@ -489,7 +500,7 @@ class CasaApiE2ETest {
     }
 
     @Test
-    void rendaEFaturaGravamAtualizamEApagamPelaChaveDePessoaEMes() {
+    void rendaGravaAtualizaEApagaPelaChaveDePessoaEMes() {
         String token = token();
         Object pessoaId = criarPessoa(token, "E2E RENDA", "renda@e2e.local").get("id");
 
@@ -499,12 +510,6 @@ class CasaApiE2ETest {
                 .containsEntry("origem", "2031-03").containsEntry("herdada", true);
         assertThat(rendaPut(token, pessoaId, "2031/3", "0")).containsEntry("valor", null);
         assertThat(rendaGet(token, pessoaId, "2031/5")).containsEntry("valor", null).containsEntry("herdada", false);
-
-        assertThat(faturaPut(token, pessoaId, Map.of("paga", true, "dataPagamento", "2031-03-10")))
-                .containsEntry("paga", true).containsEntry("dataPagamento", "2031-03-10");
-        assertThat(faturaPut(token, pessoaId, Map.of("paga", true, "dataPagamento", "2031-03-12")))
-                .containsEntry("dataPagamento", "2031-03-12");
-        assertThat(faturaPut(token, pessoaId, Map.of("paga", false))).containsEntry("paga", false);
     }
 
     private Map<String, Object> rendaPut(String token, Object pessoaId, String mes, String valor) {
@@ -517,9 +522,134 @@ class CasaApiE2ETest {
                 .retrieve().body(MAPA);
     }
 
-    private Map<String, Object> faturaPut(String token, Object pessoaId, Map<String, Object> corpo) {
-        return http.put().uri("/v1/faturas/2031/3?pessoaId=" + pessoaId).header("Authorization", token)
-                .contentType(MediaType.APPLICATION_JSON).body(corpo).retrieve().body(MAPA);
+    @Test
+    void faturaMarcadaEmFinancasApareceEmCartoes() {
+        String token = token();
+        Object pessoaId = criarPessoa(token, "E2E FATURA", "fatura@e2e.local").get("id");
+        var cartao = http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "E2E CARTAO SEM DIA")).retrieve().toEntity(MAPA);
+        String id = (String) cartao.getBody().get("id");
+        http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nomeProduto", "Marcada em finanças E2E", "valorProduto", 200, "dataCompra", "2031-01-15",
+                        "numeroParcelas", 2, "nomePessoaCompra", "E2E FATURA", "tipoLancamentoId", id,
+                        "categoriaId", "00000000-0000-0000-0000-0000000000a1"))
+                .retrieve().toBodilessEntity();
+
+        var marcada = http.put().uri("/v1/faturas/2031/2/cartoes/{id}", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", true, "dataPagamento", "2031-02-10"))
+                .retrieve().body(MAPA);
+        assertThat(marcada).containsEntry("paga", true).containsEntry("dataPagamento", "2031-02-10");
+
+        var emCartoes = http.get().uri("/v1/cartoes/{id}/faturas", id).header("Authorization", token).retrieve().body(LISTA);
+        assertThat(emCartoes).extracting(f -> f.get("mes") + ":" + f.get("paga")).containsExactly("3:false", "2:true");
+        assertThat(faturasDe(token, pessoaId)).extracting(f -> f.get("competencia") + ":" + f.get("paga"))
+                .containsExactly("2031-02:true", "2031-03:false");
+        assertThat(faturasDe(token, pessoaId)).allSatisfy(f -> {
+            assertThat(f).containsEntry("cartao", "E2E CARTAO SEM DIA").containsEntry("vencimento", null);
+            assertThat(((Number) f.get("total")).doubleValue()).isEqualTo(100.0);
+        });
+
+        http.put().uri("/v1/cartoes/{id}/faturas/2031/2", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", false)).retrieve().toBodilessEntity();
+        assertThat(faturasDe(token, pessoaId)).allSatisfy(f -> assertThat(f).containsEntry("paga", false));
+    }
+
+    private List<Map<String, Object>> faturasDe(String token, Object pessoaId) {
+        return http.get().uri("/v1/faturas?de=2031-01&ate=2031-12&pessoaId=" + pessoaId).header("Authorization", token)
+                .retrieve().body(LISTA);
+    }
+
+    @Test
+    void usuarioComumMarcaSoAFaturaDoCartaoEmQueTemParcelaNoMes() {
+        String admin = token();
+        criarPessoa(admin, "E2E COMUM", "comum@e2e.local", "senha-e2e-comum");
+        criarPessoa(admin, "E2E OUTRA", "outra@e2e.local");
+        String comum = token("comum@e2e.local", "senha-e2e-comum");
+        String dela = cartaoComCompraDe(admin, "E2E COMUM CARTAO", "E2E COMUM");
+        String deOutra = cartaoComCompraDe(admin, "E2E OUTRA CARTAO", "E2E OUTRA");
+
+        assertThat(statusAoMarcarFatura(comum, dela, 2)).as("com parcela no mês").isEqualTo(200);
+        assertThat(statusAoMarcarFatura(comum, deOutra, 2)).as("cartão só com parcela de outra pessoa").isEqualTo(404);
+        assertThat(pagamentos(deOutra)).isEmpty();
+    }
+
+    @Test
+    void usuarioComumNaoMarcaFaturaDoMesVizinhoAoDaParcela() {
+        String admin = token();
+        criarPessoa(admin, "E2E LIMITE", "limite@e2e.local", "senha-e2e-limite");
+        String comum = token("limite@e2e.local", "senha-e2e-limite");
+        String cartao = cartaoComCompraDe(admin, "E2E LIMITE CARTAO", "E2E LIMITE");
+
+        moverParcelasDoCartaoPara(cartao, "2031-04-01");
+        assertThat(statusAoMarcarFatura(comum, cartao, 3)).as("março, parcela em 01/04").isEqualTo(404);
+        assertThat(statusAoMarcarFatura(comum, cartao, 4)).as("abril, parcela em 01/04").isEqualTo(200);
+
+        moverParcelasDoCartaoPara(cartao, "2031-04-30");
+        assertThat(statusAoMarcarFatura(comum, cartao, 4)).as("abril, parcela em 30/04").isEqualTo(200);
+        assertThat(statusAoMarcarFatura(comum, cartao, 5)).as("maio, parcela em 30/04").isEqualTo(404);
+    }
+
+    private int statusAoMarcarFatura(String token, String cartaoId, int mes) {
+        return http.put().uri("/v1/faturas/2031/{mes}/cartoes/{id}", mes, cartaoId).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", true))
+                .retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    private void moverParcelasDoCartaoPara(String cartaoId, String data) {
+        int movidas = jdbc.update("UPDATE compra_parcela SET data = ?::date WHERE compra_id IN (SELECT id FROM compra WHERE cartao_id = ?::uuid)",
+                data, cartaoId);
+        assertThat(movidas).isEqualTo(1);
+    }
+
+    @Test
+    void migrationMarcaOsCartoesDaPessoaNoMes() {
+        String token = token();
+        Object ana = criarPessoa(token, "E2E MIGRA UM", "migra1@e2e.local").get("id");
+        Object beto = criarPessoa(token, "E2E MIGRA DOIS", "migra2@e2e.local").get("id");
+        criarPessoa(token, "E2E MIGRA TRES", "migra3@e2e.local");
+        String dividido = cartaoComCompraDe(token, "E2E MIGRA DIVIDIDO", "E2E MIGRA UM", "E2E MIGRA DOIS");
+        String jaMarcado = cartaoComCompraDe(token, "E2E MIGRA MARCADO", "E2E MIGRA UM");
+        String deOutraPessoa = cartaoComCompraDe(token, "E2E MIGRA FORA", "E2E MIGRA TRES");
+
+        transacao.executeWithoutResult(t -> {
+            t.setRollbackOnly();
+            jdbc.update("INSERT INTO fatura_paga (pessoa_id, competencia, data_pagamento) VALUES (?, '2031-02-01', '2031-02-12'), (?, '2031-02-01', '2031-02-09')", ana, beto);
+            jdbc.update("INSERT INTO cartao_fatura_paga (cartao_id, competencia, data_pagamento) VALUES (?::uuid, '2031-02-01', '2031-02-20')", jaMarcado);
+
+            aplicarFaturaPagaPorCartao();
+            aplicarFaturaPagaPorCartao();
+
+            assertThat(pagamentos(dividido)).containsExactly("2031-02-01 2031-02-09");
+            assertThat(pagamentos(jaMarcado)).containsExactly("2031-02-01 2031-02-20");
+            assertThat(pagamentos(deOutraPessoa)).isEmpty();
+        });
+    }
+
+    private void aplicarFaturaPagaPorCartao() {
+        try {
+            jdbc.execute(Files.readString(Path.of("src/main/resources/db/migration/V34__fatura_paga_por_cartao.sql")));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private List<String> pagamentos(String cartaoId) {
+        return jdbc.queryForList("SELECT competencia || ' ' || data_pagamento FROM cartao_fatura_paga WHERE cartao_id = ?::uuid",
+                String.class, cartaoId);
+    }
+
+    private String cartaoComCompraDe(String token, String nome, String... pessoas) {
+        String id = (String) http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", nome)).retrieve().body(MAPA).get("id");
+        for (String pessoa : pessoas) {
+            var compra = http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("nomeProduto", "Migração E2E", "valorProduto", 20, "dataCompra", "2031-01-15",
+                            "numeroParcelas", 1, "nomePessoaCompra", pessoa, "tipoLancamentoId", id,
+                            "categoriaId", "00000000-0000-0000-0000-0000000000a1"))
+                    .retrieve().toBodilessEntity();
+            assertThat(compra.getStatusCode().is2xxSuccessful()).isTrue();
+        }
+        return id;
     }
 
     @Test
@@ -859,16 +989,28 @@ class CasaApiE2ETest {
     }
 
     private Map<String, Object> criarPessoa(String token, String nome, String email) {
+        return criarPessoa(token, Map.of("nome", nome, "email", email));
+    }
+
+    private Map<String, Object> criarPessoa(String token, String nome, String email, String senha) {
+        return criarPessoa(token, Map.of("nome", nome, "email", email, "senha", senha));
+    }
+
+    private Map<String, Object> criarPessoa(String token, Map<String, String> pessoa) {
         var r = http.post().uri("/v1/pessoas").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("nome", nome, "email", email)).retrieve().toEntity(MAPA);
-        assertThat(r.getStatusCode().value()).as("cadastro de " + nome).isEqualTo(201);
+                .body(pessoa).retrieve().toEntity(MAPA);
+        assertThat(r.getStatusCode().value()).as("cadastro de " + pessoa.get("nome")).isEqualTo(201);
         return r.getBody();
     }
 
     private String token() {
+        return token(email(), senha());
+    }
+
+    private String token(String email, String senha) {
         var r = http.post().uri("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("email", email(), "senha", senha())).retrieve().toEntity(MAPA);
-        assertThat(r.getStatusCode().value()).as("login do admin E2E").isEqualTo(200);
+                .body(Map.of("email", email, "senha", senha)).retrieve().toEntity(MAPA);
+        assertThat(r.getStatusCode().value()).as("login de " + email).isEqualTo(200);
         return "Bearer " + r.getBody().get("token");
     }
 

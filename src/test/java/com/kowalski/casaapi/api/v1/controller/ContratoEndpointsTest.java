@@ -12,6 +12,7 @@ import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import com.kowalski.casaapi.compra.*;
 import com.kowalski.casaapi.conta.*;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
 import com.kowalski.casaapi.fatura.*;
 import com.kowalski.casaapi.geracao.*;
 import com.kowalski.casaapi.internet.*;
@@ -404,24 +405,48 @@ class ContratoEndpointsTest {
     @Nested
     class FaturasERendas {
 
+        private static final String CARTAO = "00000000-0000-0000-0000-0000000000c1";
+
         @Test
-        void fatura() throws Exception {
-            when(faturaService.obter(1L, LocalDate.of(2026, 11, 1))).thenReturn(new FaturaResponse("2026-11", true, LocalDate.of(2026, 11, 5)));
+        void faturasDoPeriodo() throws Exception {
+            when(faturaService.doPeriodo(1L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1))).thenReturn(List.of(
+                    new FaturaResponse(UUID.fromString(CARTAO), "CARTAO TESTE", "2026-11", LocalDate.of(2026, 11, 10),
+                            new BigDecimal("150.50"), true, LocalDate.of(2026, 11, 5))));
 
-            mvc.perform(get("/v1/faturas/2026/11").param("pessoaId", "1"))
+            mvc.perform(get("/v1/faturas").param("pessoaId", "1").param("de", "2026-01").param("ate", "2026-12"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.competencia").value("2026-11"))
-                    .andExpect(jsonPath("$.paga").value(true))
-                    .andExpect(jsonPath("$.dataPagamento").value("2026-11-05"));
+                    .andExpect(jsonPath("$[0].cartaoId").value(CARTAO))
+                    .andExpect(jsonPath("$[0].cartao").value("CARTAO TESTE"))
+                    .andExpect(jsonPath("$[0].competencia").value("2026-11"))
+                    .andExpect(jsonPath("$[0].vencimento").value("2026-11-10"))
+                    .andExpect(jsonPath("$[0].total").value(150.5))
+                    .andExpect(jsonPath("$[0].paga").value(true))
+                    .andExpect(jsonPath("$[0].dataPagamento").value("2026-11-05"));
+        }
 
-            mvc.perform(put("/v1/faturas/2026/11").param("pessoaId", "1").contentType(JSON).content("{\"paga\":false}"))
-                    .andExpect(status().isOk());
-            verify(faturaService).salvar(eq(1L), eq(LocalDate.of(2026, 11, 1)), any());
+        @Test
+        void faturasComMesInvalidoDa400() throws Exception {
+            mvc.perform(get("/v1/faturas").param("pessoaId", "1").param("de", "11/2026").param("ate", "2026-12"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O campo de deve estar no formato aaaa-mm"));
+            verifyNoInteractions(faturaService);
+        }
+
+        @Test
+        void marcarFaturaDoCartao() throws Exception {
+            when(faturaService.marcar(eq(UUID.fromString(CARTAO)), eq(LocalDate.of(2026, 11, 1)), any()))
+                    .thenReturn(new SituacaoDaFatura(2026, 11, true, LocalDate.of(2026, 11, 10)));
+
+            mvc.perform(put("/v1/faturas/2026/11/cartoes/" + CARTAO).contentType(JSON)
+                            .content("{\"paga\":true,\"dataPagamento\":\"2026-11-10\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.paga").value(true))
+                    .andExpect(jsonPath("$.dataPagamento").value("2026-11-10"));
         }
 
         @Test
         void faturaSemDizerSeEstaPagaDa400SemChamarOServico() throws Exception {
-            mvc.perform(put("/v1/faturas/2026/11").param("pessoaId", "1").contentType(JSON).content("{\"dataPagamento\":\"2026-11-10\"}"))
+            mvc.perform(put("/v1/faturas/2026/11/cartoes/" + CARTAO).contentType(JSON).content("{\"dataPagamento\":\"2026-11-10\"}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.mensagem").value("Informe se a fatura está paga"));
             verifyNoInteractions(faturaService);
@@ -445,7 +470,7 @@ class ContratoEndpointsTest {
 
         @Test
         void dadosDeOutraPessoaDa403() throws Exception {
-            mvc.perform(get("/v1/faturas/2026/11").param("pessoaId", "2")).andExpect(status().isForbidden());
+            mvc.perform(get("/v1/faturas").param("pessoaId", "2").param("de", "2026-11").param("ate", "2026-11")).andExpect(status().isForbidden());
             mvc.perform(get("/v1/rendas/2026/11").param("pessoaId", "2")).andExpect(status().isForbidden());
         }
 
@@ -453,7 +478,8 @@ class ContratoEndpointsTest {
         void mesInvalidoDa400() throws Exception {
             mvc.perform(get("/v1/rendas/2026/13").param("pessoaId", "1"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Mês inválido: 13"));
-            mvc.perform(get("/v1/faturas/2026/xx").param("pessoaId", "1")).andExpect(status().isBadRequest());
+            mvc.perform(put("/v1/faturas/2026/13/cartoes/" + CARTAO).contentType(JSON).content("{\"paga\":true}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Mês inválido: 13"));
         }
     }
 

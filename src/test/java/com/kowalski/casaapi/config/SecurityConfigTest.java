@@ -59,6 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class,
         com.kowalski.casaapi.compra.CartaoController.class,
+        com.kowalski.casaapi.fatura.FaturaController.class,
         com.kowalski.casaapi.pihole.PiholeController.class,
         com.kowalski.casaapi.geracao.TarifaEnergiaController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
@@ -77,6 +78,7 @@ class SecurityConfigTest {
 
     @MockitoBean CompraService compraService;
     @MockitoBean com.kowalski.casaapi.compra.CartaoService cartaoService;
+    @MockitoBean com.kowalski.casaapi.fatura.FaturaService faturaService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean GeracaoService geracaoService;
     @MockitoBean com.kowalski.casaapi.geracao.TarifaEnergiaService tarifaEnergiaService;
@@ -262,6 +264,18 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}")).andExpect(status().isOk());
         verify(cartaoService).marcarFatura(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.eq(java.time.LocalDate.of(2026, 11, 1)), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void usuarioComumListaEMarcaFaturasMasSoComLogin() throws Exception {
+        String lista = "/v1/faturas?pessoaId=1&de=2026-11&ate=2026-11";
+        String marcacao = "/v1/faturas/2026/11/cartoes/" + java.util.UUID.randomUUID();
+        mvc.perform(get(lista)).andExpect(status().isUnauthorized());
+        mvc.perform(put(marcacao).contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(lista).header("Authorization", bearer(1L))).andExpect(status().isOk());
+        mvc.perform(put(marcacao).header("Authorization", bearer(1L))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}")).andExpect(status().isOk());
     }
 
     @Test

@@ -1,52 +1,62 @@
 package com.kowalski.casaapi.fatura;
 
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
+import com.kowalski.casaapi.compra.CartaoService;
+import com.kowalski.casaapi.compra.CompraService;
+import com.kowalski.casaapi.compra.FaturaPagaDoCartao;
+import com.kowalski.casaapi.compra.TotalDoCartaoNoMes;
+import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.comum.Regra;
-import com.kowalski.casaapi.pessoa.PessoaService;
+import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.Objects;
+
+import static com.kowalski.casaapi.comum.Competencias.mesesEntre;
 
 @Service
 @RequiredArgsConstructor
 public class FaturaService {
 
-    private final FaturaPagaRepository faturaRepository;
-    private final PessoaService pessoaService;
-    private final Clock relogio;
+    private static final int MAX_MESES_CONSULTA = 36;
+
+    private final CompraService compras;
+    private final CartaoService cartoes;
+    private final UsuarioLogado usuarioLogado;
 
     @Transactional(readOnly = true)
-    public FaturaResponse obter(Long pessoaId, LocalDate competencia) {
+    public List<FaturaResponse> doPeriodo(Long pessoaId, LocalDate de, LocalDate ate) {
         Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
-        return faturaRepository.findById(new FaturaPaga.Id(pessoaId, competencia))
-                .map(paga -> FaturaResponse.paga(competencia, paga.getDataPagamento()))
-                .orElse(FaturaResponse.naoPaga(competencia));
-    }
+        Regra.exigir(!ate.isBefore(de), "O fim do período deve ser depois do início");
+        Regra.exigir(mesesEntre(de, ate) < MAX_MESES_CONSULTA, "Consulte no máximo " + MAX_MESES_CONSULTA + " meses por vez");
 
-    @Transactional(readOnly = true)
-    public Set<YearMonth> mesesPagos(Long pessoaId, YearMonth de, YearMonth ate) {
-        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
-        return faturaRepository.findByIdPessoaIdAndIdCompetenciaBetween(pessoaId, de.atDay(1), ate.atDay(1)).stream()
-                .map(paga -> YearMonth.from(paga.getId().competencia()))
-                .collect(Collectors.toSet());
+        List<TotalDoCartaoNoMes> totais = compras.totaisDosCartoes(pessoaId, YearMonth.from(de), YearMonth.from(ate));
+        if (totais.isEmpty()) return List.of();
+
+        Set<UUID> daPessoa = totais.stream().map(TotalDoCartaoNoMes::cartaoId).collect(Collectors.toSet());
+        Map<FaturaPagaDoCartao.Id, LocalDate> pagamentos = cartoes.pagamentos(daPessoa, de, ate);
+        return totais.stream()
+                .map(t -> FaturaResponse.de(t, pagamentos.get(new FaturaPagaDoCartao.Id(t.cartaoId(), t.competencia().atDay(1)))))
+                .toList();
     }
 
     @Transactional
-    public FaturaResponse salvar(Long pessoaId, LocalDate competencia, FaturaInput input) {
-        Regra.exigirInformado(pessoaId, "A pessoa é obrigatória");
-        pessoaService.garantirQueExiste(pessoaId);
-        var id = new FaturaPaga.Id(pessoaId, competencia);
-        if (input.paga()) {
-            faturaRepository.save(new FaturaPaga(id, Objects.requireNonNullElse(input.dataPagamento(), LocalDate.now(relogio))));
-        } else {
-            faturaRepository.deleteById(id);
-        }
-        return obter(pessoaId, competencia);
+    public SituacaoDaFatura marcar(UUID cartaoId, LocalDate competencia, SituacaoDaFaturaInput dados) {
+        if (!podeMarcar(cartaoId, competencia)) throw new RecursoNaoEncontradoException("Fatura não encontrada");
+        return cartoes.marcarFatura(cartaoId, competencia, dados);
+    }
+
+    private boolean podeMarcar(UUID cartaoId, LocalDate competencia) {
+        return usuarioLogado.isAdmin()
+                || compras.temParcelaNoCartao(usuarioLogado.atual().getPessoaId(), cartaoId, YearMonth.from(competencia));
     }
 }

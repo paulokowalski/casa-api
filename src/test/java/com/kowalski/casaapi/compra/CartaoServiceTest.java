@@ -35,6 +35,17 @@ class CartaoServiceTest {
     }
 
     @Test
+    void pagamentosDosCartoesPorCartaoEMes() {
+        UUID azul = UUID.randomUUID();
+        var id = new FaturaPagaDoCartao.Id(azul, LocalDate.of(2026, 12, 1));
+        when(pagamentos.findAllByIdCartaoIdInAndIdCompetenciaBetween(List.of(azul), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1)))
+                .thenReturn(List.of(new FaturaPagaDoCartao(id, LocalDate.of(2026, 12, 9))));
+
+        assertThat(service.pagamentos(List.of(azul), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 1)))
+                .containsExactly(java.util.Map.entry(id, LocalDate.of(2026, 12, 9)));
+    }
+
+    @Test
     void criaComNomeLimpoEDiaDeVencimento() {
         when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
 

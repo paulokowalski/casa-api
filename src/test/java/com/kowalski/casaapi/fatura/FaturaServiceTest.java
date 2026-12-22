@@ -1,145 +1,143 @@
 package com.kowalski.casaapi.fatura;
 
-import com.kowalski.casaapi.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
+import com.kowalski.casaapi.compra.CartaoService;
+import com.kowalski.casaapi.compra.CompraService;
+import com.kowalski.casaapi.compra.FaturaPagaDoCartao;
+import com.kowalski.casaapi.compra.TotalDoCartaoNoMes;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
-import com.kowalski.casaapi.comum.RelogioConfig;
-import com.kowalski.casaapi.pessoa.PessoaService;
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.pessoa.UsuarioLogado;
+import com.kowalski.casaapi.support.Login;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 
-import java.time.Clock;
-import java.time.Instant;
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.Optional;
+import java.time.YearMonth;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class FaturaServiceTest {
 
-    private static final Clock RELOGIO = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), RelogioConfig.FUSO_DA_CASA);
     private static final LocalDate NOV = LocalDate.of(2026, 11, 1);
     private static final LocalDate DEZ = LocalDate.of(2026, 12, 1);
-    private static final LocalDate DIA_10 = LocalDate.of(2026, 11, 10);
+    private static final LocalDate FEV = LocalDate.of(2027, 2, 1);
+    private static final UUID AZUL = UUID.randomUUID();
+    private static final UUID VERDE = UUID.randomUUID();
+    private static final SituacaoDaFaturaInput PAGA = new SituacaoDaFaturaInput(true, LocalDate.of(2026, 11, 10));
 
-    private final PessoaService pessoaService = mock(PessoaService.class);
-    private final FaturaPagaRepository faturaRepository = mock(FaturaPagaRepository.class);
-    private final FaturaService fatura = new FaturaService(faturaRepository, pessoaService, RELOGIO);
+    private final CompraService compras = mock(CompraService.class);
+    private final CartaoService cartoes = mock(CartaoService.class);
+    private final FaturaService service = new FaturaService(compras, cartoes, new UsuarioLogado());
 
-    @Test
-    void faturaSemRegistroNaoEstaPaga() {
-        assertThat(fatura.obter(1L, NOV)).isEqualTo(new FaturaResponse("2026-11", false, null));
+    @AfterEach
+    void sair() {
+        Login.sair();
+    }
+
+    private static TotalDoCartaoNoMes total(LocalDate mes, UUID cartao, String nome, Integer dia, String valor) {
+        return new TotalDoCartaoNoMes(mes.getYear(), mes.getMonthValue(), cartao, nome, dia, new BigDecimal(valor));
+    }
+
+    private void parcelas(LocalDate de, LocalDate ate, TotalDoCartaoNoMes... totais) {
+        when(compras.totaisDosCartoes(Login.ANA_ID, YearMonth.from(de), YearMonth.from(ate))).thenReturn(List.of(totais));
     }
 
     @Test
-    void marcarComoPagaSemDataUsaHoje() {
-        var id = new FaturaPaga.Id(1L, NOV);
-        when(faturaRepository.findById(id)).thenReturn(Optional.of(new FaturaPaga(id, LocalDate.now(RELOGIO))));
+    void umaLinhaPorCartaoEMesComVencimentoETotal() {
+        parcelas(FEV, FEV, total(FEV, AZUL, "AZUL", 31, "1500.00"), total(FEV, VERDE, "VERDE", 5, "-20.00"));
 
-        FaturaResponse r = fatura.salvar(1L, NOV, new FaturaInput(true, null));
-
-        verify(faturaRepository).save(argThat(f -> f.getDataPagamento().equals(LocalDate.now(RELOGIO))));
-        assertThat(r).isEqualTo(new FaturaResponse("2026-11", true, LocalDate.of(2026, 11, 23)));
+        assertThat(service.doPeriodo(Login.ANA_ID, FEV, FEV)).containsExactly(
+                new FaturaResponse(AZUL, "AZUL", "2027-02", LocalDate.of(2027, 2, 28), new BigDecimal("1500.00"), false, null),
+                new FaturaResponse(VERDE, "VERDE", "2027-02", LocalDate.of(2027, 2, 5), new BigDecimal("-20.00"), false, null));
     }
 
     @Test
-    void desmarcarApagaORegistro() {
-        fatura.salvar(1L, NOV, new FaturaInput(false, null));
+    void cartaoSemDiaTemVencimentoNulo() {
+        parcelas(NOV, NOV, total(NOV, AZUL, "AZUL", null, "10.00"));
 
-        verify(faturaRepository).deleteById(new FaturaPaga.Id(1L, NOV));
-        verify(faturaRepository, never()).save(any());
+        assertThat(service.doPeriodo(Login.ANA_ID, NOV, NOV)).singleElement()
+                .satisfies(f -> assertThat(f.vencimento()).isNull());
     }
 
     @Test
-    void faturaDePessoaInexistenteDa404() {
-        doThrow(new RecursoNaoEncontradoException("Pessoa 99 não encontrada")).when(pessoaService).garantirQueExiste(99L);
+    void faturaMarcadaNoCartaoVemPagaComAData() {
+        parcelas(NOV, DEZ, total(NOV, AZUL, "AZUL", 10, "10.00"), total(NOV, VERDE, "VERDE", 10, "20.00"),
+                total(DEZ, AZUL, "AZUL", 10, "30.00"));
+        when(cartoes.pagamentos(Set.of(AZUL, VERDE), NOV, DEZ))
+                .thenReturn(Map.of(new FaturaPagaDoCartao.Id(AZUL, NOV), LocalDate.of(2026, 11, 9)));
 
-        assertThatThrownBy(() -> fatura.salvar(99L, NOV, new FaturaInput(true, null)))
-                .isInstanceOf(RecursoNaoEncontradoException.class);
-        verify(faturaRepository, never()).save(any());
+        assertThat(service.doPeriodo(Login.ANA_ID, NOV, DEZ))
+                .extracting(FaturaResponse::cartao, FaturaResponse::competencia, FaturaResponse::paga, FaturaResponse::dataPagamento)
+                .containsExactly(tuple("AZUL", "2026-11", true, LocalDate.of(2026, 11, 9)),
+                        tuple("VERDE", "2026-11", false, null), tuple("AZUL", "2026-12", false, null));
     }
 
     @Test
-    void faturaComRegistroEstaPagaComADataGravada() {
-        var id = new FaturaPaga.Id(1L, NOV);
-        when(faturaRepository.findById(id)).thenReturn(Optional.of(new FaturaPaga(id, DIA_10)));
+    void semParcelasDevolveListaVaziaSemConsultarPagamentos() {
+        parcelas(NOV, NOV);
 
-        assertThat(fatura.obter(1L, NOV)).isEqualTo(new FaturaResponse("2026-11", true, DIA_10));
+        assertThat(service.doPeriodo(Login.ANA_ID, NOV, NOV)).isEmpty();
+        verify(compras).totaisDosCartoes(Login.ANA_ID, YearMonth.of(2026, 11), YearMonth.of(2026, 11));
+        verifyNoInteractions(cartoes);
     }
 
     @Test
-    void consultaBuscaPelaPessoaEPelaCompetencia() {
-        fatura.obter(2L, DEZ);
-
-        verify(faturaRepository).findById(new FaturaPaga.Id(2L, DEZ));
+    void periodoInvertidoEhRecusado() {
+        assertThatThrownBy(() -> service.doPeriodo(Login.ANA_ID, DEZ, NOV))
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("O fim do período deve ser depois do início");
     }
 
     @Test
-    void obterSemPessoaEhRecusado() {
-        assertThatThrownBy(() -> fatura.obter(null, NOV))
-                .isInstanceOf(RegraDeNegocioException.class)
-                .hasMessage("A pessoa é obrigatória");
-        verifyNoInteractions(faturaRepository);
+    void periodoDe36MesesPassaEAcimaDissoEhRecusado() {
+        service.doPeriodo(Login.ANA_ID, NOV, NOV.plusMonths(35));
+
+        assertThatThrownBy(() -> service.doPeriodo(Login.ANA_ID, NOV, NOV.plusMonths(36)))
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Consulte no máximo 36 meses por vez");
+        verify(compras, times(1)).totaisDosCartoes(any(), any(), any());
     }
 
     @Test
-    void marcarComoPagaComDataGuardaADataInformada() {
-        fatura.salvar(1L, NOV, new FaturaInput(true, DIA_10));
-
-        var captor = ArgumentCaptor.forClass(FaturaPaga.class);
-        verify(faturaRepository).save(captor.capture());
-        assertThat(captor.getValue().getId()).isEqualTo(new FaturaPaga.Id(1L, NOV));
-        assertThat(captor.getValue().getDataPagamento()).isEqualTo(DIA_10);
+    void semPessoaEhRecusado() {
+        assertThatThrownBy(() -> service.doPeriodo(null, NOV, NOV))
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("A pessoa é obrigatória");
     }
 
     @Test
-    void hojeSegueOFusoDaCasaENaoOUtc() {
-        var noiteEmSaoPaulo = Clock.fixed(Instant.parse("2026-12-01T01:00:00Z"), ZoneId.of("America/Sao_Paulo"));
-        var service = new FaturaService(faturaRepository, pessoaService, noiteEmSaoPaulo);
+    void adminMarcaCartaoSemTerCompra() {
+        Login.comoAdmin();
+        var situacao = new SituacaoDaFatura(2026, 11, true, LocalDate.of(2026, 11, 10));
+        when(cartoes.marcarFatura(AZUL, NOV, PAGA)).thenReturn(situacao);
 
-        service.salvar(1L, NOV, new FaturaInput(true, null));
-
-        verify(faturaRepository).save(argThat(f -> f.getDataPagamento().equals(LocalDate.of(2026, 11, 30))));
+        assertThat(service.marcar(AZUL, NOV, PAGA)).isEqualTo(situacao);
     }
 
     @Test
-    void salvarDevolveASituacaoReconsultada() {
-        var id = new FaturaPaga.Id(1L, DEZ);
-        when(faturaRepository.findById(id)).thenReturn(Optional.of(new FaturaPaga(id, DIA_10)));
+    void usuarioComumMarcaCartaoEmQueTemParcela() {
+        Login.comoAna();
+        var situacao = new SituacaoDaFatura(2026, 11, true, LocalDate.of(2026, 11, 10));
+        when(compras.temParcelaNoCartao(Login.ANA_ID, AZUL, YearMonth.of(2026, 11))).thenReturn(true);
+        when(cartoes.marcarFatura(AZUL, NOV, PAGA)).thenReturn(situacao);
 
-        assertThat(fatura.salvar(1L, DEZ, new FaturaInput(true, DIA_10)))
-                .isEqualTo(new FaturaResponse("2026-12", true, DIA_10));
+        assertThat(service.marcar(AZUL, NOV, PAGA)).isEqualTo(situacao);
     }
 
     @Test
-    void desmarcarDevolveNaoPaga() {
-        assertThat(fatura.salvar(1L, NOV, new FaturaInput(false, DIA_10)))
-                .isEqualTo(new FaturaResponse("2026-11", false, null));
-        verify(faturaRepository, never()).save(any());
-    }
+    void usuarioComumEmCartaoSemParcelaNoMesRecebe404() {
+        Login.comoAna();
 
-    @Test
-    void desmarcarDePessoaInexistenteNaoApagaNada() {
-        doThrow(new RecursoNaoEncontradoException("Pessoa 99 não encontrada")).when(pessoaService).garantirQueExiste(99L);
-
-        assertThatThrownBy(() -> fatura.salvar(99L, NOV, new FaturaInput(false, null)))
-                .isInstanceOf(RecursoNaoEncontradoException.class);
-        verify(faturaRepository, never()).deleteById(any());
-    }
-
-    @Test
-    void salvarSemPessoaEhRecusado() {
-        assertThatThrownBy(() -> fatura.salvar(null, NOV, new FaturaInput(true, DIA_10)))
-                .isInstanceOf(RegraDeNegocioException.class)
-                .hasMessage("A pessoa é obrigatória");
-        verifyNoInteractions(pessoaService, faturaRepository);
-    }
-
-    @Test
-    void faturaDeJaneiroFormataComMesComDoisDigitos() {
-        assertThat(fatura.obter(1L, LocalDate.of(2027, 1, 1)).competencia()).isEqualTo("2027-01");
+        assertThatThrownBy(() -> service.marcar(AZUL, NOV, PAGA))
+                .isInstanceOf(RecursoNaoEncontradoException.class).hasMessage("Fatura não encontrada");
+        verifyNoInteractions(cartoes);
     }
 }

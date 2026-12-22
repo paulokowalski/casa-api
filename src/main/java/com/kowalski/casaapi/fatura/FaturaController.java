@@ -1,12 +1,17 @@
 package com.kowalski.casaapi.fatura;
 
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
+import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
-
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.UUID;
+
 import static com.kowalski.casaapi.comum.Competencias.de;
+import static com.kowalski.casaapi.comum.Competencias.parse;
 
 @RestController
 @RequiredArgsConstructor
@@ -17,17 +22,17 @@ public class FaturaController implements FaturaControllerDoc {
     private final UsuarioLogado usuarioLogado;
 
     @Override
-    @GetMapping("/{ano}/{mes}")
-    public FaturaResponse obter(@PathVariable int ano, @PathVariable int mes, @RequestParam Long pessoaId) {
-        return faturaService.obter(usuarioLogado.pessoaId(pessoaId), de(ano, mes));
+    @GetMapping
+    public List<FaturaResponse> listar(@RequestParam Long pessoaId, @RequestParam String de, @RequestParam String ate) {
+        return faturaService.doPeriodo(usuarioLogado.pessoaId(pessoaId), parse(de, "de"), parse(ate, "ate"));
     }
 
     @Override
-    @PutMapping("/{ano}/{mes}")
-    public FaturaResponse salvar(@PathVariable int ano,
-                                 @PathVariable int mes,
-                                 @RequestParam Long pessoaId,
-                                 @RequestBody FaturaInput input) {
-        return faturaService.salvar(usuarioLogado.pessoaId(pessoaId), de(ano, mes), input);
+    @PutMapping("/{ano}/{mes}/cartoes/{cartaoId}")
+    public SituacaoDaFatura marcar(@PathVariable int ano,
+                                   @PathVariable int mes,
+                                   @PathVariable UUID cartaoId,
+                                   @RequestBody SituacaoDaFaturaInput dados) {
+        return faturaService.marcar(cartaoId, de(ano, mes), dados);
     }
 }

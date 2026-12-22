@@ -601,17 +601,23 @@ class CompraServiceTest {
     }
 
     @Test
-    void totaisDosCartoesDeDezembroAJaneiroSeparadosPorMesNumaConsultaSo() {
-        when(parcelaRepository.totaisPorCartaoEMesComVencimento(Login.ANA_ID, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 1)))
-                .thenReturn(List.of(
-                        new TotalDoCartaoNoMes(2027, 1, tipoId, "NUBANK", 10, new BigDecimal("80.00")),
-                        new TotalDoCartaoNoMes(2026, 12, tipoId, "NUBANK", 10, new BigDecimal("150.00"))));
+    void totaisDosCartoesVaoDoPrimeiroDiaAoFimDoUltimoMes() {
+        var dezembro = new TotalDoCartaoNoMes(2026, 12, tipoId, "NUBANK", 10, new BigDecimal("150.00"));
+        var janeiro = new TotalDoCartaoNoMes(2027, 1, tipoId, "NUBANK", null, new BigDecimal("80.00"));
+        when(parcelaRepository.totaisPorCartaoEMes(Login.ANA_ID, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 1)))
+                .thenReturn(List.of(dezembro, janeiro));
 
-        var r = service.totaisDosCartoesComVencimento(Login.ANA_ID, YearMonth.of(2026, 12), YearMonth.of(2027, 1));
+        assertThat(service.totaisDosCartoes(Login.ANA_ID, YearMonth.of(2026, 12), YearMonth.of(2027, 1)))
+                .containsExactly(dezembro, janeiro);
+    }
 
-        assertThat(r.keySet()).containsExactly(YearMonth.of(2026, 12), YearMonth.of(2027, 1));
-        assertThat(r.get(YearMonth.of(2026, 12))).singleElement()
-                .satisfies(t -> assertThat(t.total()).isEqualByComparingTo("150.00"));
+    @Test
+    void temParcelaNoCartaoOlhaSoOMesPedido() {
+        when(parcelaRepository.temParcelaNoCartao(Login.ANA_ID, tipoId, LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1)))
+                .thenReturn(true);
+
+        assertThat(service.temParcelaNoCartao(Login.ANA_ID, tipoId, YearMonth.of(2026, 12))).isTrue();
+        assertThat(service.temParcelaNoCartao(Login.ANA_ID, tipoId, YearMonth.of(2026, 11))).isFalse();
     }
 
     private static CompraRegistroResponse registro(String pessoa) {
