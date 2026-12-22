@@ -34,14 +34,14 @@ interface CompraControllerDoc {
                                  @Parameter(description = "`SIM` = só últimas parcelas, `NAO` = sem as últimas, `TODOS` = todas", example = "TODOS") String ultimaParcela);
 
     @Operation(summary = "Cadastrar compra",
-            description = "Gera as parcelas a partir do mês seguinte à compra. Com várias pessoas em "
+            description = "Gera as parcelas a partir da fatura informada em `primeiraFatura` ou, sem ela, da calculada pelo fechamento e vencimento do cartão (sem os dois dias, o mês seguinte à compra). Com várias pessoas em "
                     + "`nomePessoaCompra` (separadas por vírgula), o valor é dividido igualmente e cada uma ganha a sua compra. "
                     + "Valor negativo registra estorno/crédito.")
     @ApiResponse(responseCode = "201", description = "Compra cadastrada")
     @ApiResponse(responseCode = "404", description = "Tipo de lançamento (cartão) ou categoria não encontrados")
     MensagemResponse criar(@Valid CompraInput input);
 
-    @Operation(summary = "Editar compra", description = "Substitui os dados e recria todas as parcelas.")
+    @Operation(summary = "Editar compra", description = "Substitui os dados e recria todas as parcelas. Sem `primeiraFatura`, a fatura só é recalculada se a data ou o cartão mudou.")
     @ApiResponse(responseCode = "200", description = "Compra editada")
     @ApiResponse(responseCode = "404", description = "Compra não encontrada (ou de outra pessoa)")
     MensagemResponse editar(@Parameter(description = "Id da compra") UUID id, @Valid CompraInput input);

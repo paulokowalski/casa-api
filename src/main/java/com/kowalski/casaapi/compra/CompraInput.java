@@ -16,6 +16,7 @@ import jakarta.validation.constraints.Positive;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -32,7 +33,7 @@ public record CompraInput(
         @DecimalMax(value = CompraInput.VALOR_MAXIMO, message = CompraInput.VALOR_ACIMA_DO_MAXIMO)
         @DecimalMin(value = "-" + CompraInput.VALOR_MAXIMO, message = CompraInput.VALOR_ACIMA_DO_MAXIMO)
         BigDecimal valorProduto,
-        @Schema(description = "Data da compra (aaaa-mm-dd); a 1ª parcela vence no mês seguinte", example = "2026-11-15")
+        @Schema(description = "Data da compra (aaaa-mm-dd)", example = "2026-11-15")
         @NotNull(message = "A data da compra é obrigatória")
         @JsonFormat(pattern = "yyyy-MM-dd") LocalDate dataCompra,
         @Schema(description = "Quantidade de parcelas (1 = à vista)", example = "10")
@@ -48,7 +49,10 @@ public record CompraInput(
         UUID tipoLancamentoId,
         @Schema(description = "Id da categoria (obrigatório); ver GET /v1/filtros/categorias")
         @NotNull(message = "Escolha a categoria da compra")
-        UUID categoriaId) {
+        UUID categoriaId,
+        @Schema(description = "Mês da fatura da 1ª parcela (aaaa-mm), do mês da compra até 3 meses depois. Vazio: calculada pelo "
+                + "fechamento e vencimento do cartão; na edição, mantém a atual se a data e o cartão não mudaram", example = "2026-12", type = "string")
+        @JsonFormat(pattern = "yyyy-MM") YearMonth primeiraFatura) {
 
         static final String VALOR_MAXIMO = "9999999999999.99";
         static final String VALOR_ACIMA_DO_MAXIMO = "O valor do produto deve ser no máximo 9.999.999.999.999,99";
@@ -62,7 +66,8 @@ public record CompraInput(
                         this.numeroParcelas,
                         nomePessoa,
                         this.tipoLancamentoId,
-                        this.categoriaId
+                        this.categoriaId,
+                        this.primeiraFatura
                 );
         }
 
@@ -113,6 +118,6 @@ public record CompraInput(
         }
 
         public DadosDaCompra paraDados(Pessoa pessoa, TipoLancamento cartao, Categorias categoria) {
-                return new DadosDaCompra(nomeProduto, valorProduto, dataCompra, numeroParcelas, pessoa, cartao, categoria);
+                return new DadosDaCompra(nomeProduto, valorProduto, dataCompra, numeroParcelas, pessoa, cartao, categoria, primeiraFatura);
         }
 }

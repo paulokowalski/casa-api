@@ -36,7 +36,7 @@ public class CartaoService {
         Map<UUID, Long> quantidades = compras.quantidadePorCartao().stream()
                 .collect(Collectors.toMap(ComprasDoCartao::cartao, ComprasDoCartao::quantidade));
         return cartoes.findAllByOrderByNomeAsc().stream()
-                .map(c -> new CartaoResponse(c.getId(), c.getNome(), c.getDiaVencimento(), quantidades.getOrDefault(c.getId(), 0L)))
+                .map(c -> new CartaoResponse(c.getId(), c.getNome(), c.getDiaFechamento(), c.getDiaVencimento(), quantidades.getOrDefault(c.getId(), 0L)))
                 .toList();
     }
 
@@ -70,14 +70,14 @@ public class CartaoService {
     @Transactional
     public CartaoResponse criar(CartaoInput dados) {
         if (cartoes.existsByNomeIgnoreCase(dados.nome())) throw new RegraDeNegocioException("Já existe um cartão com esse nome");
-        return resposta(cartoes.save(TipoLancamento.novo(dados.nome(), dados.diaVencimento())));
+        return resposta(cartoes.save(TipoLancamento.novo(dados.nome(), dados.diaFechamento(), dados.diaVencimento())));
     }
 
     @Transactional
     public CartaoResponse atualizar(UUID id, CartaoInput dados) {
         TipoLancamento c = buscar(id);
         if (cartoes.existsByNomeIgnoreCaseAndIdNot(dados.nome(), id)) throw new RegraDeNegocioException("Já existe um cartão com esse nome");
-        c.alterar(dados.nome(), dados.diaVencimento());
+        c.alterar(dados.nome(), dados.diaFechamento(), dados.diaVencimento());
         return resposta(c);
     }
 
@@ -95,6 +95,6 @@ public class CartaoService {
     }
 
     private CartaoResponse resposta(TipoLancamento c) {
-        return new CartaoResponse(c.getId(), c.getNome(), c.getDiaVencimento(), compras.countByTipoLancamentoId(c.getId()));
+        return new CartaoResponse(c.getId(), c.getNome(), c.getDiaFechamento(), c.getDiaVencimento(), compras.countByTipoLancamentoId(c.getId()));
     }
 }

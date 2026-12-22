@@ -149,6 +149,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V32__limite_de_parcelas.sql` | Limite de parcelas no banco: compra com no máximo 120 parcelas (`ck_compra_numero_parcelas_maximo`) e conta parcelada com no máximo 600 (`ck_conta_total_parcelas_maximo`), as mesmas regras que a API passa a conferir. Só acrescenta regras: roda a qualquer momento, antes ou depois do deploy. Se recusar, há uma compra ou conta acima do limite: corrija pela tela e rode de novo |
 | `V33__cartao_nome_unico.sql` | Nome do cartão (`tipo_lancamento.nome`) único, sem diferença de maiúsculas nem espaços nas pontas (`uq_tipo_lancamento_nome`, criado com `CONCURRENTLY`, fora de transação). Antes só a API conferia, e dois cadastros ao mesmo tempo podiam repetir o nome. Roda a qualquer momento, sem deploy. Se falhar por nome repetido (`could not create unique index` ou o aviso de índice inválido), renomeie ou junte os cartões pela tela e rode `migrar` de novo: o script já apaga o índice que ficou pela metade. Se o Flyway disser `Detected failed migration`, rode `migrar repair` antes |
 | `V34__fatura_paga_por_cartao.sql` | Fatura paga passa a ter uma marcação só, por cartão e mês (`cartao_fatura_paga`). Copia para ela o que estava marcado por pessoa (`fatura_paga`), em todo cartão em que a pessoa tinha parcela naquele mês, com a mesma data do pagamento (a mais antiga, se duas pessoas marcaram). Não muda o que já estava marcado no cartão. **Antes** do deploy da API. `fatura_paga` fica sem uso, para permitir voltar a versão |
+| `V35__fatura_pelo_fechamento.sql` | Fatura calculada pelo fechamento do cartão: acrescenta `tipo_lancamento.dia_fechamento` (1 a 31, opcional) e `compra.primeira_fatura` (dia 1 do mês da fatura da 1ª parcela), preenchida nas compras existentes com o mês da parcela 1 já gravada. Não altera nenhuma parcela. **Antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -496,9 +497,9 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Compras | `GET /v1/compras?pessoa&cartao` | Compras sem parcelas, filtradas no banco |
 | | `GET /v1/compras/parcelas?de&ate&pessoa&cartao` | Parcelas de um período (até 36 meses) numa chamada |
 | | `GET /v1/compras/parcelas/{ano}/{mes}?pessoa&cartao&ultimaParcela` | Parcelas de um mês |
-| | `POST /v1/compras` | Cadastra compra e gera as parcelas (divide entre pessoas separadas por vírgula). A categoria é obrigatória |
-| Cartões | `GET/POST /v1/cartoes` · `PUT/DELETE /v1/cartoes/{id}` | Cadastro dos cartões, só administrador: nome e dia de vencimento da fatura (1 a 31, opcional; usado pela agenda). Só exclui cartão sem compras |
-| | `PUT /v1/compras/{id}` · `DELETE /v1/compras/{id}` | Edita (recria parcelas) · exclui |
+| | `POST /v1/compras` | Cadastra compra e gera as parcelas a partir de `primeiraFatura` (aaaa-mm; vazia, calculada pelo fechamento do cartão) e divide entre pessoas separadas por vírgula. A categoria é obrigatória |
+| Cartões | `GET/POST /v1/cartoes` · `PUT/DELETE /v1/cartoes/{id}` | Cadastro dos cartões, só administrador: nome, dia de fechamento (1 a 31, opcional; com o vencimento, define a fatura das compras novas) e dia de vencimento da fatura (1 a 31, opcional; usado pela agenda). Só exclui cartão sem compras |
+| | `PUT /v1/compras/{id}` · `DELETE /v1/compras/{id}` | Edita (recria parcelas; sem `primeiraFatura`, só muda de fatura se a data ou o cartão mudar) · exclui |
 | Contas | `GET /v1/contas?pessoaId` | Contas da pessoa, com parcela atual e saldo |
 | | `POST /v1/contas` · `PUT /v1/contas/{id}?aPartirDe` | Cadastra · edita a partir de um mês |
 | | `DELETE /v1/contas/{id}?aPartirDe` | Exclui ou encerra a partir de um mês |
@@ -626,6 +627,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.1.0 — 22/12/2026
+
+As compras no cartão passam a cair na fatura certa conforme o dia de fechamento do cartão, e também dá para escolher o mês da primeira fatura.
+
+- Novo campo opcional `diaFechamento` (1 a 31) no cadastro, na edição e na listagem de cartões (`/v1/cartoes`).
+- Fatura da 1ª parcela calculada pelos dias de fechamento e de vencimento do cartão: compra feita no dia do fechamento ou depois vai para a fatura seguinte; sem um dos dois dias, continua no mês seguinte ao da compra.
+- Novo campo opcional `primeiraFatura` (aaaa-mm) em POST e PUT `/v1/compras`, para escolher a fatura do mês da compra até 3 meses depois.
+- Edição de compra sem `primeiraFatura` mantém a fatura atual e só a recalcula se a data ou o cartão mudar; cadastrar o fechamento num cartão não muda as compras já lançadas.
+- Campo `primeiraFatura` incluído nas respostas de compras e de parcelas.
+- GET `/v1/filtros/tipos-lancamento` passa a trazer também `diaFechamento` e `diaVencimento` de cada cartão.
+- Migração de banco `V35__fatura_pelo_fechamento.sql`, a ser aplicada no servidor: cria `tipo_lancamento.dia_fechamento` e `compra.primeira_fatura` e preenche a fatura das compras existentes pelo mês da 1ª parcela, sem alterar as parcelas.
 
 ### 12.0.0 — 22/12/2026
 

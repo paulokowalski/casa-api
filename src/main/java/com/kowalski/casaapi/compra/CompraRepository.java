@@ -27,7 +27,7 @@ public interface CompraRepository extends JpaRepository<Compra, UUID> {
 
     String REGISTRO = """
             SELECT new com.kowalski.casaapi.compra.CompraRegistroResponse(
-                c.id, c.nomeProduto, c.valorProduto, c.dataCompra, c.numeroParcelas,
+                c.id, c.nomeProduto, c.valorProduto, c.dataCompra, c.primeiraFatura, c.numeroParcelas,
                 upper(p.nome), t.nome, c.dataCadastro, upper(cp.nome))
             FROM Compra c JOIN c.pessoa p JOIN c.tipoLancamento t LEFT JOIN c.cadastradaPor cp
             """;

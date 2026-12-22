@@ -22,24 +22,24 @@ class CartaoDtosTest {
 
     @Test
     void cartaoValidoPassa() {
-        assertThat(mensagens(new CartaoInput("NUBANK", 10))).isEmpty();
+        assertThat(mensagens(new CartaoInput("NUBANK", null, 10))).isEmpty();
     }
 
     @Test
     void nomeAusenteOuEmBrancoPedeONome() {
-        assertThat(mensagens(new CartaoInput(null, 5))).containsExactly("Informe o nome do cartão");
-        assertThat(mensagens(new CartaoInput("   ", 5))).containsExactly("Informe o nome do cartão");
+        assertThat(mensagens(new CartaoInput(null, null, 5))).containsExactly("Informe o nome do cartão");
+        assertThat(mensagens(new CartaoInput("   ", null, 5))).containsExactly("Informe o nome do cartão");
     }
 
     @Test
     void nomeCom60CaracteresPassaECom61ERecusado() {
-        assertThat(mensagens(new CartaoInput("A".repeat(60), 5))).isEmpty();
-        assertThat(mensagens(new CartaoInput("A".repeat(61), 5))).containsExactly("O nome pode ter até 60 caracteres");
+        assertThat(mensagens(new CartaoInput("A".repeat(60), null, 5))).isEmpty();
+        assertThat(mensagens(new CartaoInput("A".repeat(61), null, 5))).containsExactly("O nome pode ter até 60 caracteres");
     }
 
     @Test
     void espacosEmVoltaSaemDoNomeENaoContamNoLimite() {
-        var dados = new CartaoInput("  " + "A".repeat(60) + "  ", 5);
+        var dados = new CartaoInput("  " + "A".repeat(60) + "  ", null, 5);
 
         assertThat(dados.nome()).isEqualTo("A".repeat(60));
         assertThat(mensagens(dados)).isEmpty();
@@ -47,15 +47,15 @@ class CartaoDtosTest {
 
     @Test
     void diaDeVencimentoDe1A31PassaEVazioTambem() {
-        assertThat(mensagens(new CartaoInput("C6", 1))).isEmpty();
-        assertThat(mensagens(new CartaoInput("C6", 31))).isEmpty();
-        assertThat(mensagens(new CartaoInput("C6", null))).isEmpty();
+        assertThat(mensagens(new CartaoInput("C6", null, 1))).isEmpty();
+        assertThat(mensagens(new CartaoInput("C6", null, 31))).isEmpty();
+        assertThat(mensagens(new CartaoInput("C6", null, null))).isEmpty();
     }
 
     @Test
     void diaDeVencimentoForaDe1A31ERecusado() {
-        assertThat(mensagens(new CartaoInput("C6", 0))).containsExactly("O dia de vencimento vai de 1 a 31");
-        assertThat(mensagens(new CartaoInput("C6", 32))).containsExactly("O dia de vencimento vai de 1 a 31");
+        assertThat(mensagens(new CartaoInput("C6", null, 0))).containsExactly("O dia de vencimento vai de 1 a 31");
+        assertThat(mensagens(new CartaoInput("C6", null, 32))).containsExactly("O dia de vencimento vai de 1 a 31");
     }
 
     @Test
@@ -66,5 +66,18 @@ class CartaoDtosTest {
     @Test
     void faturaPagaSemDataPassa() {
         assertThat(mensagens(new SituacaoDaFaturaInput(true, null))).isEmpty();
+    }
+
+    @Test
+    void diaDeFechamentoDe1A31PassaEVazioTambem() {
+        assertThat(mensagens(new CartaoInput("C6", 1, 5))).isEmpty();
+        assertThat(mensagens(new CartaoInput("C6", 31, 5))).isEmpty();
+        assertThat(mensagens(new CartaoInput("C6", null, 5))).isEmpty();
+    }
+
+    @Test
+    void diaDeFechamentoForaDe1A31ERecusado() {
+        assertThat(mensagens(new CartaoInput("C6", 0, 5))).containsExactly("O dia de fechamento vai de 1 a 31");
+        assertThat(mensagens(new CartaoInput("C6", 32, 5))).containsExactly("O dia de fechamento vai de 1 a 31");
     }
 }

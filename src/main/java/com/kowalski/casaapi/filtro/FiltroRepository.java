@@ -74,8 +74,14 @@ public class FiltroRepository {
                 Map.of("inicio", inicio, "fim", inicio.plusMonths(1), "pessoa", pessoa));
     }
 
-    public List<FiltroResponse> tiposDeLancamento() {
-        return pares(" select distinct id, nome from tipo_lancamento c ORDER BY c.nome ASC ", Map.of());
+    public List<TipoDeLancamentoResponse> tiposDeLancamento() {
+        @SuppressWarnings("unchecked")
+        List<Tuple> linhas = entityManager.createNativeQuery(
+                "select id, nome, dia_fechamento, dia_vencimento from tipo_lancamento order by nome", Tuple.class).getResultList();
+        return linhas.stream()
+                .map(linha -> new TipoDeLancamentoResponse(String.valueOf(linha.get(0)), linha.get(1, String.class),
+                        linha.get(2, Integer.class), linha.get(3, Integer.class)))
+                .toList();
     }
 
     private List<FiltroResponse> pares(String sql, Map<String, Object> parametros) {

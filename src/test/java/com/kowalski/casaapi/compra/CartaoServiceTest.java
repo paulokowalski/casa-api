@@ -49,7 +49,7 @@ class CartaoServiceTest {
     void criaComNomeLimpoEDiaDeVencimento() {
         when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        var r = service.criar(new CartaoInput("  NUBANK ", 10));
+        var r = service.criar(new CartaoInput("  NUBANK ", null, 10));
 
         assertThat(r.nome()).isEqualTo("NUBANK");
         assertThat(r.diaVencimento()).isEqualTo(10);
@@ -59,14 +59,14 @@ class CartaoServiceTest {
     void diaDeVencimentoEOpcional() {
         when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        assertThat(service.criar(new CartaoInput("INTER", null)).diaVencimento()).isNull();
+        assertThat(service.criar(new CartaoInput("INTER", null, null)).diaVencimento()).isNull();
     }
 
     @Test
     void naoRepeteNome() {
         when(cartoes.existsByNomeIgnoreCase("nubank")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.criar(new CartaoInput("nubank", 5))).hasMessageContaining("Já existe");
+        assertThatThrownBy(() -> service.criar(new CartaoInput("nubank", null, 5))).hasMessageContaining("Já existe");
         verify(cartoes, never()).save(any());
     }
 
@@ -75,7 +75,7 @@ class CartaoServiceTest {
         TipoLancamento c = cartao("NUBANK", 5);
         when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
 
-        service.atualizar(c.getId(), new CartaoInput("NUBANK", 12));
+        service.atualizar(c.getId(), new CartaoInput("NUBANK", null, 12));
 
         assertThat(c.getDiaVencimento()).isEqualTo(12);
     }
@@ -205,8 +205,8 @@ class CartaoServiceTest {
     void diaDeVencimento1E31SaoAceitos() {
         when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        assertThat(service.criar(new CartaoInput("INTER", 1)).diaVencimento()).isEqualTo(1);
-        assertThat(service.criar(new CartaoInput("C6", 31)).diaVencimento()).isEqualTo(31);
+        assertThat(service.criar(new CartaoInput("INTER", null, 1)).diaVencimento()).isEqualTo(1);
+        assertThat(service.criar(new CartaoInput("C6", null, 31)).diaVencimento()).isEqualTo(31);
     }
 
     @Test
@@ -214,7 +214,7 @@ class CartaoServiceTest {
         TipoLancamento c = cartao("NUBANK", 5);
         when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
 
-        var r = service.atualizar(c.getId(), new CartaoInput("  NuBank ", null));
+        var r = service.atualizar(c.getId(), new CartaoInput("  NuBank ", null, null));
 
         assertThat(r.nome()).isEqualTo("NuBank");
         assertThat(c.getDiaVencimento()).isNull();
@@ -227,7 +227,7 @@ class CartaoServiceTest {
         when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
         when(cartoes.existsByNomeIgnoreCaseAndIdNot("C6", c.getId())).thenReturn(true);
 
-        assertThatThrownBy(() -> service.atualizar(c.getId(), new CartaoInput("C6", 5)))
+        assertThatThrownBy(() -> service.atualizar(c.getId(), new CartaoInput("C6", null, 5)))
                 .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("Já existe um cartão com esse nome");
         assertThat(c.getNome()).isEqualTo("NUBANK");
@@ -235,7 +235,7 @@ class CartaoServiceTest {
 
     @Test
     void atualizarCartaoInexistente() {
-        assertThatThrownBy(() -> service.atualizar(UUID.randomUUID(), new CartaoInput("C6", 5)))
+        assertThatThrownBy(() -> service.atualizar(UUID.randomUUID(), new CartaoInput("C6", null, 5)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
     }
 
@@ -286,5 +286,18 @@ class CartaoServiceTest {
 
         assertThat(service.faturas(c.getId())).extracting(f -> f.ano() + "-" + f.mes() + "=" + f.total())
                 .containsExactly("2027-1=10.00", "2026-12=20.00");
+    }
+
+    @Test
+    void criarEAtualizarGravamEDevolvemOFechamento() {
+        when(cartoes.save(any())).thenAnswer(i -> i.getArgument(0));
+        assertThat(service.criar(new CartaoInput("INTER", 25, 5)).diaFechamento()).isEqualTo(25);
+
+        TipoLancamento c = cartao("NUBANK", 5);
+        when(cartoes.findById(c.getId())).thenReturn(Optional.of(c));
+        when(cartoes.findAllByOrderByNomeAsc()).thenReturn(List.of(c));
+
+        assertThat(service.atualizar(c.getId(), new CartaoInput("NUBANK", 28, 5)).diaFechamento()).isEqualTo(28);
+        assertThat(service.listar()).singleElement().satisfies(r -> assertThat(r.diaFechamento()).isEqualTo(28));
     }
 }
