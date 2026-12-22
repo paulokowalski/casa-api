@@ -78,8 +78,4 @@ public class Registro {
         this.medicaoId = medicaoId;
         atualizadoEm = agora;
     }
-
-    public void marcarRetornoRealizado() {
-        retornoRealizado = true;
-    }
 }

@@ -2,12 +2,10 @@ package com.kowalski.casaapi.crescimento.diario;
 
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
@@ -44,14 +42,6 @@ public class DiarioController implements DiarioControllerDoc {
     @PutMapping("/registros/{id}")
     public RegistroResponse atualizar(@PathVariable UUID criancaId, @PathVariable UUID id, @RequestBody RegistroInput dados) {
         return service.atualizar(criancaId, id, dados);
-    }
-
-    @Override
-    @PostMapping("/retornos/{data}/realizado")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void marcarRetornoRealizado(@PathVariable UUID criancaId,
-                                       @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {
-        service.marcarRetornoRealizado(criancaId, data);
     }
 
     @Override

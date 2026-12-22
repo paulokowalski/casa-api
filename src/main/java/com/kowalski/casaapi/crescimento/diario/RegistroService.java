@@ -111,14 +111,6 @@ public class RegistroService {
     }
 
     @Transactional
-    public void marcarRetornoRealizado(UUID criancaId, LocalDate data) {
-        criancas.carregar(criancaId, true);
-        List<Registro> marcados = registros.findByCriancaIdAndProximaConsultaAndRetornoRealizadoFalse(criancaId, data);
-        if (marcados.isEmpty()) throw new NaoEncontradoException("Nenhum retorno pendente marcado para esta data");
-        marcados.forEach(Registro::marcarRetornoRealizado);
-    }
-
-    @Transactional
     public void excluir(UUID criancaId, UUID id) {
         Crianca c = criancas.carregar(criancaId, true);
         excluir(c, daCrianca(criancaId, id));

@@ -1,6 +1,5 @@
 package com.kowalski.casaapi.crescimento.diario;
 
-import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.RegistroInput;
@@ -21,7 +20,6 @@ import java.util.UUID;
 import static com.kowalski.casaapi.support.Entidades.com;
 import static com.kowalski.casaapi.support.Entidades.nova;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -54,25 +52,6 @@ class RetornoRealizadoTest {
 
     static RegistroInput consulta(LocalDate data, LocalDate retorno) {
         return new RegistroInput(data, TipoRegistro.CONSULTA, null, null, retorno, null, null, null, null, null, List.of());
-    }
-
-    @Test
-    void marcaComoRealizadosOsRetornosPendentesDaData() {
-        Registro r = consultaComRetorno(HOJE);
-        when(registros.findByCriancaIdAndProximaConsultaAndRetornoRealizadoFalse(crianca.getId(), HOJE)).thenReturn(List.of(r));
-
-        service.marcarRetornoRealizado(crianca.getId(), HOJE);
-
-        assertThat(r.isRetornoRealizado()).isTrue();
-        verify(criancas).carregar(crianca.getId(), true);
-    }
-
-    @Test
-    void semRetornoPendenteNaDataDaNaoEncontrado() {
-        when(registros.findByCriancaIdAndProximaConsultaAndRetornoRealizadoFalse(crianca.getId(), HOJE)).thenReturn(List.of());
-
-        assertThatThrownBy(() -> service.marcarRetornoRealizado(crianca.getId(), HOJE))
-                .isInstanceOf(NaoEncontradoException.class);
     }
 
     @Test
