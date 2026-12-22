@@ -259,6 +259,61 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void faturaEmAbertoSomaAsPessoasEPassaParaASeguinteQuandoAMostradaEPaga() {
+        String token = token();
+        String id = (String) http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "E2E CARTAO EM ABERTO", "diaVencimento", 31)).retrieve().body(MAPA).get("id");
+        assertThat(faturaEmAberto(token, id)).isEmpty();
+
+        criarPessoa(token, "E2E ABERTO UM", "aberto1@e2e.local");
+        criarPessoa(token, "E2E ABERTO DOIS", "aberto2@e2e.local");
+        for (String pessoa : List.of("E2E ABERTO UM", "E2E ABERTO DOIS")) {
+            var compra = http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("nomeProduto", "Em aberto E2E", "valorProduto", 300, "dataCompra", "2031-01-15",
+                            "numeroParcelas", 3, "nomePessoaCompra", pessoa, "tipoLancamentoId", id,
+                            "categoriaId", "00000000-0000-0000-0000-0000000000a1"))
+                    .retrieve().toBodilessEntity();
+            assertThat(compra.getStatusCode().is2xxSuccessful()).isTrue();
+        }
+
+        assertThat(faturaEmAberto(token, id)).singleElement().satisfies(f -> {
+            assertThat(f).containsEntry("ano", 2031).containsEntry("mes", 2).containsEntry("vencimento", "2031-02-28");
+            assertThat(((Number) f.get("total")).doubleValue()).isEqualTo(200.0);
+        });
+
+        http.put().uri("/v1/cartoes/{id}/faturas/2031/2", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("paga", true)).retrieve().toBodilessEntity();
+        assertThat(faturaEmAberto(token, id)).singleElement()
+                .satisfies(f -> assertThat(f).containsEntry("mes", 3).containsEntry("vencimento", "2031-03-31"));
+    }
+
+    @Test
+    void faturaEmAbertoComecaNoPrimeiroDiaDoMesDeDozeMesesAtras() {
+        String token = token();
+        criarPessoa(token, "E2E JANELA", "janela@e2e.local");
+        String noLimite = criarCartao(token, Map.of("nome", "E2E JANELA DENTRO"));
+        String antesDoLimite = criarCartao(token, Map.of("nome", "E2E JANELA FORA"));
+        for (String cartao : List.of(noLimite, antesDoLimite)) lancarCompra(token, compraEm("2034-03-27", "E2E JANELA", cartao));
+        LocalDate limite = LocalDate.now(FUSO_DA_CASA).withDayOfMonth(1).minusMonths(12);
+
+        moverParcelasDoCartaoPara(noLimite, limite.toString());
+        moverParcelasDoCartaoPara(antesDoLimite, limite.minusDays(1).toString());
+
+        assertThat(faturaEmAberto(token, noLimite)).singleElement().satisfies(f -> assertThat(f)
+                .containsEntry("ano", limite.getYear()).containsEntry("mes", limite.getMonthValue()));
+        assertThat(faturaEmAberto(token, antesDoLimite)).isEmpty();
+
+        lancarCompra(token, compraEm("2034-03-27", "E2E JANELA", antesDoLimite));
+        assertThat(faturaEmAberto(token, antesDoLimite)).singleElement()
+                .satisfies(f -> assertThat(f).containsEntry("ano", 2034).containsEntry("mes", 4));
+    }
+
+    private List<Map<String, Object>> faturaEmAberto(String token, String cartaoId) {
+        return http.get().uri("/v1/cartoes/faturas-em-aberto").header("Authorization", token).retrieve().body(LISTA)
+                .stream().filter(f -> cartaoId.equals(f.get("cartaoId"))).toList();
+    }
+
+    @Test
     void cartaoNovoSoSaiSemComprasECompraExigeCategoria() {
         String token = token();
         var novo = http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)

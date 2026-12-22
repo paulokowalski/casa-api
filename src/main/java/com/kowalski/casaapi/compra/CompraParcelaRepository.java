@@ -49,6 +49,17 @@ public interface CompraParcelaRepository extends JpaRepository<CompraParcela, UU
     List<TotalDoCartaoNoMes> totaisPorCartaoEMes(Long pessoaId, LocalDate inicio, LocalDate fim);
 
     @Query("""
+            SELECT new com.kowalski.casaapi.compra.TotalDoCartaoNoMes(
+                extract(year from cp.dataParcela), extract(month from cp.dataParcela),
+                t.id, t.nome, t.diaVencimento, sum(cp.valorParcela))
+            FROM CompraParcela cp JOIN cp.compra c JOIN c.tipoLancamento t
+            WHERE cp.dataParcela >= :inicio
+            GROUP BY extract(year from cp.dataParcela), extract(month from cp.dataParcela), t.id, t.nome, t.diaVencimento
+            ORDER BY extract(year from cp.dataParcela), extract(month from cp.dataParcela), t.nome
+            """)
+    List<TotalDoCartaoNoMes> totaisDeTodosOsCartoesDesde(LocalDate inicio);
+
+    @Query("""
             SELECT new com.kowalski.casaapi.compra.ParcelaDaFatura(
                 c.id, c.nomeProduto, p.nome, c.dataCompra, cp.dataParcela, cp.numeroParcela, c.numeroParcelas, cp.valorParcela)
             FROM CompraParcela cp JOIN cp.compra c JOIN c.pessoa p

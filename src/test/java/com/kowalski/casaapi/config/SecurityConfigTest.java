@@ -253,6 +253,10 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
         mvc.perform(put("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas/2026/11").header("Authorization", bearer(1L))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}")).andExpect(status().isForbidden());
+        mvc.perform(get("/v1/cartoes/faturas-em-aberto")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/v1/cartoes/faturas-em-aberto").header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(get("/v1/cartoes/faturas-em-aberto").header("Authorization", bearer(3L))).andExpect(status().isOk());
+        verify(cartaoService).faturasEmAberto();
         mvc.perform(get("/v1/cartoes").header("Authorization", bearer(3L))).andExpect(status().isOk());
         mvc.perform(get("/v1/cartoes/" + java.util.UUID.randomUUID() + "/faturas").header("Authorization", bearer(3L)))
                 .andExpect(status().isOk());

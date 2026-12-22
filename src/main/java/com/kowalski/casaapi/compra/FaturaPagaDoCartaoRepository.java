@@ -12,4 +12,6 @@ public interface FaturaPagaDoCartaoRepository extends JpaRepository<FaturaPagaDo
     List<FaturaPagaDoCartao> findAllByIdCartaoId(UUID cartaoId);
 
     List<FaturaPagaDoCartao> findAllByIdCartaoIdInAndIdCompetenciaBetween(Collection<UUID> cartoes, LocalDate de, LocalDate ate);
+
+    List<FaturaPagaDoCartao> findAllByIdCompetenciaGreaterThanEqual(LocalDate de);
 }

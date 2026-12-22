@@ -499,6 +499,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/compras/parcelas/{ano}/{mes}?pessoa&cartao&ultimaParcela` | Parcelas de um mês |
 | | `POST /v1/compras` | Cadastra compra e gera as parcelas a partir de `primeiraFatura` (aaaa-mm; vazia, calculada pelo fechamento do cartão) e divide entre pessoas separadas por vírgula. A categoria é obrigatória |
 | Cartões | `GET/POST /v1/cartoes` · `PUT/DELETE /v1/cartoes/{id}` | Cadastro dos cartões, só administrador: nome, dia de fechamento (1 a 31, opcional; com o vencimento, define a fatura das compras novas) e dia de vencimento da fatura (1 a 31, opcional; usado pela agenda). Só exclui cartão sem compras |
+| | `GET /v1/cartoes/faturas-em-aberto` | Fatura não paga mais antiga de cada cartão (a partir de 12 meses atrás), com mês, total de todas as pessoas e vencimento, só administrador |
 | | `PUT /v1/compras/{id}` · `DELETE /v1/compras/{id}` | Edita (recria parcelas; sem `primeiraFatura`, só muda de fatura se a data ou o cartão mudar) · exclui |
 | Contas | `GET /v1/contas?pessoaId` | Contas da pessoa, com parcela atual e saldo |
 | | `POST /v1/contas` · `PUT /v1/contas/{id}?aPartirDe` | Cadastra · edita a partir de um mês |
@@ -627,6 +628,14 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.2.0 — 22/12/2026
+
+Agora é possível consultar, de uma só vez, a fatura não paga mais antiga de cada cartão, com total e vencimento.
+
+- Novo endpoint GET /v1/cartoes/faturas-em-aberto, com a fatura não paga mais antiga de cada cartão: ano, mês, total somando todas as pessoas e dia de vencimento (vazio se o cartão não tiver vencimento)
+- Consideradas as faturas a partir de 12 meses atrás; fatura zerada ou com crédito não conta, e cartão sem fatura em aberto não aparece na lista
+- Testes unitários, de permissão de acesso e e2e cobrindo a passagem para a fatura seguinte após o pagamento, meses curtos e o limite de 12 meses
 
 ### 12.1.0 — 22/12/2026
 
