@@ -3,6 +3,7 @@ package com.kowalski.casaapi.compra;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
 import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
+import com.kowalski.casaapi.compra.CartaoDtos.FaturaEmAberto;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,12 @@ public class CartaoController implements CartaoControllerDoc {
     @GetMapping
     public List<CartaoResponse> listar() {
         return service.listar();
+    }
+
+    @Override
+    @GetMapping("/faturas-em-aberto")
+    public List<FaturaEmAberto> faturasEmAberto() {
+        return service.faturasEmAberto();
     }
 
     @Override

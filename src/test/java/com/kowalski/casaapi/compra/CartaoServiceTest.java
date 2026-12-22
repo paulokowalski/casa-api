@@ -4,6 +4,7 @@ import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
+import com.kowalski.casaapi.compra.CartaoDtos.FaturaEmAberto;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -299,5 +301,83 @@ class CartaoServiceTest {
 
         assertThat(service.atualizar(c.getId(), new CartaoInput("NUBANK", 28, 5)).diaFechamento()).isEqualTo(28);
         assertThat(service.listar()).singleElement().satisfies(r -> assertThat(r.diaFechamento()).isEqualTo(28));
+    }
+
+    static final LocalDate DOZE_MESES_ATRAS = LocalDate.of(2025, 12, 1);
+
+    static TotalDoCartaoNoMes totalNoMes(TipoLancamento c, int ano, int mes, String total) {
+        return new TotalDoCartaoNoMes(ano, mes, c.getId(), c.getNome(), c.getDiaVencimento(), new BigDecimal(total));
+    }
+
+    static FaturaPagaDoCartao paga(TipoLancamento c, int ano, int mes) {
+        LocalDate competencia = LocalDate.of(ano, mes, 1);
+        return new FaturaPagaDoCartao(new FaturaPagaDoCartao.Id(c.getId(), competencia), competencia);
+    }
+
+    void totaisDosUltimosDozeMeses(TotalDoCartaoNoMes... totais) {
+        when(parcelas.totaisDeTodosOsCartoesDesde(DOZE_MESES_ATRAS)).thenReturn(List.of(totais));
+    }
+
+    void pagasNosUltimosDozeMeses(FaturaPagaDoCartao... pagas) {
+        when(pagamentos.findAllByIdCompetenciaGreaterThanEqual(DOZE_MESES_ATRAS)).thenReturn(List.of(pagas));
+    }
+
+    @Test
+    void faturaEmAbertoEAMaisAntigaDeCadaCartao() {
+        TipoLancamento azul = cartao("AZUL", 10);
+        TipoLancamento verde = cartao("VERDE", 5);
+        totaisDosUltimosDozeMeses(totalNoMes(azul, 2026, 12, "420.00"), totalNoMes(azul, 2027, 1, "90.00"),
+                totalNoMes(verde, 2027, 1, "1530.40"), totalNoMes(verde, 2027, 2, "10.00"));
+
+        assertThat(service.faturasEmAberto()).containsExactlyInAnyOrder(
+                new FaturaEmAberto(azul.getId(), 2026, 12, new BigDecimal("420.00"), LocalDate.of(2026, 12, 10)),
+                new FaturaEmAberto(verde.getId(), 2027, 1, new BigDecimal("1530.40"), LocalDate.of(2027, 1, 5)));
+    }
+
+    @Test
+    void faturaPagaDaLugarASeguinteSoNoMesmoCartao() {
+        TipoLancamento azul = cartao("AZUL", 10);
+        TipoLancamento verde = cartao("VERDE", 5);
+        totaisDosUltimosDozeMeses(totalNoMes(azul, 2026, 12, "420.00"), totalNoMes(verde, 2026, 12, "50.00"),
+                totalNoMes(azul, 2027, 1, "90.00"));
+        pagasNosUltimosDozeMeses(paga(azul, 2026, 12));
+
+        assertThat(service.faturasEmAberto()).extracting(FaturaEmAberto::cartaoId, FaturaEmAberto::ano, FaturaEmAberto::mes)
+                .containsExactlyInAnyOrder(tuple(azul.getId(), 2027, 1), tuple(verde.getId(), 2026, 12));
+    }
+
+    @Test
+    void faturaZeradaOuComCreditoNaoFicaEmAberto() {
+        TipoLancamento c = cartao("AZUL", 10);
+        totaisDosUltimosDozeMeses(totalNoMes(c, 2026, 11, "0.00"), totalNoMes(c, 2026, 12, "-30.00"),
+                totalNoMes(c, 2027, 1, "0.01"));
+
+        assertThat(service.faturasEmAberto()).singleElement()
+                .satisfies(f -> assertThat(f.mes()).isEqualTo(1));
+    }
+
+    @Test
+    void cartaoComTudoPagoNaoTemFaturaEmAberto() {
+        TipoLancamento c = cartao("AZUL", 10);
+        totaisDosUltimosDozeMeses(totalNoMes(c, 2026, 12, "420.00"));
+        pagasNosUltimosDozeMeses(paga(c, 2026, 12));
+
+        assertThat(service.faturasEmAberto()).isEmpty();
+    }
+
+    @Test
+    void vencimentoDaFaturaEmAbertoRespeitaMesCurtoECartaoSemVencimento() {
+        TipoLancamento fimDoMes = cartao("AZUL", 31);
+        TipoLancamento semVencimento = cartao("VERDE", null);
+        totaisDosUltimosDozeMeses(totalNoMes(fimDoMes, 2027, 2, "10.00"), totalNoMes(semVencimento, 2027, 2, "20.00"));
+
+        assertThat(service.faturasEmAberto()).extracting(FaturaEmAberto::cartaoId, FaturaEmAberto::vencimento)
+                .containsExactlyInAnyOrder(tuple(fimDoMes.getId(), LocalDate.of(2027, 2, 28)), tuple(semVencimento.getId(), null));
+    }
+
+    @Test
+    void semParcelasNaoHaFaturaEmAberto() {
+        assertThat(service.faturasEmAberto()).isEmpty();
+        verify(parcelas).totaisDeTodosOsCartoesDesde(DOZE_MESES_ATRAS);
     }
 }

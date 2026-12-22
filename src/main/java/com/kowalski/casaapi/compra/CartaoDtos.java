@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.Competencias;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -72,6 +73,21 @@ public final class CartaoDtos {
                                 pagaEm != null, pagaEm, List.copyOf(e.getValue()));
                     })
                     .toList();
+        }
+    }
+
+    @Schema(description = "Fatura não paga mais antiga de um cartão, com o total de todas as pessoas")
+    public record FaturaEmAberto(@Schema(description = "Id do cartão") UUID cartaoId,
+                                 @Schema(example = "2027") int ano,
+                                 @Schema(description = "1 a 12", example = "1") int mes,
+                                 @Schema(example = "1530.40") BigDecimal total,
+                                 @Schema(description = "Dia em que vence; vazio se o cartão não tiver vencimento", example = "2027-01-05")
+                                 LocalDate vencimento) {
+
+        static FaturaEmAberto de(TotalDoCartaoNoMes t) {
+            LocalDate vencimento = t.diaVencimento() == null ? null
+                    : Competencias.vencimento(t.competencia().atDay(1), t.diaVencimento());
+            return new FaturaEmAberto(t.cartaoId(), t.ano(), t.mes(), t.total(), vencimento);
         }
     }
 

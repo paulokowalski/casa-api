@@ -1,10 +1,12 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.Competencias;
 import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoInput;
 import com.kowalski.casaapi.compra.CartaoDtos.CartaoResponse;
 import com.kowalski.casaapi.compra.CartaoDtos.FaturaDoCartao;
+import com.kowalski.casaapi.compra.CartaoDtos.FaturaEmAberto;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFaturaInput;
 import lombok.RequiredArgsConstructor;
@@ -18,12 +20,16 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class CartaoService {
+
+    private static final int MESES_PARA_TRAS = 12;
 
     private final TipoLancamentoRepository cartoes;
     private final CompraRepository compras;
@@ -46,6 +52,19 @@ public class CartaoService {
         Map<YearMonth, LocalDate> pagas = pagamentos.findAllByIdCartaoId(id).stream()
                 .collect(Collectors.toMap(p -> YearMonth.from(p.getId().competencia()), FaturaPagaDoCartao::getDataPagamento));
         return FaturaDoCartao.agrupar(parcelas.parcelasDoCartao(id), pagas);
+    }
+
+    @Transactional(readOnly = true)
+    public List<FaturaEmAberto> faturasEmAberto() {
+        LocalDate inicio = Competencias.atual(relogio).minusMonths(MESES_PARA_TRAS);
+        Set<FaturaPagaDoCartao.Id> pagas = pagamentos.findAllByIdCompetenciaGreaterThanEqual(inicio).stream()
+                .map(FaturaPagaDoCartao::getId)
+                .collect(Collectors.toSet());
+        Map<UUID, TotalDoCartaoNoMes> maisAntigas = parcelas.totaisDeTodosOsCartoesDesde(inicio).stream()
+                .filter(t -> t.total().signum() > 0)
+                .filter(t -> !pagas.contains(new FaturaPagaDoCartao.Id(t.cartaoId(), t.competencia().atDay(1))))
+                .collect(Collectors.toMap(TotalDoCartaoNoMes::cartaoId, Function.identity(), (maisAntiga, _) -> maisAntiga));
+        return maisAntigas.values().stream().map(FaturaEmAberto::de).toList();
     }
 
     @Transactional(readOnly = true)
