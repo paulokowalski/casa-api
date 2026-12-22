@@ -10,6 +10,8 @@ import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.comum.RelogioConfig;
+import com.kowalski.casaapi.categoria.CategoriaDtos.CategoriaResponse;
+import com.kowalski.casaapi.categoria.GrupoDeOrcamento;
 import com.kowalski.casaapi.compra.*;
 import com.kowalski.casaapi.conta.*;
 import com.kowalski.casaapi.compra.CartaoDtos.SituacaoDaFatura;
@@ -78,6 +80,7 @@ class ContratoEndpointsTest {
     @MockitoBean CompraService compraService;
     @MockitoBean DespesaService despesaService;
     @MockitoBean FiltroService filtroService;
+    @MockitoBean com.kowalski.casaapi.categoria.CategoriaService categoriaService;
     @MockitoBean FaturaService faturaService;
     @MockitoBean RendaService rendaService;
     @MockitoBean GeracaoService geracaoService;
@@ -1647,6 +1650,49 @@ class ContratoEndpointsTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.mensagem").value("Dados inválidos na requisição"));
             verifyNoInteractions(minhaAgendaService);
+        }
+    }
+
+    @Nested
+    class CategoriasDoOrcamento {
+
+        private static final UUID MERCADO = UUID.fromString("00000000-0000-0000-0000-0000000000d1");
+
+        @Test
+        void listaComOGrupo() throws Exception {
+            when(categoriaService.listar()).thenReturn(List.of(
+                    new CategoriaResponse(MERCADO, "Mercado", GrupoDeOrcamento.ESSENCIAL),
+                    new CategoriaResponse(UUID.randomUUID(), "Viagem", null)));
+
+            mvc.perform(get("/v1/categorias")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(MERCADO.toString()))
+                    .andExpect(jsonPath("$[0].nome").value("Mercado"))
+                    .andExpect(jsonPath("$[0].grupo").value("ESSENCIAL"))
+                    .andExpect(jsonPath("$[1].grupo").isEmpty());
+        }
+
+        @Test
+        void semGrupoLimpaAClassificacao() throws Exception {
+            when(categoriaService.classificar(MERCADO, null)).thenReturn(new CategoriaResponse(MERCADO, "Mercado", null));
+
+            mvc.perform(put("/v1/categorias/" + MERCADO + "/grupo").contentType(JSON).content("{\"grupo\":null}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.nome").value("Mercado"));
+            verify(categoriaService).classificar(MERCADO, null);
+        }
+
+        @Test
+        void grupoDesconhecidoDa400() throws Exception {
+            mvc.perform(put("/v1/categorias/" + MERCADO + "/grupo").contentType(JSON).content("{\"grupo\":\"LUXO\"}"))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(categoriaService);
+        }
+
+        @Test
+        void categoriaInexistenteDa404() throws Exception {
+            when(categoriaService.classificar(MERCADO, GrupoDeOrcamento.ESSENCIAL)).thenThrow(new RecursoNaoEncontradoException("nada"));
+
+            mvc.perform(put("/v1/categorias/" + MERCADO + "/grupo").contentType(JSON).content("{\"grupo\":\"ESSENCIAL\"}"))
+                    .andExpect(status().isNotFound());
         }
     }
 }

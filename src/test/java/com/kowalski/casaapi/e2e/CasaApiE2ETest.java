@@ -36,6 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.kowalski.casaapi.comum.RelogioConfig.FUSO_DA_CASA;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @EnabledIfEnvironmentVariable(named = "E2E", matches = "1")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -821,6 +822,41 @@ class CasaApiE2ETest {
 
     private List<Map<String, Object>> comprasDe(String token, String pessoa) {
         return http.get().uri("/v1/compras?pessoa=" + pessoa).header("Authorization", token).retrieve().body(LISTA);
+    }
+
+    @Test
+    void classificaELimpaOGrupoDaCategoria() {
+        String token = token();
+        String id = novaCategoria("E2E ORCAMENTO");
+
+        assertThat(grupoDaCategoria(token, id)).isNull();
+        assertThat(classificar(token, id, "{\"grupo\":\"ESSENCIAL\"}")).isEqualTo(200);
+        assertThat(grupoDaCategoria(token, id)).isEqualTo("ESSENCIAL");
+        assertThat(classificar(token, id, "{\"grupo\":null}")).isEqualTo(200);
+        assertThat(grupoDaCategoria(token, id)).isNull();
+        assertThat(classificar(token, "00000000-0000-0000-0000-00000000dead", "{\"grupo\":\"ESSENCIAL\"}")).isEqualTo(404);
+    }
+
+    @Test
+    void bancoRecusaGrupoDeOrcamentoDesconhecido() {
+        String id = novaCategoria("E2E GRUPO INVALIDO");
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE categorias SET grupo_orcamento = 'LUXO' WHERE id = ?::uuid", id))
+                .hasMessageContaining("categorias_grupo_orcamento_valido");
+    }
+
+    private String novaCategoria(String nome) {
+        return jdbc.queryForObject("INSERT INTO categorias (nome) VALUES (?) RETURNING id::text", String.class, nome);
+    }
+
+    private int classificar(String token, String id, String corpo) {
+        return http.put().uri("/v1/categorias/" + id + "/grupo").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(corpo).retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    private Object grupoDaCategoria(String token, String id) {
+        return http.get().uri("/v1/categorias").header("Authorization", token).retrieve().body(LISTA).stream()
+                .filter(c -> id.equals(c.get("id"))).findFirst().orElseThrow().get("grupo");
     }
 
     @Test

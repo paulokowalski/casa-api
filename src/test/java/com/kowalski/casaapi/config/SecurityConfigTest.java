@@ -59,6 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class,
         com.kowalski.casaapi.compra.CartaoController.class,
+        com.kowalski.casaapi.categoria.CategoriaController.class,
         com.kowalski.casaapi.fatura.FaturaController.class,
         com.kowalski.casaapi.pihole.PiholeController.class,
         com.kowalski.casaapi.geracao.TarifaEnergiaController.class})
@@ -78,6 +79,7 @@ class SecurityConfigTest {
 
     @MockitoBean CompraService compraService;
     @MockitoBean com.kowalski.casaapi.compra.CartaoService cartaoService;
+    @MockitoBean com.kowalski.casaapi.categoria.CategoriaService categoriaService;
     @MockitoBean com.kowalski.casaapi.fatura.FaturaService faturaService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean GeracaoService geracaoService;
@@ -268,6 +270,24 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"paga\":true}")).andExpect(status().isOk());
         verify(cartaoService).marcarFatura(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.eq(java.time.LocalDate.of(2026, 11, 1)), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void todosLeemAsCategoriasMasSoAdminClassifica() throws Exception {
+        java.util.UUID id = java.util.UUID.randomUUID();
+        String grupo = "/v1/categorias/" + id + "/grupo";
+        String corpo = "{\"grupo\":\"ESSENCIAL\"}";
+        mvc.perform(get("/v1/categorias")).andExpect(status().isUnauthorized());
+        mvc.perform(put(grupo).contentType(MediaType.APPLICATION_JSON).content(corpo)).andExpect(status().isUnauthorized());
+
+        mvc.perform(get("/v1/categorias").header("Authorization", bearer(1L))).andExpect(status().isOk());
+        mvc.perform(put(grupo).header("Authorization", bearer(1L)).contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isForbidden());
+        verify(categoriaService, never()).classificar(any(), any());
+
+        mvc.perform(put(grupo).header("Authorization", bearer(3L)).contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isOk());
+        verify(categoriaService).classificar(id, com.kowalski.casaapi.categoria.GrupoDeOrcamento.ESSENCIAL);
     }
 
     @Test

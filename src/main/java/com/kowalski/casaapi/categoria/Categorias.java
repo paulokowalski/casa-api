@@ -18,4 +18,10 @@ public class Categorias {
 
     private String nome;
 
+    @Enumerated(EnumType.STRING)
+    private GrupoDeOrcamento grupoOrcamento;
+
+    public void classificar(GrupoDeOrcamento grupo) {
+        this.grupoOrcamento = grupo;
+    }
 }

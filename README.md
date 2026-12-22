@@ -150,6 +150,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V33__cartao_nome_unico.sql` | Nome do cartão (`tipo_lancamento.nome`) único, sem diferença de maiúsculas nem espaços nas pontas (`uq_tipo_lancamento_nome`, criado com `CONCURRENTLY`, fora de transação). Antes só a API conferia, e dois cadastros ao mesmo tempo podiam repetir o nome. Roda a qualquer momento, sem deploy. Se falhar por nome repetido (`could not create unique index` ou o aviso de índice inválido), renomeie ou junte os cartões pela tela e rode `migrar` de novo: o script já apaga o índice que ficou pela metade. Se o Flyway disser `Detected failed migration`, rode `migrar repair` antes |
 | `V34__fatura_paga_por_cartao.sql` | Fatura paga passa a ter uma marcação só, por cartão e mês (`cartao_fatura_paga`). Copia para ela o que estava marcado por pessoa (`fatura_paga`), em todo cartão em que a pessoa tinha parcela naquele mês, com a mesma data do pagamento (a mais antiga, se duas pessoas marcaram). Não muda o que já estava marcado no cartão. **Antes** do deploy da API. `fatura_paga` fica sem uso, para permitir voltar a versão |
 | `V35__fatura_pelo_fechamento.sql` | Fatura calculada pelo fechamento do cartão: acrescenta `tipo_lancamento.dia_fechamento` (1 a 31, opcional) e `compra.primeira_fatura` (dia 1 do mês da fatura da 1ª parcela), preenchida nas compras existentes com o mês da parcela 1 já gravada. Não altera nenhuma parcela. **Antes** do deploy da API |
+| `V36__categoria_grupo_orcamento.sql` | Classificação da categoria na regra 50/30/20: acrescenta `categorias.grupo_orcamento` (`ESSENCIAL` ou `ESTILO_DE_VIDA`; vazio = sem classificação). Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -509,6 +510,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Despesas | `GET /v1/despesas/{ano}?pessoa` | Totais do cartão por mês |
 | Faturas | `GET /v1/faturas?pessoaId&de&ate` · `PUT /v1/faturas/{ano}/{mes}/cartoes/{cartaoId}` | Faturas da pessoa por cartão e mês (até 36 meses), com vencimento, total das parcelas dela e se está paga. O `PUT` marca o cartão inteiro, a mesma marcação da Gestão de Cartão; usuário comum só marca cartão em que tem parcela no mês |
 | Renda | `GET` · `PUT /v1/rendas/{ano}/{mes}?pessoaId` | Renda do mês (herda do último mês informado; sem valor próprio vale a renda do cadastro da pessoa, `doCadastro`; vazio ou zero volta a usar a do cadastro a partir do mês) |
+| Categorias | `GET /v1/categorias` · `PUT /v1/categorias/{id}/grupo` | Categorias com o grupo na regra 50/30/20 (`ESSENCIAL`, `ESTILO_DE_VIDA` ou vazio). Classificar é só para administrador |
 | Filtros | `GET /v1/filtros/{anos,meses,pessoas,cartoes,categorias,tipos-lancamento}` | Opções das telas |
 | Orçamento do cartão | `GET` · `PUT /v1/orcamentos-cartao/{ano}/{mes}?pessoaId` | Teto de gastos no cartão no mês (herda do último mês informado; sem valor próprio vale o orçamento do cadastro da pessoa, `doCadastro`; vazio ou zero volta a usar o do cadastro a partir do mês) |
 | Erros da tela | `POST /v1/erros-tela` | O front envia o erro que derrubou uma tela (mensagem, pilhas, endereço sem parâmetros, versão, navegador); a API grava no log, com a pessoa logada, e em `/var/log/casa-api/erros-tela.log` no servidor (5 arquivos de 5 MB). Nada vai para o banco |
@@ -628,6 +630,15 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.3.0 — 22/12/2026
+
+As categorias de contas e compras agora podem ser listadas e classificadas pelo grupo do orçamento na regra 50/30/20.
+
+- Novo endpoint GET /v1/categorias: lista as categorias em ordem de nome, cada uma com o seu grupo no orçamento (vazio = sem classificação). Disponível para qualquer usuário com login
+- Novo endpoint PUT /v1/categorias/{id}/grupo, só para administrador: classifica a categoria como ESSENCIAL ou ESTILO_DE_VIDA; enviar o grupo vazio (null) remove a classificação. Grupo desconhecido responde 400 e categoria inexistente, 404
+- Migração de banco V36__categoria_grupo_orcamento.sql, a ser aplicada no servidor com `docker compose run --rm migrar` antes do deploy da API, porque a nova versão já lê a coluna: cria categorias.grupo_orcamento e a restrição categorias_grupo_orcamento_valido, que só aceita os dois grupos. As categorias existentes ficam sem classificação
+- Testes do serviço, do contrato dos endpoints, das permissões de acesso e e2e da classificação das categorias
 
 ### 12.2.0 — 22/12/2026
 

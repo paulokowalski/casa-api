@@ -247,7 +247,9 @@ CREATE TABLE public.categorias (
     icone character varying(50),
     ativo boolean DEFAULT true,
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
-    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP,
+    grupo_orcamento text
+        CONSTRAINT categorias_grupo_orcamento_valido CHECK (grupo_orcamento IN ('ESSENCIAL', 'ESTILO_DE_VIDA'))
 );
 
 COMMENT ON TABLE public.categorias IS 'Tabela de categorias para classificação de compras';
