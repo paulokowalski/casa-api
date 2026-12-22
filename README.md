@@ -154,7 +154,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/crescimento/V6__exames.sql` | Exames da criança (PDF ou imagem) |
 | `db/crescimento/V7__remove_ia.sql` | Apaga as tabelas `resumo_mes` e `pergunta_ia` (V4 e V5, removidas) |
 | `db/crescimento/V8__indices.sql` | Índices das chaves do crescimento sem travar a escrita: `crianca.foto_id`, `foto.familia_id` e `registro.medicao_id`. Roda a qualquer momento, sem deploy |
-| `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da tela inicial e da agenda. Antes do deploy |
+| `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da próxima consulta e da agenda. Só existe em registros antigos: nenhum endpoint marca mais. Antes do deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
@@ -405,7 +405,6 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `GET fotos/{id}/arquivo?v=MINI\|MEDIA\|ORIGINAL&exp=&sig=` | A imagem (sem login; link assinado) |
 | `GET criancas/{id}/linha-do-tempo?tipo=&soComFotos=&pagina=&tamanho=` | Registros e medições avulsas, do mais recente ao mais antigo, com fotos, mês de vida e ganho de peso |
 | `POST criancas/{id}/registros`, `GET/PUT/DELETE criancas/{id}/registros/{registroId}` | Diário: `PESAGEM`, `MOMENTO` ou `CONSULTA` (profissional, retorno), com fotos e medidas |
-| `POST criancas/{id}/retornos/{data}/realizado` | Marca a consulta de retorno da data como realizada (sai da agenda e do resumo; mudar a data do retorno desfaz) |
 | `GET criancas/{id}/album` | Mêsversários (situação, capa, peso, aviso de mêsversário), primeiras vezes e momentos especiais |
 | `PUT/DELETE criancas/{id}/album/{chave}`, `POST criancas/{id}/album/especiais` | Guardar fotos num lugar do álbum (`nascimento`, `mes-3`, `ano-1`, `primeira-sorriso`...) |
 | `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
@@ -626,6 +625,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 11.0.0 — 22/12/2026
+
+Remove do diário do Crescimento o endpoint que marcava uma consulta de retorno como realizada.
+
+- Removido o endpoint POST /v1/crescimento/criancas/{criancaId}/retornos/{data}/realizado: quem ainda o chama deixa de ser atendido (quebra de compatibilidade)
+- Removidos o método do serviço, a consulta do repositório e a documentação Swagger que só atendiam esse endpoint
+- Mantido o filtro de retornos já marcados como realizados: eles continuam fora da próxima consulta e da busca de retornos por período
+- Removidos os testes do endpoint e da marcação de retorno, incluindo a classe DiarioControllerTest e dois cenários de RegistroTest
+- Sem migração de banco nem configuração nova para aplicar no servidor
 
 ### 10.1.18 — 20/12/2026
 

@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import java.time.LocalDate;
 import java.util.UUID;
 
 @Tag(name = "Crescimento: diário", description = "Momentos, consultas e pesagens com fotos, e a linha do tempo")
@@ -31,10 +30,6 @@ interface DiarioControllerDoc {
 
     @Operation(summary = "Alterar registro", description = "Só responsáveis. fotoIds null mantém as fotos; fotos tiradas da lista são apagadas.")
     RegistroResponse atualizar(UUID criancaId, UUID id, @Valid RegistroInput dados);
-
-    @Operation(summary = "Retorno realizado", description = "Marca como realizada a consulta de retorno desta data: ela sai da agenda "
-            + "e do resumo (proximaConsulta). Alterar a data do retorno no registro desfaz a marca. Só responsáveis.")
-    void marcarRetornoRealizado(UUID criancaId, LocalDate data);
 
     @Operation(summary = "Excluir registro", description = "Apaga também as fotos e as medidas do registro. Só responsáveis.")
     void excluir(UUID criancaId, UUID id);

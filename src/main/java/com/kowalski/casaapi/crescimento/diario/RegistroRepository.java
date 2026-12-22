@@ -20,7 +20,5 @@ public interface RegistroRepository extends JpaRepository<Registro, UUID> {
             + " and r.retornoRealizado = false")
     LocalDate proximaConsulta(UUID criancaId, LocalDate hoje);
 
-    List<Registro> findByCriancaIdAndProximaConsultaAndRetornoRealizadoFalse(UUID criancaId, LocalDate proximaConsulta);
-
     List<Registro> findByCriancaIdAndProximaConsultaBetweenAndRetornoRealizadoFalse(UUID criancaId, LocalDate de, LocalDate ate);
 }
