@@ -33,7 +33,7 @@ public class FiltroService {
         return filtroRepository.cartoes(ano, mes, pessoa);
     }
 
-    public List<FiltroResponse> buscarTiposDeLancamentos() {
+    public List<TipoDeLancamentoResponse> buscarTiposDeLancamentos() {
         return filtroRepository.tiposDeLancamento();
     }
 }

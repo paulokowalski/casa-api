@@ -275,7 +275,9 @@ CREATE TABLE public.compra (
     categoria_id uuid,
     pessoa_id bigint,
     cadastrada_por_id bigint,
-    divisao_id uuid
+    divisao_id uuid,
+    primeira_fatura date,
+    CONSTRAINT compra_primeira_fatura_dia_um CHECK ((EXTRACT(day FROM primeira_fatura) = (1)::numeric))
 );
 
 COMMENT ON COLUMN public.compra.categoria_id IS 'Referência para a categoria da compra';
@@ -404,6 +406,8 @@ CREATE TABLE public.tipo_lancamento (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     nome text NOT NULL,
     dia_vencimento integer,
+    dia_fechamento integer,
+    CONSTRAINT tipo_lancamento_dia_fechamento_valido CHECK (((dia_fechamento >= 1) AND (dia_fechamento <= 31))),
     CONSTRAINT tipo_lancamento_dia_vencimento_valido CHECK (((dia_vencimento >= 1) AND (dia_vencimento <= 31)))
 );
 

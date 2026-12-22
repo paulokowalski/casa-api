@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,7 +26,7 @@ class CompraInputTest {
     private static final UUID CATEGORIA = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
     private static CompraInput input(String pessoas, String valor, Integer parcelas) {
-        return new CompraInput("geladeira", new BigDecimal(valor), DATA, parcelas, pessoas, TIPO, CATEGORIA);
+        return new CompraInput("geladeira", new BigDecimal(valor), DATA, parcelas, pessoas, TIPO, CATEGORIA, null);
     }
 
     private static final Validator VALIDADOR = Validation.buildDefaultValidatorFactory().getValidator();
@@ -169,6 +170,15 @@ class CompraInputTest {
     }
 
     @Test
+    void todasAsPartesEOsDadosDaCompraLevamAFaturaEscolhida() {
+        YearMonth fatura = YearMonth.of(2026, 3);
+        CompraInput input = new CompraInput("geladeira", new BigDecimal("100.00"), DATA, 1, "Ana,Bruno", TIPO, CATEGORIA, fatura);
+
+        assertThat(input.dividirEntrePessoas()).hasSize(2).allSatisfy(p -> assertThat(p.primeiraFatura()).isEqualTo(fatura));
+        assertThat(input.paraDados(null, null, null).primeiraFatura()).isEqualTo(fatura);
+    }
+
+    @Test
     void estornoDivididoEntrePessoasContinuaNegativo() {
         List<CompraInput> partes = input("Ana,Bruno", "-100.00", 1).dividirEntrePessoas();
 
@@ -214,37 +224,37 @@ class CompraInputTest {
 
     @Test
     void nomeDoProdutoEmBrancoERecusado() {
-        assertThat(mensagens(new CompraInput("  ", BigDecimal.TEN, DATA, 1, "Ana", TIPO, CATEGORIA))).containsExactly("O nome do produto é obrigatório");
+        assertThat(mensagens(new CompraInput("  ", BigDecimal.TEN, DATA, 1, "Ana", TIPO, CATEGORIA, null))).containsExactly("O nome do produto é obrigatório");
     }
 
     @Test
     void cartaoAusenteERecusado() {
-        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", null, CATEGORIA))).containsExactly("O tipo de lançamento é obrigatório");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", null, CATEGORIA, null))).containsExactly("O tipo de lançamento é obrigatório");
     }
 
     @Test
     void categoriaAusenteERecusada() {
-        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", TIPO, null))).containsExactly("Escolha a categoria da compra");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, "Ana", TIPO, null, null))).containsExactly("Escolha a categoria da compra");
     }
 
     @Test
     void pessoaAusenteERecusada() {
-        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA))).containsExactly("O nome da pessoa é obrigatório");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA, null))).containsExactly("O nome da pessoa é obrigatório");
     }
 
     @Test
     void valorAusenteERecusado() {
-        assertThat(mensagens(new CompraInput("geladeira", null, DATA, 1, "Ana", TIPO, CATEGORIA))).containsExactly("O valor do produto é obrigatório");
+        assertThat(mensagens(new CompraInput("geladeira", null, DATA, 1, "Ana", TIPO, CATEGORIA, null))).containsExactly("O valor do produto é obrigatório");
     }
 
     @Test
     void dataDaCompraAusenteERecusada() {
-        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, null, 1, "Ana", TIPO, CATEGORIA))).containsExactly("A data da compra é obrigatória");
+        assertThat(mensagens(new CompraInput("geladeira", BigDecimal.TEN, null, 1, "Ana", TIPO, CATEGORIA, null))).containsExactly("A data da compra é obrigatória");
     }
 
     @Test
     void dividirSemPessoaERecusado() {
-        assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA).dividirEntrePessoas())
+        assertThatThrownBy(() -> new CompraInput("geladeira", BigDecimal.TEN, DATA, 1, null, TIPO, CATEGORIA, null).dividirEntrePessoas())
                 .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("O nome da pessoa é obrigatório");
     }

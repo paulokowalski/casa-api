@@ -46,6 +46,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.Year;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -53,6 +54,7 @@ import java.util.UUID;
 import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -227,6 +229,30 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void criarComFaturaEscolhidaLevaOMesAoServico() throws Exception {
+            mvc.perform(post("/v1/compras").contentType(JSON).content(COMPRA.replace("\"numeroParcelas\":2", "\"numeroParcelas\":2,\"primeiraFatura\":\"2026-03\"")))
+                    .andExpect(status().isCreated());
+            verify(compraService).salvar(argThat(c -> YearMonth.of(2026, 3).equals(c.primeiraFatura())));
+        }
+
+        @Test
+        void criarComFaturaForaDoFormatoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/compras").contentType(JSON).content(COMPRA.replace("\"numeroParcelas\":2", "\"numeroParcelas\":2,\"primeiraFatura\":\"2026/03\"")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").exists());
+            verifyNoInteractions(compraService);
+        }
+
+        @Test
+        void registrosTrazemAPrimeiraFaturaComoAnoEMes() throws Exception {
+            when(compraService.buscarTodos(null, null)).thenReturn(List.of(new CompraRegistroResponse(UUID.randomUUID(), "TV", BigDecimal.TEN,
+                    LocalDate.of(2026, 12, 27), YearMonth.of(2027, 2), 1, "ANA", "NUBANK", null, null)));
+
+            mvc.perform(get("/v1/compras")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].primeiraFatura").value("2027-02"));
+        }
+
+        @Test
         void editarComParcelasDemaisDa400SemChamarOServico() throws Exception {
             mvc.perform(put("/v1/compras/" + UUID.randomUUID()).contentType(JSON).content(COMPRA.replace("\"numeroParcelas\":2", "\"numeroParcelas\":121")))
                     .andExpect(status().isBadRequest())
@@ -308,9 +334,9 @@ class ContratoEndpointsTest {
 
         @Test
         void criarValidoChamaOServicoComONomeSemEspacos() throws Exception {
-            mvc.perform(post("/v1/cartoes").contentType(JSON).content("{\"nome\":\"  NUBANK \",\"diaVencimento\":10}"))
+            mvc.perform(post("/v1/cartoes").contentType(JSON).content("{\"nome\":\"  NUBANK \",\"diaFechamento\":25,\"diaVencimento\":10}"))
                     .andExpect(status().isCreated());
-            verify(cartaoService).criar(new CartaoDtos.CartaoInput("NUBANK", 10));
+            verify(cartaoService).criar(new CartaoDtos.CartaoInput("NUBANK", 25, 10));
         }
     }
 
@@ -352,7 +378,7 @@ class ContratoEndpointsTest {
             when(filtroService.buscarMeses("2026", Login.ANA_ID)).thenReturn(itens);
             when(filtroService.buscarCartoes("2026", "11", "ANA")).thenReturn(itens);
             when(filtroService.buscarCategorias()).thenReturn(itens);
-            when(filtroService.buscarTiposDeLancamentos()).thenReturn(itens);
+            when(filtroService.buscarTiposDeLancamentos()).thenReturn(List.of(new TipoDeLancamentoResponse("A", "a", 25, 5)));
 
             for (String url : List.of("/v1/filtros/anos", "/v1/filtros/meses?ano=2026",
                     "/v1/filtros/cartoes?ano=2026&mes=11&pessoa=ANA", "/v1/filtros/categorias", "/v1/filtros/tipos-lancamento")) {

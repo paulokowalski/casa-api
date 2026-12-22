@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.compra;
 
+import com.kowalski.casaapi.comum.Competencias;
 import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.categoria.Categorias;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -28,6 +30,7 @@ public class Compra {
 
     private static final int ESCALA_DECIMAL = 2;
     public static final int MAXIMO_DE_PARCELAS = 120;
+    private static final int MAXIMO_DE_MESES_ATE_A_FATURA = 3;
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -41,6 +44,9 @@ public class Compra {
 
     @Column(name = "data_compra")
     private LocalDate dataCompra;
+
+    @Column(name = "primeira_fatura")
+    private LocalDate primeiraFatura;
 
     @Column(name = "numero_parcelas")
     private Integer numeroParcelas;
@@ -79,6 +85,14 @@ public class Compra {
         return parcelas == null ? List.of() : Collections.unmodifiableList(parcelas);
     }
 
+    public YearMonth getPrimeiraFatura() {
+        return faturaGuardadaOuMesSeguinte(primeiraFatura, dataCompra);
+    }
+
+    static YearMonth faturaGuardadaOuMesSeguinte(LocalDate guardada, LocalDate dataCompra) {
+        return guardada != null ? YearMonth.from(guardada) : YearMonth.from(dataCompra).plusMonths(1);
+    }
+
     public boolean foiCadastradaPor(Long pessoaId) {
         return cadastradaPor != null && cadastradaPor.getId().equals(pessoaId);
     }
@@ -100,6 +114,7 @@ public class Compra {
         Regra.exigir(dados.numeroParcelas() != null && dados.numeroParcelas() >= 1 && dados.numeroParcelas() <= MAXIMO_DE_PARCELAS,
                 "O número de parcelas deve ser de 1 a " + MAXIMO_DE_PARCELAS);
         conferirValorTravadoDoCancelamento(dados);
+        this.primeiraFatura = primeiraFaturaCom(dados).atDay(1);
         this.nomeProduto = dados.nomeProduto().toUpperCase(Locale.ROOT);
         this.tipoLancamento = dados.cartao();
         this.categoria = dados.categoria();
@@ -108,6 +123,28 @@ public class Compra {
         this.dataCompra = dados.dataCompra();
         this.numeroParcelas = dados.numeroParcelas();
         gerarParcelas();
+    }
+
+    private YearMonth primeiraFaturaCom(DadosDaCompra novos) {
+        YearMonth informada = novos.primeiraFatura();
+        if (informada == null) {
+            return mantemDataECartao(novos) ? getPrimeiraFatura() : novos.cartao().primeiraFaturaDe(novos.dataCompra());
+        }
+        Regra.exigir(mantemDataEFatura(novos) || cabeNoIntervalo(informada, YearMonth.from(novos.dataCompra())),
+                "A fatura deve ser do mês da compra até " + MAXIMO_DE_MESES_ATE_A_FATURA + " meses depois");
+        return informada;
+    }
+
+    private boolean mantemDataECartao(DadosDaCompra novos) {
+        return novos.dataCompra().equals(dataCompra) && novos.cartao().getId().equals(tipoLancamento.getId());
+    }
+
+    private boolean mantemDataEFatura(DadosDaCompra novos) {
+        return novos.dataCompra().equals(dataCompra) && novos.primeiraFatura().equals(getPrimeiraFatura());
+    }
+
+    private static boolean cabeNoIntervalo(YearMonth fatura, YearMonth mesDaCompra) {
+        return !fatura.isBefore(mesDaCompra) && !fatura.isAfter(mesDaCompra.plusMonths(MAXIMO_DE_MESES_ATE_A_FATURA));
     }
 
     /**
@@ -158,7 +195,7 @@ public class Compra {
                     .compra(this)
                     .numeroParcela(numero)
                     .valorParcela(numero == 1 ? valorDaPrimeira : valorParcela)
-                    .dataParcela(dataCompra.plusMonths(numero))
+                    .dataParcela(Competencias.vencimento(primeiraFatura.plusMonths(numero - 1L), dataCompra.getDayOfMonth()))
                     .build());
         }
     }

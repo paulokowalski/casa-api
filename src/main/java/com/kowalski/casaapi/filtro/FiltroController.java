@@ -55,7 +55,7 @@ public class FiltroController implements FiltroControllerDoc {
 
     @Override
     @GetMapping("/tipos-lancamento")
-    public List<FiltroResponse> tiposLancamento() {
+    public List<TipoDeLancamentoResponse> tiposLancamento() {
         return filtroService.buscarTiposDeLancamentos();
     }
 }

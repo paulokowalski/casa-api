@@ -3,10 +3,14 @@ package com.kowalski.casaapi.compra;
 import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.support.Login;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +22,7 @@ class CompraTest {
     private final TipoLancamento nubank = TipoLancamento.builder().id(UUID.randomUUID()).nome("NUBANK").build();
 
     private DadosDaCompra dados(String valor, int parcelas) {
-        return new DadosDaCompra("tv", new BigDecimal(valor), LocalDate.of(2026, 1, 31), parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null);
+        return new DadosDaCompra("tv", new BigDecimal(valor), LocalDate.of(2026, 1, 31), parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null, null);
     }
 
     @Test
@@ -39,7 +43,7 @@ class CompraTest {
     }
 
     private DadosDaCompra dados(String nome, String valor, int parcelas) {
-        return new DadosDaCompra(nome, new BigDecimal(valor), LocalDate.of(2026, 1, 31), parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null);
+        return new DadosDaCompra(nome, new BigDecimal(valor), LocalDate.of(2026, 1, 31), parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null, null);
     }
 
     private Compra cancelada() {
@@ -207,7 +211,7 @@ class CompraTest {
     }
 
     private DadosDaCompra dadosEm(LocalDate dataCompra, int parcelas) {
-        return new DadosDaCompra("tv", new BigDecimal("100.00"), dataCompra, parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null);
+        return new DadosDaCompra("tv", new BigDecimal("100.00"), dataCompra, parcelas, Login.pessoa(Login.ANA_ID, "ana"), nubank, null, null);
     }
 
     @Test
@@ -260,5 +264,171 @@ class CompraTest {
 
         assertThat(compra.getParcelas()).extracting(CompraParcela::valorQueFalta).usingElementComparator(BigDecimal::compareTo)
                 .containsExactly(new BigDecimal("-66.66"), new BigDecimal("-33.33"), BigDecimal.ZERO);
+    }
+
+    private static final LocalDate COMPRA_DE_DEZEMBRO = LocalDate.of(2026, 12, 27);
+
+    private static TipoLancamento cartao(Integer fechamento, Integer vencimento) {
+        return TipoLancamento.builder().id(UUID.randomUUID()).nome("CARTAO TESTE").diaFechamento(fechamento).diaVencimento(vencimento).build();
+    }
+
+    private static DadosDaCompra dadosNoCartao(String nome, TipoLancamento cartao, LocalDate data, int parcelas, YearMonth fatura) {
+        return new DadosDaCompra(nome, new BigDecimal("300.00"), data, parcelas, Login.pessoa(Login.ANA_ID, "ana"), cartao, null, fatura);
+    }
+
+    private static List<LocalDate> datasDasParcelas(Compra compra) {
+        return compra.getParcelas().stream().map(CompraParcela::getDataParcela).toList();
+    }
+
+    @Test
+    void parcelasSeguemAPrimeiraFatura() {
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao(25, 5), COMPRA_DE_DEZEMBRO, 3, null), AGORA, null, null);
+
+        assertThat(compra.getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 2));
+        assertThat(datasDasParcelas(compra)).containsExactly(
+                LocalDate.of(2027, 2, 27), LocalDate.of(2027, 3, 27), LocalDate.of(2027, 4, 27));
+    }
+
+    @Test
+    void compraAntesDoFechamentoPodeCairNaFaturaDoProprioMes() {
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao(3, 10), LocalDate.of(2026, 12, 2), 2, null), AGORA, null, null);
+
+        assertThat(datasDasParcelas(compra)).containsExactly(LocalDate.of(2026, 12, 2), LocalDate.of(2027, 1, 2));
+    }
+
+    @Test
+    void parcelaEmMesMaisCurtoFicaNoUltimoDia() {
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao(null, null), LocalDate.of(2027, 1, 31), 2, YearMonth.of(2027, 2)), AGORA, null, null);
+
+        assertThat(datasDasParcelas(compra)).containsExactly(LocalDate.of(2027, 2, 28), LocalDate.of(2027, 3, 31));
+    }
+
+    @Test
+    void faturaInformadaValeMaisQueACalculada() {
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao(25, 5), COMPRA_DE_DEZEMBRO, 1, YearMonth.of(2027, 1)), AGORA, null, null);
+
+        assertThat(compra.getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 1));
+    }
+
+    @Test
+    void editarSemMudarDataNemCartaoMantemAFatura() {
+        TipoLancamento cartao = cartao(null, null);
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao, COMPRA_DE_DEZEMBRO, 2, null), AGORA, null, null);
+        List<LocalDate> antes = datasDasParcelas(compra);
+
+        cartao.alterar("CARTAO TESTE", 25, 5);
+        compra.alterar(dadosNoCartao("televisão", cartao, COMPRA_DE_DEZEMBRO, 2, null));
+
+        assertThat(compra.getNomeProduto()).isEqualTo("TELEVISÃO");
+        assertThat(datasDasParcelas(compra)).isEqualTo(antes);
+    }
+
+    @Test
+    void mudarADataRecalculaAFatura() {
+        TipoLancamento cartao = cartao(25, 5);
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao, COMPRA_DE_DEZEMBRO, 1, null), AGORA, null, null);
+
+        compra.alterar(dadosNoCartao("tv", cartao, LocalDate.of(2026, 12, 24), 1, null));
+
+        assertThat(compra.getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 1));
+    }
+
+    @Test
+    void mudarOCartaoRecalculaAFatura() {
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao(null, null), COMPRA_DE_DEZEMBRO, 1, null), AGORA, null, null);
+
+        compra.alterar(dadosNoCartao("tv", cartao(25, 5), COMPRA_DE_DEZEMBRO, 1, null));
+
+        assertThat(compra.getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 2));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-12", "2027-03"})
+    void faturaVaiDoMesDaCompraAteTresMesesDepois(YearMonth fatura) {
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao(25, 5), COMPRA_DE_DEZEMBRO, 1, fatura), AGORA, null, null);
+
+        assertThat(compra.getPrimeiraFatura()).isEqualTo(fatura);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-11", "2027-04"})
+    void faturaForaDoIntervaloEhRecusada(YearMonth fatura) {
+        DadosDaCompra dados = dadosNoCartao("tv", cartao(25, 5), COMPRA_DE_DEZEMBRO, 1, fatura);
+
+        assertThatThrownBy(() -> Compra.nova(dados, AGORA, null, null))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessage("A fatura deve ser do mês da compra até 3 meses depois");
+    }
+
+    @Test
+    void faturaGuardadaForaDoIntervaloContinuaAceita() {
+        TipoLancamento cartao = cartao(null, null);
+        Compra compra = compraDeDezembroNaFatura(cartao, YearMonth.of(2027, 8));
+
+        compra.alterar(dadosNoCartao("televisão", cartao, COMPRA_DE_DEZEMBRO, 1, YearMonth.of(2027, 8)));
+
+        assertThat(datasDasParcelas(compra)).containsExactly(LocalDate.of(2027, 8, 27));
+    }
+
+    @Test
+    void dataNovaRecusaAFaturaGuardadaForaDoNovoIntervalo() {
+        TipoLancamento cartao = cartao(null, null);
+        Compra compra = compraDeDezembroNaFatura(cartao, YearMonth.of(2027, 1));
+        DadosDaCompra dados = dadosNoCartao("televisão", cartao, LocalDate.of(2027, 6, 10), 1, YearMonth.of(2027, 1));
+
+        assertThatThrownBy(() -> compra.alterar(dados))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessage("A fatura deve ser do mês da compra até 3 meses depois");
+    }
+
+    @Test
+    void dataNovaAceitaAFaturaGuardadaDentroDoNovoIntervalo() {
+        TipoLancamento cartao = cartao(null, null);
+        Compra compra = compraDeDezembroNaFatura(cartao, YearMonth.of(2027, 1));
+
+        compra.alterar(dadosNoCartao("televisão", cartao, LocalDate.of(2027, 1, 10), 1, YearMonth.of(2027, 1)));
+
+        assertThat(datasDasParcelas(compra)).containsExactly(LocalDate.of(2027, 1, 10));
+    }
+
+    @Test
+    void trocarSoOCartaoAceitaAFaturaGuardadaForaDoIntervalo() {
+        Compra compra = compraDeDezembroNaFatura(cartao(null, null), YearMonth.of(2027, 8));
+
+        compra.alterar(dadosNoCartao("televisão", cartao(25, 5), COMPRA_DE_DEZEMBRO, 1, YearMonth.of(2027, 8)));
+
+        assertThat(datasDasParcelas(compra)).containsExactly(LocalDate.of(2027, 8, 27));
+    }
+
+    @Test
+    void compraSemFaturaGuardadaUsaOMesSeguinte() {
+        TipoLancamento cartao = cartao(25, 5);
+        Compra compra = Compra.builder().nomeProduto("TV").valorProduto(new BigDecimal("300.00")).numeroParcelas(1)
+                .dataCompra(COMPRA_DE_DEZEMBRO).tipoLancamento(cartao).build();
+
+        assertThat(compra.getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 1));
+
+        compra.alterar(dadosNoCartao("televisão", cartao, COMPRA_DE_DEZEMBRO, 1, null));
+        assertThat(datasDasParcelas(compra)).containsExactly(LocalDate.of(2027, 1, 27));
+    }
+
+    @Test
+    void cancelarEReverterMantemAPrimeiraFatura() {
+        TipoLancamento cartao = cartao(null, null);
+        Compra compra = Compra.nova(dadosNoCartao("tv", cartao, COMPRA_DE_DEZEMBRO, 6, null), AGORA, null, null);
+        List<LocalDate> antes = datasDasParcelas(compra);
+        cartao.alterar("CARTAO TESTE", 25, 5);
+
+        compra.alterar(new DadosDaCompra("tv [CANCELADA 2/6 DE 300,00]", new BigDecimal("100.00"), COMPRA_DE_DEZEMBRO, 2,
+                Login.pessoa(Login.ANA_ID, "ana"), cartao, null, null));
+        assertThat(datasDasParcelas(compra)).isEqualTo(antes.subList(0, 2));
+
+        compra.alterar(dadosNoCartao("tv", cartao, COMPRA_DE_DEZEMBRO, 6, null));
+        assertThat(datasDasParcelas(compra)).isEqualTo(antes);
+    }
+
+    private static Compra compraDeDezembroNaFatura(TipoLancamento cartao, YearMonth fatura) {
+        return Compra.builder().nomeProduto("TV").valorProduto(new BigDecimal("300.00")).numeroParcelas(1)
+                .dataCompra(COMPRA_DE_DEZEMBRO).tipoLancamento(cartao).primeiraFatura(fatura.atDay(1)).build();
     }
 }

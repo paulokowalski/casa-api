@@ -27,6 +27,6 @@ interface FiltroControllerDoc {
     List<FiltroResponse> categorias();
 
     @Operation(summary = "Tipos de lançamento (cartões)",
-            description = "Código = id (UUID), usado em `tipoLancamentoId` ao cadastrar compras.")
-    List<FiltroResponse> tiposLancamento();
+            description = "Código = id (UUID), usado em `tipoLancamentoId` ao cadastrar compras. Traz os dias de fechamento e de vencimento, que definem a fatura da compra.")
+    List<TipoDeLancamentoResponse> tiposLancamento();
 }

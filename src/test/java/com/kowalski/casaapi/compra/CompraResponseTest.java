@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -66,4 +67,27 @@ class CompraResponseTest {
         assertThat(CompraResponse.de(parcelas, null).compras()).hasSize(2);
     }
 
+    @Test
+    void cadaParcelaTrazAPrimeiraFaturaDaCompra() {
+        CompraParcela semFaturaGuardada = parcela("tv", "nubank", 1, 1, "10.00", null);
+        Compra guardada = Compra.builder().id(UUID.randomUUID()).nomeProduto("tv").tipoLancamento(TipoLancamento.builder().nome("nubank").build())
+                .numeroParcelas(1).pessoa(Login.pessoa(Login.ANA_ID, "ana")).valorProduto(BigDecimal.TEN)
+                .dataCompra(LocalDate.of(2026, 1, 28)).primeiraFatura(LocalDate.of(2026, 3, 1)).build();
+        CompraParcela comFaturaGuardada = CompraParcela.builder().compra(guardada).numeroParcela(1).valorParcela(BigDecimal.TEN)
+                .dataParcela(LocalDate.of(2026, 3, 28)).build();
+
+        assertThat(CompraResponse.de(List.of(semFaturaGuardada, comFaturaGuardada)).compras())
+                .extracting(CompraParcelaResponse::primeiraFatura).containsExactly(YearMonth.of(2026, 2), YearMonth.of(2026, 3));
+    }
+
+    @Test
+    void registroSemFaturaGuardadaTrazOMesSeguinteAoDaCompra() {
+        LocalDate compra = LocalDate.of(2026, 12, 27);
+        LocalDate semFatura = null;
+
+        assertThat(new CompraRegistroResponse(null, "TV", BigDecimal.TEN, compra, semFatura, 1, "ANA", "NUBANK", null, null).primeiraFatura())
+                .isEqualTo(YearMonth.of(2027, 1));
+        assertThat(new CompraRegistroResponse(null, "TV", BigDecimal.TEN, compra, LocalDate.of(2027, 2, 1), 1, "ANA", "NUBANK", null, null).primeiraFatura())
+                .isEqualTo(YearMonth.of(2027, 2));
+    }
 }

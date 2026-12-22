@@ -653,6 +653,122 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void compraDepoisDoFechamentoCaiNaFaturaDeDoisMesesDepois() {
+        String token = token();
+        Object pessoaId = criarPessoa(token, "E2E FECHAMENTO", "fechamento@e2e.local").get("id");
+        String cartao = criarCartao(token, cartaoComDias("E2E FECHA 25", 25, 5));
+
+        lancarCompra(token, compraEm("2034-03-24", "E2E FECHAMENTO", cartao));
+        lancarCompra(token, compraEm("2034-03-27", "E2E FECHAMENTO", cartao));
+
+        var faturas = http.get().uri("/v1/faturas?de=2034-01&ate=2034-12&pessoaId=" + pessoaId).header("Authorization", token)
+                .retrieve().body(LISTA);
+        assertThat(faturas).extracting(f -> f.get("competencia") + " " + f.get("vencimento"))
+                .containsExactly("2034-04 2034-04-05", "2034-05 2034-05-05");
+    }
+
+    @Test
+    void editarONomeDeCompraAntigaNaoMudaAFaturaQuandoOCartaoGanhaFechamento() {
+        String token = token();
+        criarPessoa(token, "E2E ANTIGA", "antiga@e2e.local");
+        String cartao = criarCartao(token, Map.of("nome", "E2E GANHA FECHAMENTO"));
+        lancarCompra(token, compraEm("2034-03-27", "E2E ANTIGA", cartao));
+        http.put().uri("/v1/cartoes/{id}", cartao).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(cartaoComDias("E2E GANHA FECHAMENTO", 25, 5)).retrieve().toBodilessEntity();
+        Object id = comprasDe(token, "E2E ANTIGA").getFirst().get("id");
+
+        Map<String, Object> renomeada = new HashMap<>(compraEm("2034-03-27", "E2E ANTIGA", cartao));
+        renomeada.put("nomeProduto", "Nome corrigido E2E");
+        assertThat(http.put().uri("/v1/compras/{id}", id).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(renomeada).retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(200);
+
+        assertThat(comprasDe(token, "E2E ANTIGA")).singleElement().satisfies(c -> assertThat(c)
+                .containsEntry("nomeProduto", "NOME CORRIGIDO E2E").containsEntry("primeiraFatura", "2034-04"));
+        assertThat(datasDasParcelas(cartao)).containsExactly("2034-04-27");
+    }
+
+    @Test
+    void usuarioComumRecebeOsDiasDoCartaoNosTiposDeLancamento() {
+        String admin = token();
+        criarPessoa(admin, "E2E DIAS", "dias@e2e.local", "senha-e2e-dias");
+        String cartao = criarCartao(admin, cartaoComDias("E2E DIAS CARTAO", 25, 5));
+        String comum = token("dias@e2e.local", "senha-e2e-dias");
+
+        assertThat(filtro(comum, "/v1/filtros/tipos-lancamento")).contains(
+                Map.of("codigo", cartao, "descricao", "E2E DIAS CARTAO", "diaFechamento", 25, "diaVencimento", 5));
+        assertThat(http.get().uri("/v1/cartoes").header("Authorization", comum).retrieve().toBodilessEntity()
+                .getStatusCode().value()).isEqualTo(403);
+    }
+
+    @Test
+    void migrationGuardaAFaturaDaPrimeiraParcelaSemMexerNasParcelas() {
+        String token = token();
+        criarPessoa(token, "E2E MIGRA FATURA", "migrafatura@e2e.local");
+        String noMesSeguinte = criarCartao(token, Map.of("nome", "E2E MIGRA SEGUINTE"));
+        String foraDoPadrao = criarCartao(token, Map.of("nome", "E2E MIGRA AJUSTADA"));
+        String jaPreenchida = criarCartao(token, Map.of("nome", "E2E MIGRA PRONTA"));
+        for (String cartao : List.of(noMesSeguinte, foraDoPadrao, jaPreenchida))
+            lancarCompra(token, compraEm("2034-03-27", "E2E MIGRA FATURA", cartao));
+
+        transacao.executeWithoutResult(t -> {
+            t.setRollbackOnly();
+            jdbc.update("UPDATE compra SET primeira_fatura = NULL WHERE cartao_id IN (?::uuid, ?::uuid)", noMesSeguinte, foraDoPadrao);
+            jdbc.update("UPDATE compra SET primeira_fatura = '2034-05-01' WHERE cartao_id = ?::uuid", jaPreenchida);
+            moverParcelasDoCartaoPara(foraDoPadrao, "2034-07-31");
+
+            preencherPrimeiraFatura();
+            preencherPrimeiraFatura();
+
+            assertThat(primeiraFatura(noMesSeguinte)).isEqualTo("2034-04-01");
+            assertThat(primeiraFatura(foraDoPadrao)).isEqualTo("2034-07-01");
+            assertThat(primeiraFatura(jaPreenchida)).isEqualTo("2034-05-01");
+            assertThat(datasDasParcelas(noMesSeguinte)).containsExactly("2034-04-27");
+            assertThat(datasDasParcelas(foraDoPadrao)).containsExactly("2034-07-31");
+        });
+    }
+
+    private void preencherPrimeiraFatura() {
+        try {
+            String script = Files.readString(Path.of("src/main/resources/db/migration/V35__fatura_pelo_fechamento.sql"));
+            jdbc.execute(script.substring(script.indexOf("UPDATE public.compra")));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private String primeiraFatura(String cartaoId) {
+        return jdbc.queryForObject("SELECT primeira_fatura::text FROM compra WHERE cartao_id = ?::uuid", String.class, cartaoId);
+    }
+
+    private List<String> datasDasParcelas(String cartaoId) {
+        return jdbc.queryForList("SELECT cp.data::text FROM compra_parcela cp JOIN compra c ON c.id = cp.compra_id WHERE c.cartao_id = ?::uuid ORDER BY cp.numero",
+                String.class, cartaoId);
+    }
+
+    private String criarCartao(String token, Map<String, Object> dados) {
+        return (String) http.post().uri("/v1/cartoes").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(dados).retrieve().body(MAPA).get("id");
+    }
+
+    private static Map<String, Object> cartaoComDias(String nome, int fechamento, int vencimento) {
+        return Map.of("nome", nome, "diaFechamento", fechamento, "diaVencimento", vencimento);
+    }
+
+    private static Map<String, Object> compraEm(String data, String pessoa, String cartaoId) {
+        return Map.of("nomeProduto", "Fatura E2E", "valorProduto", 20, "dataCompra", data, "numeroParcelas", 1,
+                "nomePessoaCompra", pessoa, "tipoLancamentoId", cartaoId, "categoriaId", "00000000-0000-0000-0000-0000000000a1");
+    }
+
+    private void lancarCompra(String token, Map<String, Object> compra) {
+        assertThat(http.post().uri("/v1/compras").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(compra).retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(201);
+    }
+
+    private List<Map<String, Object>> comprasDe(String token, String pessoa) {
+        return http.get().uri("/v1/compras?pessoa=" + pessoa).header("Authorization", token).retrieve().body(LISTA);
+    }
+
+    @Test
     void despesasDoAnoSomamAsParcelasDeCadaMes() {
         var r = http.get().uri("/v1/despesas/2031?pessoa=E2E COMPRADOR").header("Authorization", token()).retrieve().toEntity(MAPA);
 
@@ -689,7 +805,8 @@ class CasaApiE2ETest {
         assertThat(filtro(token, "/v1/filtros/categorias"))
                 .contains(Map.of("codigo", "00000000-0000-0000-0000-0000000000a1", "descricao", "E2E CATEGORIA"));
         assertThat(filtro(token, "/v1/filtros/tipos-lancamento"))
-                .contains(Map.of("codigo", "00000000-0000-0000-0000-0000000000c1", "descricao", "E2E CARTAO"));
+                .anySatisfy(t -> assertThat(t).containsEntry("codigo", "00000000-0000-0000-0000-0000000000c1")
+                        .containsEntry("descricao", "E2E CARTAO").containsEntry("diaFechamento", null).containsKey("diaVencimento"));
     }
 
     @Test

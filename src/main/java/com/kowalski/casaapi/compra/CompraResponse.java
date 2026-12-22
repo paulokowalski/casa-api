@@ -34,6 +34,7 @@ public record CompraResponse(
                 cp.getValorParcela(),
                 cp.getDataParcela(),
                 cp.getCompra().getDataCompra(),
+                cp.getCompra().getPrimeiraFatura(),
                 cp.getCompra().getNumeroParcelas(),
                 cp.getNumeroParcela(),
                 cp.isUltimaParcela() ? "SIM" : "NÃO",

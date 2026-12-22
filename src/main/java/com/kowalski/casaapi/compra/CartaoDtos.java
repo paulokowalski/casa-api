@@ -20,6 +20,7 @@ import java.util.UUID;
 public final class CartaoDtos {
 
     static final int TAMANHO_MAXIMO_NOME = 60;
+    private static final String FECHAMENTO_INVALIDO = "O dia de fechamento vai de 1 a 31";
     private static final String DIA_INVALIDO = "O dia de vencimento vai de 1 a 31";
 
     private CartaoDtos() {
@@ -30,6 +31,11 @@ public final class CartaoDtos {
                               @NotBlank(message = "Informe o nome do cartão")
                               @Size(max = TAMANHO_MAXIMO_NOME, message = "O nome pode ter até {max} caracteres")
                               String nome,
+                              @Schema(description = "Dia em que a fatura fecha (1 a 31); com o vencimento, define a fatura das compras novas. "
+                                      + "Vazio = a 1ª parcela cai no mês seguinte ao da compra", example = "25")
+                              @Min(value = 1, message = FECHAMENTO_INVALIDO)
+                              @Max(value = 31, message = FECHAMENTO_INVALIDO)
+                              Integer diaFechamento,
                               @Schema(description = "Dia em que vence a fatura (1 a 31); vazio = fatura fora da agenda", example = "10")
                               @Min(value = 1, message = DIA_INVALIDO)
                               @Max(value = 31, message = DIA_INVALIDO)
@@ -41,7 +47,7 @@ public final class CartaoDtos {
     }
 
     @Schema(description = "Cartão de crédito")
-    public record CartaoResponse(UUID id, String nome, Integer diaVencimento,
+    public record CartaoResponse(UUID id, String nome, Integer diaFechamento, Integer diaVencimento,
                                  @Schema(description = "Quantas compras usam o cartão") long compras) {
     }
 

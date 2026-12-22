@@ -75,7 +75,7 @@ class CompraServiceTest {
 
     private CompraInput input(String pessoas, String valor, int parcelas) {
         return new CompraInput("geladeira", new BigDecimal(valor), LocalDate.of(2026, 1, 15), parcelas,
-                pessoas, tipoId, categoriaId);
+                pessoas, tipoId, categoriaId, null);
     }
 
     private List<Compra> salvas(int vezes) {
@@ -448,7 +448,7 @@ class CompraServiceTest {
         when(tipoRepository.findById(outroCartao)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.salvar(new CompraInput("geladeira", BigDecimal.TEN, LocalDate.of(2026, 1, 15), 1,
-                "Ana", outroCartao, categoriaId)))
+                "Ana", outroCartao, categoriaId, null)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
         verify(compraRepository, never()).save(any());
     }
@@ -544,7 +544,7 @@ class CompraServiceTest {
 
     private List<CompraParcela> parcelasDeUmaCompraEm3Vezes() {
         Compra compra = Compra.nova(new DadosDaCompra("tv", new BigDecimal("300.00"), LocalDate.of(2026, 8, 10), 3,
-                pessoaDe("ANA"), TipoLancamento.builder().id(tipoId).nome("NUBANK").build(), null), LocalDateTime.now(RELOGIO), null, null);
+                pessoaDe("ANA"), TipoLancamento.builder().id(tipoId).nome("NUBANK").build(), null, null), LocalDateTime.now(RELOGIO), null, null);
         com(compra, "id", UUID.randomUUID());
         return compra.getParcelas();
     }
@@ -621,6 +621,50 @@ class CompraServiceTest {
     }
 
     private static CompraRegistroResponse registro(String pessoa) {
-        return new CompraRegistroResponse(UUID.randomUUID(), "TV", BigDecimal.TEN, LocalDate.now(RELOGIO), 1, pessoa, "NUBANK", LocalDateTime.now(RELOGIO), null);
+        return new CompraRegistroResponse(UUID.randomUUID(), "TV", BigDecimal.TEN, LocalDate.now(RELOGIO), YearMonth.of(2026, 12), 1, pessoa, "NUBANK", LocalDateTime.now(RELOGIO), null);
+    }
+
+    private CompraInput inputEmDezembro(String nome, YearMonth fatura) {
+        return new CompraInput(nome, new BigDecimal("100.00"), LocalDate.of(2026, 12, 27), 1, "Ana", tipoId, categoriaId, fatura);
+    }
+
+    private void cartaoFechaEm(Integer fechamento, Integer vencimento) {
+        when(tipoRepository.findById(tipoId)).thenReturn(Optional.of(
+                TipoLancamento.builder().id(tipoId).nome("NUBANK").diaFechamento(fechamento).diaVencimento(vencimento).build()));
+    }
+
+    @Test
+    void compraNovaSemFaturaUsaOFechamentoDoCartao() {
+        Login.comoAna();
+        cartaoFechaEm(25, 5);
+
+        service.salvar(inputEmDezembro("tv", null));
+
+        assertThat(salvas(1).getFirst().getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 2));
+    }
+
+    @Test
+    void compraNovaComFaturaEscolhidaRespeitaAEscolha() {
+        Login.comoAna();
+        cartaoFechaEm(25, 5);
+
+        service.salvar(inputEmDezembro("tv", YearMonth.of(2027, 1)));
+
+        assertThat(salvas(1).getFirst().getPrimeiraFatura()).isEqualTo(YearMonth.of(2027, 1));
+    }
+
+    @Test
+    void editarSoONomeSemEnviarAFaturaNaoMudaACompraDeMes() {
+        Login.comoAna();
+        service.salvar(inputEmDezembro("tv", null));
+        Compra compra = salvas(1).getFirst();
+        UUID id = UUID.randomUUID();
+        when(compraRepository.buscarParaAlterar(id)).thenReturn(Optional.of(compra));
+        cartaoFechaEm(25, 5);
+
+        service.editar(id, inputEmDezembro("televisão", null));
+
+        assertThat(compra.getNomeProduto()).isEqualTo("TELEVISÃO");
+        assertThat(compra.getParcelas()).extracting(CompraParcela::getDataParcela).containsExactly(LocalDate.of(2027, 1, 27));
     }
 }
