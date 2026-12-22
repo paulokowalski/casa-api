@@ -18,9 +18,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.stream.Collectors;
 import java.util.UUID;
 
 @Service
@@ -39,10 +36,13 @@ public class CompraService {
     private final Clock relogio;
 
     @Transactional(readOnly = true)
-    public Map<YearMonth, List<TotalDoCartao>> totaisDosCartoesComVencimento(Long pessoaId, YearMonth de, YearMonth ate) {
-        return compraParcelaRepository.totaisPorCartaoEMesComVencimento(pessoaId, de.atDay(1), ate.plusMonths(1).atDay(1)).stream()
-                .collect(Collectors.groupingBy(TotalDoCartaoNoMes::competencia, TreeMap::new,
-                        Collectors.mapping(TotalDoCartaoNoMes::doCartao, Collectors.toList())));
+    public List<TotalDoCartaoNoMes> totaisDosCartoes(Long pessoaId, YearMonth de, YearMonth ate) {
+        return compraParcelaRepository.totaisPorCartaoEMes(pessoaId, de.atDay(1), ate.plusMonths(1).atDay(1));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean temParcelaNoCartao(Long pessoaId, UUID cartaoId, YearMonth mes) {
+        return compraParcelaRepository.temParcelaNoCartao(pessoaId, cartaoId, mes.atDay(1), mes.plusMonths(1).atDay(1));
     }
 
     @Transactional(readOnly = true)

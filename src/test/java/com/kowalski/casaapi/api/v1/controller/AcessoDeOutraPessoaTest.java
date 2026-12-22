@@ -68,9 +68,8 @@ class AcessoDeOutraPessoaTest {
         return get("/v1/contas/lancamentos").param("pessoaId", pessoaId).param("de", "2026-01").param("ate", "2026-03");
     }
 
-    private static RequestBuilder salvarFatura(String pessoaId) {
-        return put("/v1/faturas/2026/11").param("pessoaId", pessoaId).contentType(JSON)
-                .content("{\"paga\":true,\"dataPagamento\":\"2026-11-10\"}");
+    private static RequestBuilder faturas(String pessoaId) {
+        return get("/v1/faturas").param("pessoaId", pessoaId).param("de", "2026-11").param("ate", "2026-11");
     }
 
     private static RequestBuilder salvarRenda(String pessoaId) {
@@ -102,8 +101,8 @@ class AcessoDeOutraPessoaTest {
         }
 
         @Test
-        void naoGravaFaturaDeOutraPessoa() throws Exception {
-            mvc.perform(salvarFatura(BRUNO)).andExpect(status().isForbidden()).andExpect(jsonPath("$.mensagem").exists());
+        void naoVeFaturasDeOutraPessoa() throws Exception {
+            mvc.perform(faturas(BRUNO)).andExpect(status().isForbidden()).andExpect(jsonPath("$.mensagem").exists());
             verifyNoInteractions(faturaService);
         }
 
@@ -141,9 +140,9 @@ class AcessoDeOutraPessoaTest {
         }
 
         @Test
-        void gravaAPropriaFatura() throws Exception {
-            mvc.perform(salvarFatura(ANA)).andExpect(status().isOk());
-            verify(faturaService).salvar(eq(Login.ANA_ID), eq(NOVEMBRO), any());
+        void veAsPropriasFaturas() throws Exception {
+            mvc.perform(faturas(ANA)).andExpect(status().isOk());
+            verify(faturaService).doPeriodo(Login.ANA_ID, NOVEMBRO, NOVEMBRO);
         }
 
         @Test
@@ -180,9 +179,9 @@ class AcessoDeOutraPessoaTest {
         }
 
         @Test
-        void gravaFaturaDeOutraPessoa() throws Exception {
-            mvc.perform(salvarFatura(BRUNO)).andExpect(status().isOk());
-            verify(faturaService).salvar(eq(Login.BRUNO_ID), eq(NOVEMBRO), any());
+        void veFaturasDeOutraPessoa() throws Exception {
+            mvc.perform(faturas(BRUNO)).andExpect(status().isOk());
+            verify(faturaService).doPeriodo(Login.BRUNO_ID, NOVEMBRO, NOVEMBRO);
         }
 
         @Test

@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,6 +46,12 @@ public class CartaoService {
         Map<YearMonth, LocalDate> pagas = pagamentos.findAllByIdCartaoId(id).stream()
                 .collect(Collectors.toMap(p -> YearMonth.from(p.getId().competencia()), FaturaPagaDoCartao::getDataPagamento));
         return FaturaDoCartao.agrupar(parcelas.parcelasDoCartao(id), pagas);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<FaturaPagaDoCartao.Id, LocalDate> pagamentos(Collection<UUID> ids, LocalDate de, LocalDate ate) {
+        return pagamentos.findAllByIdCartaoIdInAndIdCompetenciaBetween(ids, de, ate).stream()
+                .collect(Collectors.toMap(FaturaPagaDoCartao::getId, FaturaPagaDoCartao::getDataPagamento));
     }
 
     @Transactional

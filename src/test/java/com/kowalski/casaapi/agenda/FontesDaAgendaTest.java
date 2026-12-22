@@ -2,8 +2,6 @@ package com.kowalski.casaapi.agenda;
 
 import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
-import com.kowalski.casaapi.compra.CompraService;
-import com.kowalski.casaapi.compra.TotalDoCartao;
 import com.kowalski.casaapi.conta.ContaService;
 import com.kowalski.casaapi.conta.LancamentoResponse;
 import com.kowalski.casaapi.conta.TipoConta;
@@ -11,6 +9,7 @@ import com.kowalski.casaapi.crescimento.agenda.AgendaService;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.Compromisso;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.CompromissoDaCrianca;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.TipoCompromisso;
+import com.kowalski.casaapi.fatura.FaturaResponse;
 import com.kowalski.casaapi.fatura.FaturaService;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,14 +17,12 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
-import java.util.Set;
-import java.util.Map;
 import java.util.UUID;
 
 import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
@@ -33,11 +30,10 @@ import static org.mockito.Mockito.*;
 class FontesDaAgendaTest {
 
     final ContaService contas = mock(ContaService.class);
-    final CompraService compras = mock(CompraService.class);
     final FaturaService faturas = mock(FaturaService.class);
     final AgendaService crescimento = mock(AgendaService.class);
     final EventoGoogleRepository google = mock(EventoGoogleRepository.class);
-    final FontesDaAgenda fontes = new FontesDaAgenda(contas, compras, faturas, crescimento, google);
+    final FontesDaAgenda fontes = new FontesDaAgenda(contas, faturas, crescimento, google);
     final Pessoa pessoa = new Pessoa();
 
     static final LocalDate DE = LocalDate.of(2026, 12, 1);
@@ -46,7 +42,6 @@ class FontesDaAgendaTest {
     @BeforeEach
     void preparar() {
         com(pessoa, "id", 7L);
-        when(compras.totaisDosCartoesComVencimento(anyLong(), any(), any())).thenReturn(Map.of());
     }
 
     static LancamentoResponse lancamento(String descricao, LocalDate vencimento, boolean paga) {
@@ -64,61 +59,73 @@ class FontesDaAgendaTest {
         List<ItemAgenda> r = fontes.automaticos(pessoa, LocalDate.of(2026, 12, 5), ATE);
 
         assertThat(r).extracting(ItemAgenda::titulo, ItemAgenda::concluido)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("Energia", false), org.assertj.core.groups.Tuple.tuple("Água", true));
+                .containsExactly(tuple("Energia", false), tuple("Água", true));
         assertThat(r).allMatch(i -> i.tipo() == TipoItem.CONTA && i.valor() != null);
     }
 
+    static FaturaResponse fatura(UUID cartao, String nome, String mes, LocalDate vencimento, String total, boolean paga) {
+        return new FaturaResponse(cartao, nome, mes, vencimento, new BigDecimal(total), paga, paga ? vencimento : null);
+    }
+
+    void faturasDaPessoa(LocalDate de, LocalDate ate, FaturaResponse... lista) {
+        when(faturas.doPeriodo(7L, de, ate)).thenReturn(List.of(lista));
+    }
+
     @Test
-    void umaFaturaPorCartaoNoDiaDeVencimentoDoCadastro() {
-        UUID nubank = UUID.randomUUID();
-        UUID inter = UUID.randomUUID();
-        UUID zerado = UUID.randomUUID();
-        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2027, 2), YearMonth.of(2027, 2))).thenReturn(Map.of(
-                YearMonth.of(2027, 2), List.of(
-                        new TotalDoCartao(inter, "INTER", 5, new BigDecimal("80.00")),
-                        new TotalDoCartao(nubank, "NUBANK", 31, new BigDecimal("1500.00")),
-                        new TotalDoCartao(zerado, "ESTORNADO", 10, BigDecimal.ZERO))));
-        when(faturas.mesesPagos(7L, YearMonth.of(2027, 2), YearMonth.of(2027, 2))).thenReturn(Set.of());
+    void umaFaturaPorCartaoNoDiaDeVencimentoDentroDoPeriodo() {
+        UUID azul = UUID.randomUUID();
+        LocalDate fevereiro = LocalDate.of(2027, 2, 1);
+        faturasDaPessoa(fevereiro, fevereiro,
+                fatura(UUID.randomUUID(), "VERDE", "2027-02", LocalDate.of(2027, 2, 5), "80.00", false),
+                fatura(azul, "AZUL", "2027-02", LocalDate.of(2027, 2, 28), "1500.00", false));
 
         List<ItemAgenda> r = fontes.faturas(7L, LocalDate.of(2027, 2, 6), LocalDate.of(2027, 2, 28));
 
         assertThat(r).singleElement().satisfies(f -> {
-            assertThat(f.titulo()).isEqualTo("Fatura NUBANK");
+            assertThat(f.titulo()).isEqualTo("Fatura AZUL");
             assertThat(f.data()).isEqualTo(LocalDate.of(2027, 2, 28));
             assertThat(f.valor()).isEqualByComparingTo("1500.00");
-            assertThat(f.chave()).isEqualTo("fatura:" + nubank + ":2027-02");
+            assertThat(f.chave()).isEqualTo("fatura:" + azul + ":2027-02");
             assertThat(f.concluido()).isFalse();
         });
     }
 
     @Test
-    void faturaPagaDoMesMarcaOsCartoesComoConcluidos() {
-        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2026, 12), YearMonth.of(2026, 12))).thenReturn(Map.of(
-                YearMonth.of(2026, 12), List.of(new TotalDoCartao(UUID.randomUUID(), "NUBANK", 10, new BigDecimal("50.00")))));
-        when(faturas.mesesPagos(7L, YearMonth.of(2026, 12), YearMonth.of(2026, 12))).thenReturn(Set.of(YearMonth.of(2026, 12)));
+    void faturaPagaDeUmCartaoNaoConcluiADoOutro() {
+        LocalDate dia10 = LocalDate.of(2026, 12, 10);
+        faturasDaPessoa(DE, DE, fatura(UUID.randomUUID(), "AZUL", "2026-12", dia10, "50.00", true),
+                fatura(UUID.randomUUID(), "VERDE", "2026-12", dia10, "70.00", false));
 
-        assertThat(fontes.faturas(7L, DE, ATE)).singleElement().satisfies(f -> assertThat(f.concluido()).isTrue());
+        assertThat(fontes.faturas(7L, DE, ATE)).extracting(ItemAgenda::titulo, ItemAgenda::concluido)
+                .containsExactly(tuple("Fatura AZUL", true), tuple("Fatura VERDE", false));
     }
 
     @Test
-    void variosMesesSaoLidosNumaConsultaSoESoOMesPagoFicaConcluido() {
-        UUID nubank = UUID.randomUUID();
-        when(compras.totaisDosCartoesComVencimento(7L, YearMonth.of(2026, 12), YearMonth.of(2027, 1))).thenReturn(new java.util.TreeMap<>(Map.of(
-                YearMonth.of(2026, 12), List.of(new TotalDoCartao(nubank, "NUBANK", 10, new BigDecimal("50.00"))),
-                YearMonth.of(2027, 1), List.of(new TotalDoCartao(nubank, "NUBANK", 10, new BigDecimal("70.00"))))));
-        when(faturas.mesesPagos(7L, YearMonth.of(2026, 12), YearMonth.of(2027, 1))).thenReturn(Set.of(YearMonth.of(2026, 12)));
+    void faturasDeVariosMesesSaoLidasNumaConsultaSo() {
+        UUID azul = UUID.randomUUID();
+        LocalDate janeiro = LocalDate.of(2027, 1, 1);
+        faturasDaPessoa(DE, janeiro, fatura(azul, "AZUL", "2026-12", LocalDate.of(2026, 12, 10), "50.00", true),
+                fatura(azul, "AZUL", "2027-01", LocalDate.of(2027, 1, 10), "70.00", false));
 
-        assertThat(fontes.faturas(7L, DE, LocalDate.of(2027, 1, 31)))
-                .extracting(ItemAgenda::data, ItemAgenda::concluido)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple(LocalDate.of(2026, 12, 10), true),
-                        org.assertj.core.groups.Tuple.tuple(LocalDate.of(2027, 1, 10), false));
-        verify(compras, times(1)).totaisDosCartoesComVencimento(anyLong(), any(), any());
+        assertThat(fontes.faturas(7L, DE, LocalDate.of(2027, 1, 31))).extracting(ItemAgenda::data, ItemAgenda::concluido)
+                .containsExactly(tuple(LocalDate.of(2026, 12, 10), true), tuple(LocalDate.of(2027, 1, 10), false));
+        verify(faturas, times(1)).doPeriodo(anyLong(), any(), any());
     }
 
     @Test
-    void semCartaoComVencimentoNaoTemFatura() {
+    void cartaoSemVencimentoFicaForaDaAgenda() {
+        faturasDaPessoa(DE, DE, fatura(UUID.randomUUID(), "AZUL", "2026-12", null, "50.00", false));
+
         assertThat(fontes.faturas(7L, DE, ATE)).isEmpty();
-        verifyNoInteractions(faturas);
+    }
+
+    @Test
+    void faturaZeradaOuNegativaFicaForaDaAgenda() {
+        LocalDate dia10 = LocalDate.of(2026, 12, 10);
+        faturasDaPessoa(DE, DE, fatura(UUID.randomUUID(), "AZUL", "2026-12", dia10, "0.00", false),
+                fatura(UUID.randomUUID(), "VERDE", "2026-12", dia10, "-15.00", false));
+
+        assertThat(fontes.faturas(7L, DE, ATE)).isEmpty();
     }
 
     @Test

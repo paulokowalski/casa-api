@@ -2,31 +2,25 @@ package com.kowalski.casaapi.agenda;
 
 import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
-import com.kowalski.casaapi.comum.Competencias;
-import com.kowalski.casaapi.compra.CompraService;
-import com.kowalski.casaapi.compra.TotalDoCartao;
 import com.kowalski.casaapi.conta.ContaService;
 import com.kowalski.casaapi.conta.LancamentoResponse;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.CompromissoDaCrianca;
+import com.kowalski.casaapi.fatura.FaturaResponse;
 import com.kowalski.casaapi.fatura.FaturaService;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
 public class FontesDaAgenda {
 
     private final ContaService contas;
-    private final CompraService compras;
     private final FaturaService faturas;
     private final AgendaService crescimento;
     private final EventoGoogleRepository google;
@@ -54,32 +48,15 @@ public class FontesDaAgenda {
     }
 
     List<ItemAgenda> faturas(Long pessoaId, LocalDate de, LocalDate ate) {
-        List<ItemAgenda> r = new ArrayList<>();
-        YearMonth primeiro = YearMonth.from(de);
-        YearMonth ultimo = YearMonth.from(ate);
-        Map<YearMonth, List<TotalDoCartao>> totais = compras.totaisDosCartoesComVencimento(pessoaId, primeiro, ultimo);
-        if (totais.isEmpty()) return r;
-        Set<YearMonth> pagos = faturas.mesesPagos(pessoaId, primeiro, ultimo);
-        for (var doCartao : totais.entrySet()) {
-            YearMonth mes = doCartao.getKey();
-            LocalDate competencia = mes.atDay(1);
-            List<ItemAgenda> doMes = new ArrayList<>();
-            for (TotalDoCartao t : doCartao.getValue()) {
-                LocalDate vencimento = Competencias.vencimento(competencia, t.diaVencimento());
-                if (t.total().signum() <= 0 || vencimento.isBefore(de) || vencimento.isAfter(ate)) continue;
-                doMes.add(new ItemAgenda("fatura:" + t.cartaoId() + ":" + mes, TipoItem.FATURA, vencimento, null,
-                        "Fatura " + t.cartao(), null, null, t.total(), false, null, null, "/gestao-cartao"));
-            }
-            if (doMes.isEmpty()) continue;
-            boolean paga = pagos.contains(mes);
-            doMes.forEach(f -> r.add(paga ? comoPaga(f) : f));
-        }
-        return r;
+        return faturas.doPeriodo(pessoaId, de.withDayOfMonth(1), ate.withDayOfMonth(1)).stream()
+                .filter(f -> f.total().signum() > 0)
+                .filter(f -> f.vencimento() != null && !f.vencimento().isBefore(de) && !f.vencimento().isAfter(ate))
+                .map(FontesDaAgenda::fatura).toList();
     }
 
-    private static ItemAgenda comoPaga(ItemAgenda f) {
-        return new ItemAgenda(f.chave(), f.tipo(), f.data(), f.hora(), f.titulo(), f.detalhe(), f.local(), f.valor(), true,
-                f.compromissoId(), f.alerta(), f.link());
+    static ItemAgenda fatura(FaturaResponse f) {
+        return new ItemAgenda("fatura:" + f.cartaoId() + ":" + f.competencia(), TipoItem.FATURA, f.vencimento(), null,
+                "Fatura " + f.cartao(), null, null, f.total(), f.paga(), null, null, "/gestao-cartao");
     }
 
     List<ItemAgenda> doGoogle(Long pessoaId, LocalDate de, LocalDate ate) {

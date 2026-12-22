@@ -41,12 +41,12 @@ public interface CompraParcelaRepository extends JpaRepository<CompraParcela, UU
                 extract(year from cp.dataParcela), extract(month from cp.dataParcela),
                 t.id, t.nome, t.diaVencimento, sum(cp.valorParcela))
             FROM CompraParcela cp JOIN cp.compra c JOIN c.tipoLancamento t
-            WHERE c.pessoa.id = :pessoaId AND t.diaVencimento IS NOT NULL
+            WHERE c.pessoa.id = :pessoaId
               AND cp.dataParcela >= :inicio AND cp.dataParcela < :fim
             GROUP BY extract(year from cp.dataParcela), extract(month from cp.dataParcela), t.id, t.nome, t.diaVencimento
-            ORDER BY t.nome
+            ORDER BY extract(year from cp.dataParcela), extract(month from cp.dataParcela), t.nome
             """)
-    List<TotalDoCartaoNoMes> totaisPorCartaoEMesComVencimento(Long pessoaId, LocalDate inicio, LocalDate fim);
+    List<TotalDoCartaoNoMes> totaisPorCartaoEMes(Long pessoaId, LocalDate inicio, LocalDate fim);
 
     @Query("""
             SELECT new com.kowalski.casaapi.compra.ParcelaDaFatura(
@@ -56,6 +56,13 @@ public interface CompraParcelaRepository extends JpaRepository<CompraParcela, UU
             ORDER BY cp.dataParcela DESC, c.dataCompra DESC, c.nomeProduto
             """)
     List<ParcelaDaFatura> parcelasDoCartao(UUID cartaoId);
+
+    @Query("""
+            SELECT count(cp) > 0 FROM CompraParcela cp JOIN cp.compra c
+            WHERE c.pessoa.id = :pessoaId AND c.tipoLancamento.id = :cartaoId
+              AND cp.dataParcela >= :inicio AND cp.dataParcela < :fim
+            """)
+    boolean temParcelaNoCartao(Long pessoaId, UUID cartaoId, LocalDate inicio, LocalDate fim);
 
     @Modifying(flushAutomatically = true)
     @Query("delete from CompraParcela cp where cp.compra.id = :compraId")

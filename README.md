@@ -148,6 +148,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V31__compra_quem_cadastrou.sql` | Acrescenta `compra.cadastrada_por_id` (quem cadastrou, FK para `pessoa`, nula nas compras antigas) e `compra.divisao_id` (as partes de uma compra dividida entre pessoas), com índices. Quem cadastrou uma compra dividida pode editar as partes e apagar a divisão inteira; quem recebeu uma parte vê quem a lançou. Só acrescenta: **antes** do deploy da API |
 | `V32__limite_de_parcelas.sql` | Limite de parcelas no banco: compra com no máximo 120 parcelas (`ck_compra_numero_parcelas_maximo`) e conta parcelada com no máximo 600 (`ck_conta_total_parcelas_maximo`), as mesmas regras que a API passa a conferir. Só acrescenta regras: roda a qualquer momento, antes ou depois do deploy. Se recusar, há uma compra ou conta acima do limite: corrija pela tela e rode de novo |
 | `V33__cartao_nome_unico.sql` | Nome do cartão (`tipo_lancamento.nome`) único, sem diferença de maiúsculas nem espaços nas pontas (`uq_tipo_lancamento_nome`, criado com `CONCURRENTLY`, fora de transação). Antes só a API conferia, e dois cadastros ao mesmo tempo podiam repetir o nome. Roda a qualquer momento, sem deploy. Se falhar por nome repetido (`could not create unique index` ou o aviso de índice inválido), renomeie ou junte os cartões pela tela e rode `migrar` de novo: o script já apaga o índice que ficou pela metade. Se o Flyway disser `Detected failed migration`, rode `migrar repair` antes |
+| `V34__fatura_paga_por_cartao.sql` | Fatura paga passa a ter uma marcação só, por cartão e mês (`cartao_fatura_paga`). Copia para ela o que estava marcado por pessoa (`fatura_paga`), em todo cartão em que a pessoa tinha parcela naquele mês, com a mesma data do pagamento (a mais antiga, se duas pessoas marcaram). Não muda o que já estava marcado no cartão. **Antes** do deploy da API. `fatura_paga` fica sem uso, para permitir voltar a versão |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -331,7 +332,7 @@ Cada usuário tem a própria agenda (`/v1/agenda`, só os dados do usuário loga
 ela traz sozinha:
 
 - os vencimentos das **contas** dele (Gestão Financeira), com valor; as pagas aparecem como concluídas;
-- a **fatura de cada cartão** no dia de vencimento do cadastro do cartão (`/v1/cartoes`; soma das parcelas dele no mês nesse cartão; paga = fatura do mês marcada na Gestão de Cartão). Cartão sem dia de vencimento não entra;
+- a **fatura de cada cartão** no dia de vencimento do cadastro do cartão (`/v1/cartoes`; soma das parcelas dele no mês nesse cartão; paga = fatura do cartão marcada no mês, em Finanças ou na Gestão de Cartão). Cartão sem dia de vencimento não entra;
 - as **consultas de retorno** anotadas no diário, as **vacinas** pela data prevista e os **mêsversários** das crianças
   das famílias de que ele participa no Crescimento.
 
@@ -504,7 +505,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/contas/lancamentos?pessoaId&de&ate` | Lançamentos mês a mês (gerados sob demanda) |
 | | `PATCH /v1/contas/lancamentos/{id}` | Marca pago e/ou informa valor real |
 | Despesas | `GET /v1/despesas/{ano}?pessoa` | Totais do cartão por mês |
-| Faturas | `GET` · `PUT /v1/faturas/{ano}/{mes}?pessoaId` | Situação de pagamento da fatura |
+| Faturas | `GET /v1/faturas?pessoaId&de&ate` · `PUT /v1/faturas/{ano}/{mes}/cartoes/{cartaoId}` | Faturas da pessoa por cartão e mês (até 36 meses), com vencimento, total das parcelas dela e se está paga. O `PUT` marca o cartão inteiro, a mesma marcação da Gestão de Cartão; usuário comum só marca cartão em que tem parcela no mês |
 | Renda | `GET` · `PUT /v1/rendas/{ano}/{mes}?pessoaId` | Renda do mês (herda do último mês informado; sem valor próprio vale a renda do cadastro da pessoa, `doCadastro`; vazio ou zero volta a usar a do cadastro a partir do mês) |
 | Filtros | `GET /v1/filtros/{anos,meses,pessoas,cartoes,categorias,tipos-lancamento}` | Opções das telas |
 | Orçamento do cartão | `GET` · `PUT /v1/orcamentos-cartao/{ano}/{mes}?pessoaId` | Teto de gastos no cartão no mês (herda do último mês informado; sem valor próprio vale o orçamento do cadastro da pessoa, `doCadastro`; vazio ou zero volta a usar o do cadastro a partir do mês) |
@@ -625,6 +626,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.0.0 — 22/12/2026
+
+A situação de pagamento das faturas passa a ser por cartão, a mesma em Finanças, Cartões e Agenda, em vez de uma marcação única por pessoa no mês.
+
+- Removidos os endpoints GET e PUT /v1/faturas/{ano}/{mes} (quebra de compatibilidade): quem os usa precisa passar para os novos endpoints abaixo.
+- Novo endpoint GET /v1/faturas?pessoaId=&de=&ate=, com uma fatura por cartão e mês em que a pessoa tem parcela: vencimento, total só dela, situação e data do pagamento (até 36 meses por consulta).
+- Novo endpoint PUT /v1/faturas/{ano}/{mes}/cartoes/{cartaoId}, que marca a fatura do cartão inteiro como paga ou não paga, com efeito também em Cartões.
+- Restrição na marcação por esse endpoint: quem não é administrador só marca cartão em que tem parcela no mês; nos demais casos a resposta é 404.
+- Corrigida a Agenda: pagar a fatura de um cartão não conclui mais as faturas dos outros cartões da pessoa no mesmo mês.
+- Migração de banco V34__fatura_paga_por_cartao.sql, a aplicar no servidor: copia as marcações de fatura_paga para cartao_fatura_paga, mantendo as que já existem por cartão e usando a data mais antiga quando mais de uma pessoa marcou o mês.
+- Tabela fatura_paga deixa de ser usada pela API, mas não é apagada pela migração.
 
 ### 11.0.0 — 22/12/2026
 

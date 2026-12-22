@@ -10,8 +10,4 @@ public record TotalDoCartaoNoMes(Integer ano, Integer mes, UUID cartaoId, String
     public YearMonth competencia() {
         return YearMonth.of(ano, mes);
     }
-
-    public TotalDoCartao doCartao() {
-        return new TotalDoCartao(cartaoId, cartao, diaVencimento, total);
-    }
 }
