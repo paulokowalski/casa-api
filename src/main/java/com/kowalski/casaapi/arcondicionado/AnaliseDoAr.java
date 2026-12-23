@@ -33,6 +33,7 @@ final class AnaliseDoAr {
     static final double AJUSTE_MINIMO_RECOMENDADO = 24.0;
     private static final double WATT_MINUTOS_POR_KWH = 60_000;
     private static final Set<String> MODOS_QUE_RESFRIAM = Set.of("cool", "dry");
+    private static final String DESLIGADO = "off";
     private static final Locale PT_BR = Locale.of("pt", "BR");
 
     private AnaliseDoAr() {
@@ -109,7 +110,7 @@ final class AnaliseDoAr {
                 ultimo.esforco(), ultimo.recebidoEm(), desatualizado,
                 estado.getFirst().em(), minutos.stream().allMatch(m -> continuaNoEstado(m, ultimo)), ligadoHoje, minutosNoMaximo(minutos),
                 ultimo.semConexao() ? minutosSeguidos(estado) : 0,
-                l.potencia(), kwhHoje, null, null);
+                l.potencia(), kwhHoje, null, null, null, null, null);
     }
 
     private static List<Minuto> estadoAtual(List<Minuto> minutos) {
@@ -144,13 +145,19 @@ final class AnaliseDoAr {
     }
 
     private static List<Alerta> alertasDe(Aparelho a, LocalDateTime agora) {
+        List<Alerta> r = new ArrayList<>();
+        if (a.naoDesligouEm() != null && !DESLIGADO.equals(a.modo())) {
+            r.add(new Alerta(a.aparelho(), a.nome(), Nivel.CRITICO, TipoAlerta.NAO_DESLIGOU,
+                    a.nome() + ": não desligou às " + hora(a.naoDesligouEm()),
+                    "Confira o aparelho ou desligue pela tela.", a.naoDesligouEm()));
+        }
         if (a.desatualizado()) {
-            return List.of(new Alerta(a.aparelho(), a.nome(), Nivel.AVISO, TipoAlerta.SEM_LEITURA,
+            r.add(new Alerta(a.aparelho(), a.nome(), Nivel.AVISO, TipoAlerta.SEM_LEITURA,
                     a.nome() + ": sem leitura do Home Assistant",
                     "A última leitura chegou às %s. Confira se o ar e o Home Assistant estão conectados."
                             .formatted(hora(a.recebidoEm())), a.recebidoEm()));
+            return r;
         }
-        List<Alerta> r = new ArrayList<>();
         if (a.minutosSemConexao() >= MINUTOS_PARA_ALERTAR_SEM_CONEXAO) {
             r.add(new Alerta(a.aparelho(), a.nome(), Nivel.AVISO, TipoAlerta.SEM_CONEXAO,
                     a.nome() + ": sem conexão há " + duracao(a.minutosSemConexao()),
@@ -167,7 +174,21 @@ final class AnaliseDoAr {
                     a.nome() + ": ajustado em " + graus(a.ajustado()),
                     "Cada grau abaixo de 24 °C aumenta o consumo em cerca de 7%.", null));
         }
+        if (ligadoDemais(a, agora)) {
+            r.add(new Alerta(a.aparelho(), a.nome(), Nivel.AVISO, TipoAlerta.LIGADO_DEMAIS,
+                    a.nome() + ": ligado há " + duracao(minutosLigado(a, agora)),
+                    "Passou do limite de %d h escolhido para este ar.".formatted(a.limiteLigadoHoras()), a.desde()));
+        }
         return r;
+    }
+
+    private static boolean ligadoDemais(Aparelho a, LocalDateTime agora) {
+        return a.ligado() && a.limiteLigadoHoras() != null && a.desligaEm() == null
+                && minutosLigado(a, agora) >= Duration.ofHours(a.limiteLigadoHoras()).toMinutes();
+    }
+
+    private static long minutosLigado(Aparelho a, LocalDateTime agora) {
+        return Duration.between(a.desde(), agora).toMinutes();
     }
 
     private static String detalheDoMaximo(Aparelho a) {

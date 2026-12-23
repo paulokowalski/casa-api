@@ -3,9 +3,11 @@ package com.kowalski.casaapi.arcondicionado;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ComSol;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Desligamento;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Horas;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.LimiteLigado;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.PotenciaNominal;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ResumoDia;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class ArCondicionadoController implements ArCondicionadoControllerDoc {
 
     private final ArCondicionadoService arCondicionadoService;
     private final ControleDoAr controleDoAr;
+    private final ProgramacaoDoAr programacaoDoAr;
     private final Clock relogio;
 
     @Override
@@ -56,6 +59,20 @@ public class ArCondicionadoController implements ArCondicionadoControllerDoc {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void comando(@RequestBody Comando comando) {
         controleDoAr.enviar(comando);
+    }
+
+    @Override
+    @PutMapping(path = "/desligar-em", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void desligarEm(@RequestBody Desligamento desligamento) {
+        programacaoDoAr.desligarEm(desligamento.aparelho(), desligamento.horas());
+    }
+
+    @Override
+    @PutMapping(path = "/limite-ligado", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void limiteLigado(@RequestBody LimiteLigado limite) {
+        programacaoDoAr.limiteLigado(limite.aparelho(), limite.horas());
     }
 
     @Override

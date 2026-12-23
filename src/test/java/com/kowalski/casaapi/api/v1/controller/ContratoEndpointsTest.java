@@ -94,6 +94,7 @@ class ContratoEndpointsTest {
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean ArCondicionadoService arCondicionadoService;
     @MockitoBean com.kowalski.casaapi.arcondicionado.ControleDoAr controleDoAr;
+    @MockitoBean com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr programacaoDoAr;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
@@ -1065,6 +1066,47 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void programaECancelaODesligamento() throws Exception {
+            mvc.perform(put("/v1/ar-condicionado/desligar-em").contentType(JSON).content("{\"aparelho\":\"climate.q\",\"horas\":2}"))
+                    .andExpect(status().isNoContent());
+            mvc.perform(put("/v1/ar-condicionado/desligar-em").contentType(JSON).content("{\"aparelho\":\"climate.q\",\"horas\":null}"))
+                    .andExpect(status().isNoContent());
+
+            verify(programacaoDoAr).desligarEm("climate.q", 2);
+            verify(programacaoDoAr).desligarEm("climate.q", null);
+        }
+
+        @Test
+        void gravaEApagaOLimiteDeHorasLigado() throws Exception {
+            mvc.perform(put("/v1/ar-condicionado/limite-ligado").contentType(JSON).content("{\"aparelho\":\"climate.q\",\"horas\":16}"))
+                    .andExpect(status().isNoContent());
+            mvc.perform(put("/v1/ar-condicionado/limite-ligado").contentType(JSON).content("{\"aparelho\":\"climate.q\"}"))
+                    .andExpect(status().isNoContent());
+
+            verify(programacaoDoAr).limiteLigado("climate.q", 16);
+            verify(programacaoDoAr).limiteLigado("climate.q", null);
+        }
+
+        @Test
+        void programacaoDeOutroAparelhoDa400SemChamarOServico() throws Exception {
+            for (String caminho : List.of("/v1/ar-condicionado/desligar-em", "/v1/ar-condicionado/limite-ligado")) {
+                for (String corpo : List.of("{\"aparelho\":\"switch.tomada\",\"horas\":4}", "{\"horas\":4}")) {
+                    mvc.perform(put(caminho).contentType(JSON).content(corpo)).andExpect(status().isBadRequest())
+                            .andExpect(jsonPath("$.mensagem").value("Aparelho inválido"));
+                }
+            }
+            verifyNoInteractions(programacaoDoAr);
+        }
+
+        @Test
+        void programacaoRecusadaDa400ComAMensagem() throws Exception {
+            doThrow(new RegraDeNegocioException("Só dá para programar com o ar ligado")).when(programacaoDoAr).desligarEm("climate.q", 1);
+            mvc.perform(put("/v1/ar-condicionado/desligar-em").contentType(JSON).content("{\"aparelho\":\"climate.q\",\"horas\":1}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Só dá para programar com o ar ligado"));
+        }
+
+        @Test
         void etiquetaForaDaFaixaDa400SemChamarOServico() throws Exception {
             mvc.perform(put("/v1/ar-condicionado/potencia-nominal").contentType(JSON).content("{\"aparelho\":\"climate.q\",\"watts\":99}"))
                     .andExpect(status().isBadRequest())
@@ -1085,7 +1127,8 @@ class ContratoEndpointsTest {
             var desde = java.time.LocalDateTime.of(2026, 12, 14, 12, 20);
             when(arCondicionadoService.agora()).thenReturn(new ArCondicionadoDtos.Agora(
                     List.of(new ArCondicionadoDtos.Aparelho("climate.q", "Quarto", "cool", true, 23.0, 25.0, 8.0,
-                            Esforco.MAXIMO, desde, false, desde, true, 312, 160, 7, 1169.0, 4.2, 1000.0, 1600.0)),
+                            Esforco.MAXIMO, desde, false, desde, true, 312, 160, 7, 1169.0, 4.2, 1000.0, 1600.0,
+                            desde.plusHours(8), desde.minusHours(1), 16)),
                     List.of(new ArCondicionadoDtos.Alerta("climate.q", "Quarto", ArCondicionadoDtos.Nivel.CRITICO,
                             ArCondicionadoDtos.TipoAlerta.COMPRESSOR_NO_MAXIMO, "t", "d", desde))));
             mvc.perform(get("/v1/ar-condicionado")).andExpect(status().isOk())
@@ -1097,6 +1140,9 @@ class ContratoEndpointsTest {
                     .andExpect(jsonPath("$.aparelhos[0].kwhHoje").value(4.2))
                     .andExpect(jsonPath("$.aparelhos[0].potenciaNominal").value(1000.0))
                     .andExpect(jsonPath("$.aparelhos[0].referencia").value(1600.0))
+                    .andExpect(jsonPath("$.aparelhos[0].desligaEm").value("2026-12-14T20:20:00"))
+                    .andExpect(jsonPath("$.aparelhos[0].naoDesligouEm").value("2026-12-14T11:20:00"))
+                    .andExpect(jsonPath("$.aparelhos[0].limiteLigadoHoras").value(16))
                     .andExpect(jsonPath("$.aparelhos[0].recebidoEm").value("2026-12-14T12:20:00"))
                     .andExpect(jsonPath("$.alertas[0].nivel").value("CRITICO"))
                     .andExpect(jsonPath("$.alertas[0].tipo").value("COMPRESSOR_NO_MAXIMO"));

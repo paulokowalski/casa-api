@@ -43,7 +43,8 @@ class AnaliseDoArTest {
     private static Aparelho aparelho(String modo, Double ajustado, Double ambiente, Double filtro, boolean desatualizado,
                                      long minutosNoMaximo) {
         return new Aparelho(QUARTO, "Quarto", modo, Esforco.ligado(modo), ajustado, ambiente, filtro,
-                Esforco.de(modo, ajustado, ambiente), AGORA, desatualizado, AGORA.minusHours(1), false, 60, minutosNoMaximo, 0, null, null, null, null);
+                Esforco.de(modo, ajustado, ambiente), AGORA, desatualizado, AGORA.minusHours(1), false, 60, minutosNoMaximo, 0, null, null, null, null,
+                null, null, null);
     }
 
     private static List<Alerta> alertasDoQuarto(List<Minuto> minutos, LocalDateTime agora) {
@@ -360,6 +361,72 @@ class AnaliseDoArTest {
         void semConexaoEDepoisSemLeituraSoAvisaQueParouDeChegar() {
             assertThat(alertasDoQuarto(quedaDe(20, "unavailable"), AGORA.plusMinutes(10)))
                     .extracting(Alerta::tipo).containsExactly(TipoAlerta.SEM_LEITURA);
+        }
+
+        private static Aparelho ligadoHa(int minutos, Programacao programacao) {
+            return AnaliseDoAr.aparelhos(quartoSeguido(minutos, 0, "cool", 24, 24), AGORA).getFirst()
+                    .comProgramacao(programacao);
+        }
+
+        private static Programacao limiteDe4Horas() {
+            return new Programacao(QUARTO, null, null, false, 4);
+        }
+
+        @Test
+        void ligadoAteOLimiteExatoAvisaEUmMinutoAntesNao() {
+            assertThat(AnaliseDoAr.alertas(List.of(ligadoHa(239, limiteDe4Horas())), AGORA)).isEmpty();
+            assertThat(AnaliseDoAr.alertas(List.of(ligadoHa(240, limiteDe4Horas())), AGORA)).containsExactly(
+                    new Alerta(QUARTO, "Quarto", Nivel.AVISO, TipoAlerta.LIGADO_DEMAIS, "Quarto: ligado há 4h00",
+                            "Passou do limite de 4 h escolhido para este ar.", AGORA.minusMinutes(240)));
+        }
+
+        @Test
+        void semLimiteOuComDesligamentoProgramadoNaoAvisaLigadoDemais() {
+            Programacao semLimite = new Programacao(QUARTO, null, null, false, null);
+            Programacao vaiDesligar = new Programacao(QUARTO, AGORA.plusHours(1), null, false, 4);
+
+            assertThat(AnaliseDoAr.alertas(List.of(ligadoHa(1000, semLimite)), AGORA)).isEmpty();
+            assertThat(AnaliseDoAr.alertas(List.of(ligadoHa(1000, vaiDesligar)), AGORA)).isEmpty();
+        }
+
+        @Test
+        void desligadoHaMuitoTempoNaoAvisaLigadoDemais() {
+            Aparelho desligado = AnaliseDoAr.aparelhos(quartoSeguido(600, 0, "off", 24, 24), AGORA).getFirst()
+                    .comProgramacao(limiteDe4Horas());
+
+            assertThat(AnaliseDoAr.alertas(List.of(desligado), AGORA)).isEmpty();
+        }
+
+        @Test
+        void quedaCurtaNaoZeraAContagemDeLigadoDemais() {
+            List<Minuto> m = new ArrayList<>(quartoSeguido(300, 100, "cool", 24, 24));
+            for (int i = 99; i >= 90; i--) m.add(quarto(i, "unavailable", null, null));
+            m.addAll(quartoSeguido(89, 0, "cool", 24, 24));
+            Aparelho a = AnaliseDoAr.aparelhos(m, AGORA).getFirst().comProgramacao(limiteDe4Horas());
+
+            assertThat(AnaliseDoAr.alertas(List.of(a), AGORA)).extracting(Alerta::titulo)
+                    .containsExactly("Quarto: ligado há 5h00");
+        }
+
+        @Test
+        void naoDesligouNaHoraEUrgenteEApareceMesmoSemLeituraOuSemConexao() {
+            Programacao falhou = new Programacao(QUARTO, AGORA.minusMinutes(20), AGORA.minusMinutes(20), true, null);
+            Alerta esperado = new Alerta(QUARTO, "Quarto", Nivel.CRITICO, TipoAlerta.NAO_DESLIGOU,
+                    "Quarto: não desligou às 14:40", "Confira o aparelho ou desligue pela tela.", AGORA.minusMinutes(20));
+
+            assertThat(AnaliseDoAr.alertas(List.of(ligadoHa(60, falhou)), AGORA)).containsExactly(esperado);
+            assertThat(AnaliseDoAr.alertas(List.of(AnaliseDoAr.aparelhos(quedaDe(5, "unavailable"), AGORA).getFirst()
+                    .comProgramacao(falhou)), AGORA)).containsExactly(esperado);
+            assertThat(AnaliseDoAr.alertas(List.of(aparelho("cool", 24.0, 24.0, null, true, 0).comProgramacao(falhou)), AGORA))
+                    .extracting(Alerta::tipo).containsExactly(TipoAlerta.NAO_DESLIGOU, TipoAlerta.SEM_LEITURA);
+        }
+
+        @Test
+        void naoDesligouSomeQuandoOArAparecDesligado() {
+            Programacao falhou = new Programacao(QUARTO, AGORA.minusMinutes(20), AGORA.minusMinutes(20), true, null);
+
+            assertThat(AnaliseDoAr.alertas(List.of(aparelho("off", 24.0, 24.0, null, false, 0).comProgramacao(falhou)), AGORA))
+                    .isEmpty();
         }
 
         @Test

@@ -1,5 +1,8 @@
 package com.kowalski.casaapi.e2e;
 
+import com.kowalski.casaapi.arcondicionado.Programacao;
+import com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr;
+import com.kowalski.casaapi.arcondicionado.ProgramacaoDoArRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -25,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -78,6 +82,12 @@ class CasaApiE2ETest {
 
     @Autowired
     TransactionTemplate transacao;
+
+    @Autowired
+    ProgramacaoDoArRepository programacoesDoAr;
+
+    @Autowired
+    ProgramacaoDoAr programacaoDoAr;
 
     @LocalServerPort
     int porta;
@@ -425,6 +435,107 @@ class CasaApiE2ETest {
         assertThat(sol.getBody()).filteredOn(s -> ((String) s.get("aparelho")).startsWith("climate.sol_")).singleElement()
                 .satisfies(s -> assertThat(s).containsEntry("aparelho", "climate.sol_ligado")
                         .containsEntry("kwh", 0.05).containsEntry("kwhComSol", 0.05));
+    }
+
+    private void leituraDoAr(String aparelho, String modo) {
+        assertThat(http.post().uri("/v1/ar-condicionado").header("X-API-KEY", chave()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("aparelhos", List.of(Map.of("aparelho", aparelho, "nome", "Programado", "modo", modo))))
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    private int programar(String caminho, String aparelho, Integer horas) {
+        Map<String, Object> corpo = new java.util.HashMap<>(Map.of("aparelho", aparelho));
+        corpo.put("horas", horas);
+        return http.put().uri("/v1/ar-condicionado/" + caminho).header("Authorization", token())
+                .contentType(MediaType.APPLICATION_JSON).body(corpo).retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> arAgora(String aparelho) {
+        var agora = http.get().uri("/v1/ar-condicionado").header("Authorization", token()).retrieve().toEntity(MAPA).getBody();
+        return ((List<Map<String, Object>>) agora.get("aparelhos")).stream()
+                .filter(a -> aparelho.equals(a.get("aparelho"))).findFirst().orElseThrow();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Object> alertasDoAr(String aparelho) {
+        var agora = http.get().uri("/v1/ar-condicionado").header("Authorization", token()).retrieve().toEntity(MAPA).getBody();
+        return ((List<Map<String, Object>>) agora.get("alertas")).stream()
+                .filter(a -> aparelho.equals(a.get("aparelho"))).map(a -> a.get("tipo")).toList();
+    }
+
+    @Test
+    void desligamentoProgramadoTrocaCancelaEConviveComOLimite() {
+        String ar = "climate.prog_pela_tela";
+        leituraDoAr(ar, "cool");
+
+        assertThat(programar("limite-ligado", ar, 16)).isEqualTo(204);
+        assertThat(programar("desligar-em", ar, 1)).isEqualTo(204);
+        LocalDateTime emUmaHora = LocalDateTime.parse((String) arAgora(ar).get("desligaEm"));
+        assertThat(programar("desligar-em", ar, 8)).isEqualTo(204);
+        assertThat(LocalDateTime.parse((String) arAgora(ar).get("desligaEm"))).isAfter(emUmaHora.plusHours(6));
+        assertThat(arAgora(ar)).containsEntry("limiteLigadoHoras", 16);
+
+        assertThat(programar("desligar-em", ar, null)).isEqualTo(204);
+        assertThat(arAgora(ar)).containsEntry("desligaEm", null).containsEntry("limiteLigadoHoras", 16);
+        assertThat(programar("limite-ligado", ar, null)).isEqualTo(204);
+        assertThat(arAgora(ar)).containsEntry("limiteLigadoHoras", null);
+        assertThat(programar("desligar-em", ar, 3)).isEqualTo(400);
+
+        leituraDoAr(ar, "off");
+        assertThat(programar("desligar-em", ar, 1)).isEqualTo(400);
+    }
+
+    @Test
+    void arQueNaoDesligouViraAlertaESomeAoDesligar() {
+        String ar = "climate.prog_atrasado";
+        leituraDoAr(ar, "cool");
+        programacoesDoAr.programar(ar, LocalDateTime.now(FUSO_DA_CASA).minusHours(2));
+
+        programacaoDoAr.verificar();
+
+        assertThat(alertasDoAr(ar)).containsExactly("NAO_DESLIGOU");
+        assertThat(arAgora(ar)).containsEntry("desligaEm", null);
+
+        leituraDoAr(ar, "off");
+        programacaoDoAr.verificar();
+        leituraDoAr(ar, "cool");
+        assertThat(alertasDoAr(ar)).isEmpty();
+    }
+
+    @Test
+    void tentativaDaProgramacaoAntigaNaoMexeNaNova() {
+        String ar = "climate.prog_trocado";
+        LocalDateTime antiga = LocalDateTime.of(2099, 1, 1, 10, 0);
+        LocalDateTime nova = antiga.plusHours(1);
+        programacoesDoAr.criarTabela();
+        programacoesDoAr.programar(ar, antiga);
+        Programacao vista = programacaoGravada(ar);
+        programacoesDoAr.programar(ar, nova);
+
+        assertThat(programacoesDoAr.confirmarTentativa(vista, antiga)).isFalse();
+        programacoesDoAr.desistir(vista);
+        programacoesDoAr.esquecer(vista);
+        assertThat(programacaoGravada(ar)).isEqualTo(new Programacao(ar, nova, null, false, null));
+
+        assertThat(programacoesDoAr.confirmarTentativa(programacaoGravada(ar), nova)).isTrue();
+        assertThat(programacoesDoAr.confirmarTentativa(programacaoGravada(ar), nova.plusMinutes(1))).isTrue();
+        assertThat(programacaoGravada(ar)).isEqualTo(new Programacao(ar, nova, nova, false, null));
+        Programacao cancelada = programacaoGravada(ar);
+        programacoesDoAr.programar(ar, null);
+        assertThat(programacoesDoAr.confirmarTentativa(cancelada, nova)).isFalse();
+        programacoesDoAr.programar(ar, nova);
+        programacoesDoAr.confirmarTentativa(cancelada, nova);
+        programacoesDoAr.desistir(programacaoGravada(ar));
+        assertThat(programacaoGravada(ar)).isEqualTo(new Programacao(ar, nova, nova, true, null));
+        programacoesDoAr.programar(ar, antiga);
+        assertThat(programacaoGravada(ar)).isEqualTo(new Programacao(ar, antiga, null, false, null));
+        programacoesDoAr.esquecer(programacaoGravada(ar));
+        assertThat(programacaoGravada(ar)).isEqualTo(new Programacao(ar, null, null, false, null));
+    }
+
+    private Programacao programacaoGravada(String ar) {
+        return programacoesDoAr.todas().stream().filter(p -> p.aparelho().equals(ar)).findFirst().orElseThrow();
     }
 
     @Test
