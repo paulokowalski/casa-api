@@ -101,7 +101,8 @@ class AvisoDoArNoTelegramTest {
     void outrosAlertasNaoVaoParaOTelegram() {
         when(ar.agora()).thenReturn(com(
                 new Alerta("climate.quarto", "Quarto", Nivel.AVISO, TipoAlerta.AJUSTE_BAIXO, "t", "d", null),
-                new Alerta("climate.quarto", "Quarto", Nivel.AVISO, TipoAlerta.SEM_LEITURA, "t", "d", null)));
+                new Alerta("climate.quarto", "Quarto", Nivel.AVISO, TipoAlerta.SEM_LEITURA, "t", "d", null),
+                new Alerta("climate.quarto", "Quarto", Nivel.AVISO, TipoAlerta.SEM_CONEXAO, "t", "d", null)));
 
         aviso.avisar();
 

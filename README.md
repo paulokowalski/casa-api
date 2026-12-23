@@ -528,8 +528,8 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/servidor/ventilacao` | Ventoinhas agora: tomada, temperaturas e limites que o HA usa, desde quando e tempo ligadas hoje |
 | | `GET /v1/servidor/ventilacao/dia?data` · `GET /v1/servidor/ventilacao/dias?de&ate` | Um ponto por minuto e períodos ligadas · tempo ligadas por dia |
 | | `POST /v1/servidor/ventilacao` | Grava a leitura do minuto (Home Assistant, `X-API-KEY`; tabela `amostra_ventilacao`) |
-| Ar-condicionado (só `ADMIN`) | `GET /v1/ar-condicionado` | Cada ar agora: modo, ajustado, ambiente, filtro, esforço do compressor (potência sobre a referência do ar: o percentil 95 dos minutos ligado nos últimos 30 dias, a partir de 10 h medidas, ou a potência da etiqueta; ≥ 80% máximo, ≥ 40% médio. Sem referência, pela distância entre ambiente e ajustado), minutos seguidos no máximo e alertas (no máximo há 1 h, ajuste abaixo de 24 °C, sem leitura). O "no máximo há 1 h" também vai pelo Telegram aos admins, uma vez por vez que o ar entra no máximo (`AvisoDoArNoTelegram`, a cada 5 min) |
-| | `GET /v1/ar-condicionado/dia?data` · `GET /v1/ar-condicionado/dias?de&ate` · `GET /v1/ar-condicionado/horas?de&ate` | Por aparelho: um ponto por minuto e períodos no máximo · minutos ligado e no máximo por dia · % ligado em cada hora (padrão: 30 dias) |
+| Ar-condicionado (só `ADMIN`) | `GET /v1/ar-condicionado` | Cada ar agora: modo, ajustado, ambiente, filtro, esforço do compressor (potência sobre a referência do ar: o percentil 95 dos minutos ligado nos últimos 30 dias, a partir de 10 h medidas, ou a potência da etiqueta; ≥ 80% máximo, ≥ 40% médio. Sem referência, pela distância entre ambiente e ajustado), minutos seguidos no máximo e há quanto tempo está no estado atual (queda de conexão no meio não conta como mudança) e alertas (no máximo há 1 h, ajuste abaixo de 24 °C, sem conexão há 15 min, sem leitura). O "no máximo há 1 h" também vai pelo Telegram aos admins, uma vez por vez que o ar entra no máximo (`AvisoDoArNoTelegram`, a cada 5 min) |
+| | `GET /v1/ar-condicionado/dia?data` · `GET /v1/ar-condicionado/dias?de&ate` · `GET /v1/ar-condicionado/horas?de&ate` | Por aparelho: um ponto por minuto e períodos no máximo · minutos ligado, no máximo e sem potência medida por dia · % ligado em cada hora (padrão: 30 dias) |
 | | `PUT /v1/ar-condicionado/potencia-nominal` | Potência da etiqueta de um ar (`{aparelho, watts}`, 100 a 20.000 W; `null` apaga), gravada em `ar_condicionado_aparelho` no MariaDB do monitoramento |
 | | `POST /v1/ar-condicionado/comando` | Manda um comando a um ar pelo Home Assistant (`climate.turn_on`/`turn_off`/`set_temperature`/`set_hvac_mode`): `{aparelho, acao: LIGAR\|DESLIGAR\|TEMPERATURA\|MODO, temperatura (16 a 30 °C), modo (cool, heat, dry, fan_only, heat_cool, auto)}`. Só `ADMIN` (a `X-API-KEY` não serve). Espera o HA até 30 s; comando recusado pelo ar dá 400, HA fora do ar, sem `HA_URL`/`HA_TOKEN` ou token recusado dá 503 |
 | | `POST /v1/ar-condicionado` | Grava as leituras do minuto, uma por aparelho (Home Assistant, `X-API-KEY`; tabela `amostra_ar_condicionado` no MariaDB do monitoramento) |
@@ -630,6 +630,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.4.0 — 22/12/2026
+
+O monitoramento do ar-condicionado passa a avisar quando um aparelho fica sem conexão e a informar os minutos em que a medição de potência faltou.
+
+- Novo alerta `SEM_CONEXAO` (nível aviso) quando o ar fica 15 minutos ou mais sem conexão com o Home Assistant; não é enviado ao Telegram
+- Novo campo `minutosSemConexao` em GET /v1/ar-condicionado, com os minutos sem conexão até agora (0 = conectado); 3 minutos ou mais sem leituras recomeçam a contagem
+- Novo campo `desdeAntes` em GET /v1/ar-condicionado, que indica quando o estado atual já vinha de antes das leituras consultadas
+- Corrigido o campo `desde`: uma queda de conexão no meio não conta mais como mudança de estado e, com o ar sem conexão, ele mostra o início da queda
+- Novo campo `minutosSemPotencia` nos resumos de GET /v1/ar-condicionado/dias e /v1/ar-condicionado/dia, com os minutos em que a potência não veio, sem contar os de ar desligado
+- Testes unitários, de contrato e e2e para quedas de conexão, falta de leituras e minutos sem potência
 
 ### 12.3.0 — 22/12/2026
 

@@ -1085,12 +1085,14 @@ class ContratoEndpointsTest {
             var desde = java.time.LocalDateTime.of(2026, 12, 14, 12, 20);
             when(arCondicionadoService.agora()).thenReturn(new ArCondicionadoDtos.Agora(
                     List.of(new ArCondicionadoDtos.Aparelho("climate.q", "Quarto", "cool", true, 23.0, 25.0, 8.0,
-                            Esforco.MAXIMO, desde, false, desde, 312, 160, 1169.0, 4.2, 1000.0, 1600.0)),
+                            Esforco.MAXIMO, desde, false, desde, true, 312, 160, 7, 1169.0, 4.2, 1000.0, 1600.0)),
                     List.of(new ArCondicionadoDtos.Alerta("climate.q", "Quarto", ArCondicionadoDtos.Nivel.CRITICO,
                             ArCondicionadoDtos.TipoAlerta.COMPRESSOR_NO_MAXIMO, "t", "d", desde))));
             mvc.perform(get("/v1/ar-condicionado")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.aparelhos[0].esforco").value("MAXIMO"))
                     .andExpect(jsonPath("$.aparelhos[0].minutosNoMaximo").value(160))
+                    .andExpect(jsonPath("$.aparelhos[0].desdeAntes").value(true))
+                    .andExpect(jsonPath("$.aparelhos[0].minutosSemConexao").value(7))
                     .andExpect(jsonPath("$.aparelhos[0].potencia").value(1169.0))
                     .andExpect(jsonPath("$.aparelhos[0].kwhHoje").value(4.2))
                     .andExpect(jsonPath("$.aparelhos[0].potenciaNominal").value(1000.0))
@@ -1156,6 +1158,15 @@ class ContratoEndpointsTest {
             verify(arCondicionadoService).dia(hoje);
             mvc.perform(get("/v1/ar-condicionado/dia").param("data", "2026-12-01")).andExpect(status().isOk());
             verify(arCondicionadoService).dia(LocalDate.of(2026, 12, 1));
+        }
+
+        @Test
+        void diasInformaOsMinutosSemPotencia() throws Exception {
+            when(arCondicionadoService.dias(any(), any())).thenReturn(List.of(new ArCondicionadoDtos.ResumoDia(
+                    LocalDate.of(2026, 12, 14), "climate.q", "Quarto", 312, 160, 1400, 23.0, 25.0, 4.2, 35)));
+            mvc.perform(get("/v1/ar-condicionado/dias")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].minutosComDados").value(1400))
+                    .andExpect(jsonPath("$[0].minutosSemPotencia").value(35));
         }
 
         @Test
