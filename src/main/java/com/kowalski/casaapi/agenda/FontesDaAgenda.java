@@ -6,6 +6,7 @@ import com.kowalski.casaapi.conta.ContaService;
 import com.kowalski.casaapi.conta.LancamentoResponse;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService;
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.CompromissoDaCrianca;
+import com.kowalski.casaapi.crescimento.agenda.AgendaService.TipoCompromisso;
 import com.kowalski.casaapi.fatura.FaturaResponse;
 import com.kowalski.casaapi.fatura.FaturaService;
 import com.kowalski.casaapi.pessoa.Pessoa;
@@ -94,11 +95,12 @@ public class FontesDaAgenda {
         };
         String aba = switch (c.tipo()) {
             case VACINA -> "vacinas";
-            case CONSULTA -> "diario";
+            case CONSULTA -> "consultas";
             case MESVERSARIO -> "album";
         };
-        return new ItemAgenda("crianca:" + x.criancaId() + ":" + c.tipo() + ":" + c.data(), tipo, c.data(), null,
-                c.titulo() + " · " + primeiro, c.detalhe(), null, null, false, null, null,
+        String chave = c.tipo() == TipoCompromisso.CONSULTA ? "consulta:" + c.referencias().getFirst()
+                : "crianca:" + x.criancaId() + ":" + c.tipo() + ":" + c.data();
+        return new ItemAgenda(chave, tipo, c.data(), c.hora(), c.titulo() + " · " + primeiro, c.detalhe(), null, null, c.realizada(), null, null,
                 "/crescimento?c=" + x.criancaId() + "&aba=" + aba);
     }
 }

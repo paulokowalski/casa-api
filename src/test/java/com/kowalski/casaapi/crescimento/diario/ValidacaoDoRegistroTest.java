@@ -2,6 +2,7 @@ package com.kowalski.casaapi.crescimento.diario;
 
 import com.kowalski.casaapi.support.RelogioQueAvanca;
 import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.crescimento.consulta.ConsultaService;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.ItemLinhaDoTempo;
@@ -48,7 +49,7 @@ class ValidacaoDoRegistroTest {
     final AcessoFamilia acesso = mock(AcessoFamilia.class);
     final Clock relogio = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
     final RegistroService service = new RegistroService(registros, criancas, medicoes, medicaoRepository, fotos, acesso,
-            mock(DiretorioUsuarios.class), relogio);
+            mock(DiretorioUsuarios.class), relogio, mock(ConsultaService.class));
     final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach
@@ -139,30 +140,6 @@ class ValidacaoDoRegistroTest {
         Registro r = gravado();
         assertThat(r.getProfissional()).isNull();
         assertThat(r.getProximaConsulta()).isNull();
-    }
-
-    @Test
-    void mudarORetornoDesfazORetornoRealizado() {
-        Registro r = existente(TipoRegistro.CONSULTA);
-        com(r, "proximaConsulta", HOJE.plusDays(30));
-        com(r, "retornoRealizado", true);
-
-        service.salvar(crianca, r, consulta(HOJE, null, HOJE.plusDays(60)));
-
-        assertThat(r.getProximaConsulta()).isEqualTo(HOJE.plusDays(60));
-        assertThat(r.isRetornoRealizado()).isFalse();
-        assertThat(r.getAtualizadoEm()).isEqualTo(Instant.parse("2026-11-23T15:00:00Z"));
-    }
-
-    @Test
-    void manterORetornoMantemORetornoRealizado() {
-        Registro r = existente(TipoRegistro.CONSULTA);
-        com(r, "proximaConsulta", HOJE.plusDays(30));
-        com(r, "retornoRealizado", true);
-
-        service.salvar(crianca, r, consulta(HOJE, "Dra. Ana", HOJE.plusDays(30)));
-
-        assertThat(r.isRetornoRealizado()).isTrue();
     }
 
     @Test
@@ -308,7 +285,8 @@ class ValidacaoDoRegistroTest {
     @Test
     void registroNovoNasceComAAlteracaoIgualACriacao() {
         var comRelogioQueAvanca = new RegistroService(registros, criancas, medicoes, medicaoRepository, fotos, acesso,
-                mock(DiretorioUsuarios.class), new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")));
+                mock(DiretorioUsuarios.class), new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")),
+                mock(ConsultaService.class));
 
         comRelogioQueAvanca.salvar(crianca, null, registro(HOJE, TipoRegistro.MOMENTO, "sorriu"));
 

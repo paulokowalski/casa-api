@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento.medida;
 
+import com.kowalski.casaapi.crescimento.consulta.ConsultaMarcada;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.Idade;
 import com.kowalski.casaapi.crescimento.medida.MedidaDtos.*;
@@ -94,10 +95,10 @@ public class AvaliacaoCrescimento {
     }
 
     public ResumoResponse resumo(Crianca c, List<Medicao> medicoes, LocalDate hoje) {
-        return resumo(c, medicoes, hoje, null);
+        return resumo(c, medicoes, hoje, List.of());
     }
 
-    public ResumoResponse resumo(Crianca c, List<Medicao> medicoes, LocalDate hoje, LocalDate proximaConsulta) {
+    public ResumoResponse resumo(Crianca c, List<Medicao> medicoes, LocalDate hoje, List<ConsultaMarcada> consultasAbertas) {
         int idade = Idade.dias(c.getNascimento(), hoje);
         Map<Indicador, UltimaMedida> ultimas = new EnumMap<>(Indicador.class);
         List<Alerta> alertas = new ArrayList<>();
@@ -115,8 +116,12 @@ public class AvaliacaoCrescimento {
         Integer desde = pesos.isEmpty() ? null : Idade.dias(pesos.getLast().getData(), hoje);
         alertasDeAcompanhamento(c, idade, desde, hoje, alertas);
         alertas.sort(Comparator.comparing(Alerta::nivel));
+        Optional<ConsultaMarcada> proxima = consultasAbertas.stream().filter(m -> !m.getData().isBefore(hoje)).findFirst();
+        LocalDate semRegistro = consultasAbertas.stream().map(ConsultaMarcada::getData).filter(data -> data.isBefore(hoje))
+                .findFirst().orElse(null);
         return new ResumoResponse(c.getId(), hoje, idade, Idade.diasCorrigidos(c, hoje), Idade.texto(c.getNascimento(), hoje),
-                ultimas, ganho, desde, proximaConsulta, alertas);
+                ultimas, ganho, desde, proxima.map(ConsultaMarcada::getData).orElse(null),
+                proxima.map(ConsultaMarcada::getHora).orElse(null), semRegistro, alertas);
     }
 
     private static void alertasDoIndicador(Indicador ind, List<PontoCrianca> pts, List<Alerta> alertas) {

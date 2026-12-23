@@ -9,6 +9,6 @@ import java.util.UUID;
 @Tag(name = "Crescimento: agenda", description = "Próximas vacinas, consulta e mêsversário")
 interface AgendaControllerDoc {
 
-    @Operation(summary = "Agenda", description = "Vacinas atrasadas e dos próximos 60 dias (agrupadas por data), o retorno marcado e o próximo mêsversário.")
+    @Operation(summary = "Agenda", description = "Vacinas atrasadas e dos próximos 60 dias (agrupadas por data), as consultas marcadas de hoje em diante e o próximo mêsversário.")
     List<Compromisso> agenda(UUID criancaId);
 }

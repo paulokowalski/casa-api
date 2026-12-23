@@ -5,6 +5,7 @@ import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.Lugar;
 import com.kowalski.casaapi.crescimento.album.CatalogoAlbum.TipoLugar;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
 import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.crescimento.consulta.ConsultaService;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.crianca.Idade;
@@ -39,10 +40,11 @@ public class RegistroService {
     private final AcessoFamilia acesso;
     private final Clock relogio;
     private final RespostaDoRegistro respostas;
+    private final ConsultaService consultas;
 
     public RegistroService(RegistroRepository registros, CriancaService criancas, MedicaoService medicoes,
                            MedicaoRepository medicaoRepository, FotoService fotos, AcessoFamilia acesso,
-                           DiretorioUsuarios usuarios, Clock relogio) {
+                           DiretorioUsuarios usuarios, Clock relogio, ConsultaService consultas) {
         this.registros = registros;
         this.criancas = criancas;
         this.medicoes = medicoes;
@@ -50,6 +52,7 @@ public class RegistroService {
         this.fotos = fotos;
         this.acesso = acesso;
         this.relogio = relogio;
+        this.consultas = consultas;
         this.respostas = new RespostaDoRegistro(medicoes, medicaoRepository, fotos, usuarios);
     }
 
@@ -132,12 +135,23 @@ public class RegistroService {
         RegrasDoRegistro.exigirFotosOuMedidas(d, conteudo, fotoIds);
         Instant agora = relogio.instant();
         Registro r = existente != null ? existente : Registro.novo(c.getId(), acesso.usuarioId(), agora);
+        LocalDate retornoAnterior = r.getProximaConsulta();
+        boolean deixouDeSerConsulta = r.getTipo() == TipoRegistro.CONSULTA && d.tipo() != TipoRegistro.CONSULTA;
         UUID medicaoId = medicoes.gravarDoRegistro(c, r.getMedicaoId(), d.data(), d.pesoKg(), d.comprimentoCm(), d.perimetroCm())
                 .map(Medicao::getId).orElse(null);
         r.descrever(conteudo, medicaoId, agora);
         r = gravar(r);
         fotos.definirFotosDoRegistro(c, r.getId(), fotoIds);
+        if (deixouDeSerConsulta) consultas.reabrirDo(r.getId());
+        acompanharConsultas(r, d.consultaMarcadaId(), retornoAnterior);
         return respostas.resposta(c, r);
+    }
+
+    private void acompanharConsultas(Registro r, UUID consultaMarcadaId, LocalDate retornoAnterior) {
+        if (r.getTipo() == TipoRegistro.CONSULTA && consultaMarcadaId != null)
+            consultas.realizar(r.getCriancaId(), consultaMarcadaId, r.getId());
+        if (!Objects.equals(retornoAnterior, r.getProximaConsulta()))
+            consultas.definirRetorno(r.getCriancaId(), r.getId(), r.getProximaConsulta(), r.getProfissional());
     }
 
     private ConteudoDoRegistro conteudo(Crianca c, Registro existente, RegistroInput d) {

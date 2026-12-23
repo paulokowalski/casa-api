@@ -117,7 +117,7 @@ public class AlertasDaAgenda {
             case COMPROMISSO -> "📅 " + quando + ": " + item.titulo() + hora + local;
             case CONTA -> "💸 " + quando + " vence: " + item.titulo() + valor(item.valor());
             case FATURA -> "💳 " + quando + " vence: " + item.titulo() + valor(item.valor());
-            case CONSULTA -> "🩺 " + quando + ": " + item.titulo();
+            case CONSULTA -> "🩺 " + quando + ": " + item.titulo() + hora;
             case VACINA -> "💉 " + quando + ": " + item.titulo();
             case MESVERSARIO -> "🎂 " + quando + ": " + item.titulo();
             case GOOGLE -> "📆 " + quando + ": " + item.titulo() + hora + local;

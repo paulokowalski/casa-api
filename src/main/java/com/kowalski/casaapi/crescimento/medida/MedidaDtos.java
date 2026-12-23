@@ -9,6 +9,7 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -84,7 +85,9 @@ public final class MedidaDtos {
     public record ResumoResponse(UUID criancaId, LocalDate hoje, int idadeDias, Integer idadeCorrigidaDias, String idade,
                                  Map<Indicador, UltimaMedida> ultimas, GanhoPeso ganhoPeso,
                                  @Schema(description = "Dias desde a última pesagem; null se nunca pesou") Integer diasDesdeUltimaPesagem,
-                                 @Schema(description = "Próxima consulta marcada no diário (retorno), hoje ou depois") LocalDate proximaConsulta,
+                                 @Schema(description = "Próxima consulta marcada, hoje ou depois") LocalDate proximaConsulta,
+                                 @Schema(description = "null se a consulta foi marcada sem hora") LocalTime horaDaProximaConsulta,
+                                 @Schema(description = "Consulta marcada mais antiga que já passou e não tem registro no diário") LocalDate consultaSemRegistro,
                                  List<Alerta> alertas) {
     }
 
