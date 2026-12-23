@@ -60,7 +60,7 @@ class VeiculoServiceTest {
 
     private static VeiculoInput comQuilometragem(Integer km) {
         return new VeiculoInput("Amarok", "005329-5", "2011-3",
-                new FichaTecnica(null, null, null, null, null, null, null, km, null));
+                new FichaTecnica(null, null, null, null, null, null, null, km, null, null));
     }
 
     private void carroCadastradoCom(int km) {
@@ -121,7 +121,7 @@ class VeiculoServiceTest {
         carroCadastradoCom(45_000);
         var quilometragem = new QuilometragemResponse(UUID.randomUUID(), 45_000, null, null);
         var ipva = new CuidadoResponse(UUID.randomUUID(), TipoDeCuidado.IPVA, null, "IPVA", LocalDate.of(2027, 1, 10), null,
-                null, null, SituacaoDoCuidado.PROXIMO);
+                null, null, SituacaoDoCuidado.PROXIMO, List.of());
         when(cuidados.dos(List.of(ID))).thenReturn(Map.of(ID, new Acompanhamento(quilometragem, List.of(ipva))));
 
         var resposta = service.atualizar(ID, AMAROK_DA_CASA);

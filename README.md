@@ -152,6 +152,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V35__fatura_pelo_fechamento.sql` | Fatura calculada pelo fechamento do cartão: acrescenta `tipo_lancamento.dia_fechamento` (1 a 31, opcional) e `compra.primeira_fatura` (dia 1 do mês da fatura da 1ª parcela), preenchida nas compras existentes com o mês da parcela 1 já gravada. Não altera nenhuma parcela. **Antes** do deploy da API |
 | `V36__categoria_grupo_orcamento.sql` | Classificação da categoria na regra 50/30/20: acrescenta `categorias.grupo_orcamento` (`ESSENCIAL` ou `ESTILO_DE_VIDA`; vazio = sem classificação). Só acrescenta: **antes** do deploy da API |
 | `V37__cuidados_do_veiculo.sql` | Cuidados e quilometragem dos carros: cria `monitoramento.veiculo_cuidado` (IPVA, licenciamento, seguro, revisão ou outro, com a próxima data e, na revisão, a próxima quilometragem) e `monitoramento.veiculo_quilometragem` (um registro por atualização), apagadas junto com o carro. A quilometragem da ficha vira o primeiro registro, sem data; a coluna `veiculo.quilometragem` fica sem uso. Só acrescenta: **antes** do deploy da API |
+| `V38__gastos_dos_cuidados.sql` | Gastos dos cuidados e manual do carro: cria `monitoramento.veiculo_cuidado_feito` (uma linha por vez em que o cuidado foi feito, com a data e o valor opcional), apagada junto com o cuidado, e copia o `feito_em` de cada cuidado sem valor; a coluna `veiculo_cuidado.feito_em` fica sem uso. Acrescenta `veiculo.manual_url` (link do manual, só http ou https). Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -638,6 +639,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.8.0 — 23/12/2026
+
+Os cuidados dos carros passam a guardar o histórico de todas as vezes em que foram feitos, com o valor gasto, e a ficha do carro ganha o link do manual.
+
+- Histórico em cada cuidado do carro: `GET /v1/veiculos` traz a lista `feitos` (data e valor opcional, a mais recente primeiro), e `feitoEm` passa a ser a data mais recente dessa lista
+- Endpoint `POST /v1/veiculos/{id}/cuidados/{cuidadoId}/feito` aceita também `feitoEm` (hoje, se não vier) e `valor`, ambos opcionais
+- Endpoint `POST /v1/veiculos/{id}/cuidados/{cuidadoId}/feitos` para incluir uma vez antiga no histórico, sem mudar a próxima
+- Endpoints `PUT` e `DELETE /v1/veiculos/{id}/cuidados/{cuidadoId}/feitos/{feitoId}` para corrigir ou apagar um registro do histórico
+- Validação dos registros: data futura, valor negativo ou com mais de duas casas decimais são recusados com erro 400
+- Exclusão de um cuidado apaga também o histórico dele
+- Novo campo `manualUrl` na ficha do carro, com o link do manual (só endereços http ou https, até 500 letras)
+- Migração `V38__gastos_dos_cuidados.sql`, a aplicar no banco: cria a tabela `monitoramento.veiculo_cuidado_feito`, copia para ela as datas de `feito_em` já registradas e adiciona a coluna `manual_url` em `monitoramento.veiculo`
 
 ### 12.7.0 — 23/12/2026
 

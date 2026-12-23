@@ -1,8 +1,8 @@
 package com.kowalski.casaapi.veiculo;
 
 import com.kowalski.casaapi.comum.Regra;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoInput;
-import com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -46,8 +46,6 @@ public class Cuidado {
 
     private Integer proximaKm;
 
-    private LocalDate feitoEm;
-
     @Column(nullable = false)
     private Instant criadoEm;
 
@@ -75,16 +73,15 @@ public class Cuidado {
         atualizadoEm = agora;
     }
 
-    void concluir(ProximaVezInput proxima, LocalDate hoje, Quilometragem quilometragem, Instant agora) {
-        exigirKmSoNaRevisao(tipo, proxima.proximaKm());
-        Regra.exigir(proxima.proximaData() == null || proxima.proximaData().isAfter(hoje),
+    void concluir(ConclusaoInput conclusao, LocalDate hoje, Quilometragem quilometragem, Instant agora) {
+        exigirKmSoNaRevisao(tipo, conclusao.proximaKm());
+        Regra.exigir(conclusao.proximaData() == null || conclusao.proximaData().isAfter(hoje),
                 "A próxima data precisa ser depois de hoje");
         quilometragem.ultimo().ifPresent(atual -> Regra.exigir(
-                proxima.proximaKm() == null || proxima.proximaKm() > atual.getKm(),
+                conclusao.proximaKm() == null || conclusao.proximaKm() > atual.getKm(),
                 "A próxima quilometragem precisa ser maior que a atual (" + Quilometragem.emTexto(atual.getKm()) + ")"));
-        feitoEm = hoje;
-        proximaData = proxima.proximaData();
-        proximaKm = proxima.proximaKm();
+        proximaData = conclusao.proximaData();
+        proximaKm = conclusao.proximaKm();
         atualizadoEm = agora;
     }
 

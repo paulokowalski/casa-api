@@ -1,7 +1,8 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoInput;
-import com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemInput;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,8 +40,27 @@ public class CuidadoController implements CuidadoControllerDoc {
 
     @Override
     @PostMapping(path = "/cuidados/{cuidadoId}/feito", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public void concluir(@PathVariable UUID id, @PathVariable UUID cuidadoId, @RequestBody ProximaVezInput proxima) {
-        service.concluir(id, cuidadoId, proxima);
+    public void concluir(@PathVariable UUID id, @PathVariable UUID cuidadoId, @RequestBody ConclusaoInput conclusao) {
+        service.concluir(id, cuidadoId, conclusao);
+    }
+
+    @Override
+    @PostMapping(path = "/cuidados/{cuidadoId}/feitos", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public void adicionarFeito(@PathVariable UUID id, @PathVariable UUID cuidadoId, @RequestBody FeitoInput dados) {
+        service.adicionarFeito(id, cuidadoId, dados);
+    }
+
+    @Override
+    @PutMapping(path = "/cuidados/{cuidadoId}/feitos/{feitoId}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public void alterarFeito(@PathVariable UUID id, @PathVariable UUID cuidadoId, @PathVariable UUID feitoId,
+                             @RequestBody FeitoInput dados) {
+        service.alterarFeito(id, cuidadoId, feitoId, dados);
+    }
+
+    @Override
+    @DeleteMapping("/cuidados/{cuidadoId}/feitos/{feitoId}")
+    public void removerFeito(@PathVariable UUID id, @PathVariable UUID cuidadoId, @PathVariable UUID feitoId) {
+        service.removerFeito(id, cuidadoId, feitoId);
     }
 
     @Override

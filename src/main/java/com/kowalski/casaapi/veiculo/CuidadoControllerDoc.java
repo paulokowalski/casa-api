@@ -1,7 +1,8 @@
 package com.kowalski.casaapi.veiculo;
 
+import com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoInput;
-import com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemInput;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -26,14 +27,32 @@ interface CuidadoControllerDoc {
     @ApiResponse(responseCode = "404", description = "Cuidado não encontrado nesse carro")
     void alterar(UUID id, UUID cuidadoId, @Valid CuidadoInput dados);
 
-    @Operation(summary = "Marcar cuidado como feito", description = "Guarda a data de hoje e quando vence de novo; sem "
+    @Operation(summary = "Marcar cuidado como feito", description = "Guarda quando foi feito (hoje, se não vier), o "
+            + "valor opcional e quando vence de novo; sem "
             + "próxima data nem quilometragem, o cuidado para de avisar.")
     @ApiResponse(responseCode = "204", description = "Feito registrado")
-    @ApiResponse(responseCode = "400", description = "Próxima vez inválida")
+    @ApiResponse(responseCode = "400", description = "Data, valor ou próxima vez inválidos")
     @ApiResponse(responseCode = "404", description = "Cuidado não encontrado nesse carro")
-    void concluir(UUID id, UUID cuidadoId, @Valid ProximaVezInput proxima);
+    void concluir(UUID id, UUID cuidadoId, @Valid ConclusaoInput conclusao);
 
-    @Operation(summary = "Excluir cuidado")
+    @Operation(summary = "Incluir no histórico", description = "Uma vez antiga em que o cuidado foi feito; não muda a próxima.")
+    @ApiResponse(responseCode = "204", description = "Registro incluído")
+    @ApiResponse(responseCode = "400", description = "Data ou valor inválidos")
+    @ApiResponse(responseCode = "404", description = "Cuidado não encontrado nesse carro")
+    void adicionarFeito(UUID id, UUID cuidadoId, @Valid FeitoInput dados);
+
+    @Operation(summary = "Corrigir a data ou o valor de um registro do histórico")
+    @ApiResponse(responseCode = "204", description = "Registro alterado")
+    @ApiResponse(responseCode = "400", description = "Data ou valor inválidos")
+    @ApiResponse(responseCode = "404", description = "Registro não encontrado nesse cuidado")
+    void alterarFeito(UUID id, UUID cuidadoId, UUID feitoId, @Valid FeitoInput dados);
+
+    @Operation(summary = "Apagar um registro do histórico")
+    @ApiResponse(responseCode = "204", description = "Registro apagado")
+    @ApiResponse(responseCode = "404", description = "Registro não encontrado nesse cuidado")
+    void removerFeito(UUID id, UUID cuidadoId, UUID feitoId);
+
+    @Operation(summary = "Excluir cuidado", description = "Apaga também o histórico dele.")
     @ApiResponse(responseCode = "204", description = "Cuidado excluído")
     @ApiResponse(responseCode = "404", description = "Cuidado não encontrado nesse carro")
     void remover(UUID id, UUID cuidadoId);

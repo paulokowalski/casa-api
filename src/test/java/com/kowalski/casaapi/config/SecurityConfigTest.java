@@ -458,11 +458,15 @@ class SecurityConfigTest {
         String carro = "/v1/veiculos/" + java.util.UUID.randomUUID();
         String cuidado = carro + "/cuidados/" + java.util.UUID.randomUUID();
         String ipva = "{\"tipo\":\"IPVA\",\"proximaData\":\"2027-01-10\"}";
+        String feito = "{\"data\":\"2026-01-10\"}";
         var pedidos = java.util.List.<java.util.function.Supplier<org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>>of(
                 () -> post(carro + "/cuidados").contentType(MediaType.APPLICATION_JSON).content(ipva),
                 () -> put(cuidado).contentType(MediaType.APPLICATION_JSON).content(ipva),
                 () -> post(cuidado + "/feito").contentType(MediaType.APPLICATION_JSON).content("{}"),
                 () -> delete(cuidado),
+                () -> post(cuidado + "/feitos").contentType(MediaType.APPLICATION_JSON).content(feito),
+                () -> put(cuidado + "/feitos/" + java.util.UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON).content(feito),
+                () -> delete(cuidado + "/feitos/" + java.util.UUID.randomUUID()),
                 () -> post(carro + "/quilometragens").contentType(MediaType.APPLICATION_JSON).content("{\"km\":45000}"),
                 () -> delete(carro + "/quilometragens/" + java.util.UUID.randomUUID()));
 

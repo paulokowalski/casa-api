@@ -66,9 +66,13 @@ public final class VeiculoDtos {
             @Schema(description = "Última quilometragem; se mudar, vira um registro novo com a data de hoje", example = "45000")
             @PositiveOrZero(message = "A quilometragem não pode ser negativa")
             @Max(value = CuidadoDtos.KM_MAXIMO, message = CuidadoDtos.KM_ALTO_DEMAIS) Integer quilometragem,
-            @Size(max = 500, message = "As observações podem ter até 500 letras") String observacoes) {
+            @Size(max = 500, message = "As observações podem ter até 500 letras") String observacoes,
+            @Schema(description = "Link do manual do carro", example = "https://www.montadora.com.br/manual.pdf")
+            @Size(max = 500, message = "O link do manual pode ter até 500 letras")
+            @Pattern(regexp = "https?://\\S+", message = "Link do manual inválido (ex.: https://www.montadora.com.br/manual.pdf)")
+            String manualUrl) {
 
-        static final FichaTecnica VAZIA = new FichaTecnica(null, null, null, null, null, null, null, null, null);
+        static final FichaTecnica VAZIA = new FichaTecnica(null, null, null, null, null, null, null, null, null, null);
     }
 
     @Schema(description = "Carro a monitorar na tabela FIPE")
@@ -106,7 +110,8 @@ public final class VeiculoDtos {
             var ultimo = historico.isEmpty() ? null : historico.getLast();
             var ficha = new FichaTecnica(v.getPlaca(), v.getCor(), v.getMotor(),
                     v.getPotenciaCv() == null ? null : v.getPotenciaCv().intValue(), v.getCambio(), v.getConsumoCidade(),
-                    v.getConsumoEstrada(), quilometragem == null ? null : quilometragem.km(), v.getObservacoes());
+                    v.getConsumoEstrada(), quilometragem == null ? null : quilometragem.km(), v.getObservacoes(),
+                    v.getManualUrl());
             return new VeiculoResponse(v.getId(), v.getApelido(), v.getCodigoFipe(), v.getAnoModelo(), v.getMarca(),
                     v.getModelo(), v.getAno(), v.getCombustivel(), ficha, ultimo == null ? null : ultimo.valor(),
                     ultimo == null ? null : ultimo.mesReferencia(), historico, v.getAtualizadoEm(), quilometragem,

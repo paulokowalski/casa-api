@@ -5,12 +5,15 @@ import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoDoCarro;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoResponse;
-import com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoResponse;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -39,7 +42,8 @@ class CuidadoServiceTest {
     private final VeiculoRepository veiculos = mock(VeiculoRepository.class);
     private final CuidadoRepository cuidados = mock(CuidadoRepository.class);
     private final RegistroDeQuilometragemRepository registros = mock(RegistroDeQuilometragemRepository.class);
-    private final CuidadoService service = new CuidadoService(veiculos, cuidados, registros, Clock.fixed(AGORA, FUSO));
+    private final CuidadoFeitoRepository feitos = mock(CuidadoFeitoRepository.class);
+    private final CuidadoService service = new CuidadoService(veiculos, cuidados, registros, feitos, Clock.fixed(AGORA, FUSO));
 
     @BeforeEach
     void carroExiste() {
@@ -52,6 +56,23 @@ class CuidadoServiceTest {
 
     private static RegistroDeQuilometragem registro(UUID carro, LocalDate data, int km) {
         return com(RegistroDeQuilometragem.novo(carro, data, km, AGORA), "id", UUID.randomUUID());
+    }
+
+    private static CuidadoFeito feito(Cuidado cuidado, LocalDate data, String valor) {
+        var dados = new FeitoInput(data, valor == null ? null : new BigDecimal(valor));
+        return com(CuidadoFeito.novo(cuidado.getId(), dados, AGORA), "id", UUID.randomUUID());
+    }
+
+    private Cuidado revisaoDoCarro() {
+        var revisao = cuidado(CARRO, TipoDeCuidado.REVISAO, null, HOJE.plusDays(60), null);
+        when(cuidados.findByIdAndVeiculoId(revisao.getId(), CARRO)).thenReturn(Optional.of(revisao));
+        return revisao;
+    }
+
+    private CuidadoFeito feitoGravado() {
+        var gravado = ArgumentCaptor.forClass(CuidadoFeito.class);
+        verify(feitos).save(gravado.capture());
+        return gravado.getValue();
     }
 
     private void quilometragens(RegistroDeQuilometragem... lista) {
@@ -84,7 +105,7 @@ class CuidadoServiceTest {
     @Test
     void semProximaVezFicaNoFimDaLista() {
         var feito = cuidado(CARRO, TipoDeCuidado.IPVA, null, HOJE, null);
-        feito.concluir(new ProximaVezInput(null, null), HOJE, new Quilometragem(List.of()), AGORA);
+        feito.concluir(new ConclusaoInput(null, null, null, null), HOJE, new Quilometragem(List.of()), AGORA);
         when(cuidados.findAllByVeiculoIdIn(any())).thenReturn(List.of(
                 feito, cuidado(CARRO, TipoDeCuidado.SEGURO, null, HOJE.plusDays(90), null)));
 
@@ -144,12 +165,16 @@ class CuidadoServiceTest {
         when(cuidados.findByIdAndVeiculoId(revisao.getId(), CARRO)).thenReturn(Optional.of(revisao));
         quilometragens(registro(CARRO, HOJE, 45_000));
 
-        assertThatThrownBy(() -> service.concluir(CARRO, revisao.getId(), new ProximaVezInput(null, 45_000)))
+        assertThatThrownBy(() -> service.concluir(CARRO, revisao.getId(), new ConclusaoInput(null, 45_000, null, null)))
                 .isInstanceOf(RegraDeNegocioException.class);
-        service.concluir(CARRO, revisao.getId(), new ProximaVezInput(HOJE.plusYears(1), 55_000));
+        service.concluir(CARRO, revisao.getId(), new ConclusaoInput(HOJE.plusYears(1), 55_000, null, null));
 
-        assertThat(revisao.getFeitoEm()).isEqualTo(HOJE);
         assertThat(revisao.getProximaKm()).isEqualTo(55_000);
+        assertThat(feitoGravado()).satisfies(feito -> {
+            assertThat(feito.getCuidadoId()).isEqualTo(revisao.getId());
+            assertThat(feito.getData()).isEqualTo(HOJE);
+            assertThat(feito.getValor()).isNull();
+        });
     }
 
     @Test
@@ -168,7 +193,7 @@ class CuidadoServiceTest {
 
         assertThatThrownBy(() -> service.remover(CARRO, id))
                 .isInstanceOf(RecursoNaoEncontradoException.class).hasMessage("Cuidado " + id + " não encontrado");
-        assertThatThrownBy(() -> service.concluir(CARRO, id, new ProximaVezInput(null, null)))
+        assertThatThrownBy(() -> service.concluir(CARRO, id, new ConclusaoInput(null, null, null, null)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
         assertThatThrownBy(() -> service.alterar(CARRO, id, new CuidadoInput(TipoDeCuidado.IPVA, null, HOJE, null)))
                 .isInstanceOf(RecursoNaoEncontradoException.class);
@@ -234,7 +259,7 @@ class CuidadoServiceTest {
         var ipva = cuidado(CARRO, TipoDeCuidado.IPVA, null, HOJE.plusDays(18), null);
         var revisao = cuidado(CARRO, TipoDeCuidado.REVISAO, null, null, 45_800);
         var semProxima = cuidado(CARRO, TipoDeCuidado.SEGURO, null, HOJE, null);
-        semProxima.concluir(new ProximaVezInput(null, null), HOJE, new Quilometragem(List.of()), AGORA);
+        semProxima.concluir(new ConclusaoInput(null, null, null, null), HOJE, new Quilometragem(List.of()), AGORA);
         when(cuidados.findAll()).thenReturn(List.of(ipva, revisao, semProxima));
         quilometragens(registro(CARRO, HOJE, 45_000));
 
@@ -243,5 +268,107 @@ class CuidadoServiceTest {
                         SituacaoDoCuidado.SEM_PROXIMA),
                 new CuidadoDoCarro(revisao.getId(), "Carro da família", "Revisão", null, 45_800,
                         SituacaoDoCuidado.PROXIMO));
+    }
+
+    @Test
+    void cadaCuidadoTrazAsVezesEmQueFoiFeitoEAMaisRecenteEAData() {
+        var seguro = cuidado(CARRO, TipoDeCuidado.SEGURO, null, HOJE.plusDays(90), null);
+        var revisao = cuidado(CARRO, TipoDeCuidado.REVISAO, null, HOJE.plusDays(200), null);
+        var ultima = feito(revisao, HOJE.minusDays(10), "1250.00");
+        var primeira = feito(revisao, HOJE.minusDays(400), null);
+        when(cuidados.findAllByVeiculoIdIn(any())).thenReturn(List.of(seguro, revisao));
+        when(feitos.findAllByCuidadoIdInOrderByDataDescCriadoEmDesc(List.of(seguro.getId(), revisao.getId())))
+                .thenReturn(List.of(ultima, primeira));
+
+        var respostas = service.dos(List.of(CARRO)).get(CARRO).cuidados();
+
+        assertThat(respostas.getFirst().feitoEm()).isNull();
+        assertThat(respostas.getFirst().feitos()).isEmpty();
+        assertThat(respostas.getLast().feitoEm()).isEqualTo(HOJE.minusDays(10));
+        assertThat(respostas.getLast().feitos()).containsExactly(
+                new FeitoResponse(ultima.getId(), HOJE.minusDays(10), new BigDecimal("1250.00")),
+                new FeitoResponse(primeira.getId(), HOJE.minusDays(400), null));
+    }
+
+    @Test
+    void concluirGuardaADataEOValorInformados() {
+        var revisao = revisaoDoCarro();
+
+        service.concluir(CARRO, revisao.getId(),
+                new ConclusaoInput(HOJE.plusYears(1), null, HOJE.minusDays(2), new BigDecimal("980.50")));
+
+        assertThat(feitoGravado()).satisfies(feito -> {
+            assertThat(feito.getData()).isEqualTo(HOJE.minusDays(2));
+            assertThat(feito.getValor()).isEqualByComparingTo("980.50");
+            assertThat(feito.getCriadoEm()).isEqualTo(AGORA);
+        });
+    }
+
+    @Test
+    void conclusaoRecusadaNaoGuardaOGasto() {
+        var revisao = revisaoDoCarro();
+
+        assertThatThrownBy(() -> service.concluir(CARRO, revisao.getId(), new ConclusaoInput(HOJE, null, null, BigDecimal.TEN)))
+                .isInstanceOf(RegraDeNegocioException.class);
+
+        verify(feitos, never()).save(any());
+    }
+
+    @Test
+    void incluirUmaVezAntigaNaoMexeNaProxima() {
+        var revisao = revisaoDoCarro();
+
+        service.adicionarFeito(CARRO, revisao.getId(), new FeitoInput(HOJE.minusYears(1), new BigDecimal("900")));
+
+        assertThat(feitoGravado()).satisfies(feito -> {
+            assertThat(feito.getCuidadoId()).isEqualTo(revisao.getId());
+            assertThat(feito.getData()).isEqualTo(HOJE.minusYears(1));
+            assertThat(feito.getValor()).isEqualByComparingTo("900");
+        });
+        assertThat(revisao.getProximaData()).isEqualTo(HOJE.plusDays(60));
+    }
+
+    @Test
+    void alterarFeitoTrocaADataEOValor() {
+        var revisao = revisaoDoCarro();
+        var feito = feito(revisao, HOJE, null);
+        when(feitos.findByIdAndCuidadoId(feito.getId(), revisao.getId())).thenReturn(Optional.of(feito));
+
+        service.alterarFeito(CARRO, revisao.getId(), feito.getId(), new FeitoInput(HOJE.minusDays(1), new BigDecimal("10")));
+
+        assertThat(feito.getData()).isEqualTo(HOJE.minusDays(1));
+        assertThat(feito.getValor()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void removerFeitoApagaSoEle() {
+        var revisao = revisaoDoCarro();
+        var feito = feito(revisao, HOJE, "10");
+        when(feitos.findByIdAndCuidadoId(feito.getId(), revisao.getId())).thenReturn(Optional.of(feito));
+
+        service.removerFeito(CARRO, revisao.getId(), feito.getId());
+
+        verify(feitos).delete(feito);
+        verify(cuidados, never()).delete(any());
+    }
+
+    @Test
+    void feitoDeOutroCuidadoOuDeOutroCarroE404() {
+        var revisao = revisaoDoCarro();
+        var id = UUID.randomUUID();
+        var dados = new FeitoInput(HOJE, null);
+
+        assertThatThrownBy(() -> service.alterarFeito(CARRO, revisao.getId(), id, dados))
+                .isInstanceOf(RecursoNaoEncontradoException.class).hasMessage("Registro " + id + " não encontrado");
+        assertThatThrownBy(() -> service.removerFeito(CARRO, revisao.getId(), id))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.adicionarFeito(OUTRO_CARRO, revisao.getId(), dados))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.alterarFeito(OUTRO_CARRO, revisao.getId(), id, dados))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.removerFeito(OUTRO_CARRO, revisao.getId(), id))
+                .isInstanceOf(RecursoNaoEncontradoException.class);
+        verify(feitos, never()).save(any());
+        verify(feitos, never()).delete(any());
     }
 }
