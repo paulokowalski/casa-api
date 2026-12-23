@@ -60,6 +60,14 @@ public class ArCondicionadoRepository {
              ORDER BY aparelho, hora
             """;
 
+    private static final String KWH_POR_HORA = """
+            SELECT aparelho, TIMESTAMP(DATE(coletado_em), MAKETIME(HOUR(coletado_em), 0, 0)) AS hora,
+                   SUM(potencia) / 60000 AS kwh
+              FROM amostra_ar_condicionado
+             WHERE coletado_em >= ? AND coletado_em < ? AND potencia IS NOT NULL
+             GROUP BY aparelho, DATE(coletado_em), HOUR(coletado_em)
+            """;
+
     private final JdbcTemplate jdbc;
 
     public ArCondicionadoRepository(@Qualifier(MonitorConfig.MONITOR) DataSource dataSource) {
@@ -142,8 +150,16 @@ public class ArCondicionadoRepository {
                 rs.getInt("hora"), rs.getLong("minutos"), rs.getLong("ligado")), de, ate);
     }
 
+    public List<ConsumoDaHora> kwhPorHora(LocalDateTime de, LocalDateTime ate) {
+        return jdbc.query(KWH_POR_HORA, (rs, _) -> new ConsumoDaHora(rs.getString("aparelho"),
+                rs.getObject("hora", LocalDateTime.class), rs.getDouble("kwh")), de, ate);
+    }
+
     public int apagarAntesDe(LocalDateTime limite) {
         return jdbc.update("DELETE FROM amostra_ar_condicionado WHERE coletado_em < ?", limite);
+    }
+
+    public record ConsumoDaHora(String aparelho, LocalDateTime hora, double kwh) {
     }
 
     public record ReferenciaHistorica(String aparelho, double potencia, long minutos) {

@@ -44,6 +44,12 @@ class FonteGeracaoHomeAssistant {
         return totais;
     }
 
+    SortedMap<LocalDateTime, Double> potenciaPorHora(LocalDate inicio, LocalDate fim) {
+        return historico.mediasPorHora(sensores.sensorPotencia(), inicioDe(inicio), inicioDe(fim.plusDays(1))).stream()
+                .collect(toMap(l -> LocalDateTime.ofInstant(l.momento(), relogio.getZone()), Leitura::valor,
+                        (_, depois) -> depois, TreeMap::new));
+    }
+
     private Optional<Double> totalDoDia(LocalDate dia) {
         Instant inicio = inicioDe(dia);
         Instant fim = inicioDe(dia.plusDays(1));

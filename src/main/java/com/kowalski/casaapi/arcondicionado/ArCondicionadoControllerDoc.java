@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.arcondicionado;
 
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ComSol;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
@@ -53,4 +54,12 @@ interface ArCondicionadoControllerDoc {
 
     @Operation(summary = "Ares por hora do dia", description = "% do tempo ligado em cada hora, por aparelho (padrão: últimos 30 dias).")
     List<Horas> horas(LocalDate de, LocalDate ate);
+
+    @Operation(summary = "Consumo dos ares com sol",
+            description = "Por aparelho, o consumo e a parte que cabe na geração solar da mesma hora (padrão: últimos 30 dias). "
+                    + "Só entram as horas com geração registrada no Home Assistant; a hora atual, ainda aberta, fica de fora.")
+    @ApiResponse(responseCode = "200", description = "Consumo por aparelho; vazio sem consumo medido ou geração registrada")
+    @ApiResponse(responseCode = "400", description = "Intervalo invertido ou com mais de 366 dias")
+    @ApiResponse(responseCode = "503", description = "Banco do monitoramento ou histórico do Home Assistant indisponível")
+    List<ComSol> sol(LocalDate de, LocalDate ate);
 }

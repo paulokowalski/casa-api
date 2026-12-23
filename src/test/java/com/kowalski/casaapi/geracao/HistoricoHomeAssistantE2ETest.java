@@ -64,6 +64,12 @@ class HistoricoHomeAssistantE2ETest {
     }
 
     @Test
+    void potenciaPorHoraVemSoDoSensorDaGeracao() {
+        assertThat(fonte.potenciaPorHora(LocalDate.of(2026, 1, 9), LocalDate.of(2026, 1, 10)))
+                .containsExactly(entry(LocalDateTime.of(2026, 1, 9, 12, 0), 2000.0));
+    }
+
+    @Test
     void diaSemNadaVoltaVazio() {
         GeracaoDiariaResponse dia = fonte.doDia(LocalDate.of(2026, 3, 1));
 

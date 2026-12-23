@@ -412,6 +412,22 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void consumoDoArComSolCruzaAsLeiturasComAGeracaoDaHora() {
+        var envio = Map.of("aparelhos", List.of(
+                Map.of("aparelho", "climate.sol_ligado", "modo", "cool", "ajustado", 24, "ambiente", 25.0, "potencia", 3000),
+                Map.of("aparelho", "climate.sol_sem_medicao", "modo", "cool", "ajustado", 24, "ambiente", 25.0)));
+        assertThat(http.post().uri("/v1/ar-condicionado").header("X-API-KEY", chave()).contentType(MediaType.APPLICATION_JSON)
+                .body(envio).retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+
+        var sol = http.get().uri("/v1/ar-condicionado/sol").header("Authorization", token()).retrieve().toEntity(LISTA);
+
+        assertThat(sol.getStatusCode().value()).isEqualTo(200);
+        assertThat(sol.getBody()).filteredOn(s -> ((String) s.get("aparelho")).startsWith("climate.sol_")).singleElement()
+                .satisfies(s -> assertThat(s).containsEntry("aparelho", "climate.sol_ligado")
+                        .containsEntry("kwh", 0.05).containsEntry("kwhComSol", 0.05));
+    }
+
+    @Test
     void arCondicionadoGravadoPelaIntegracaoApareceParaOAdmin() {
         var envio = Map.of("aparelhos", List.of(
                 Map.of("aparelho", "climate.e2e_quarto", "nome", "Quarto", "modo", "cool", "ajustado", 23, "ambiente", 25.0, "filtro", 8, "potencia", 1200),
