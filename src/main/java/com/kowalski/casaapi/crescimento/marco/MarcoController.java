@@ -28,6 +28,12 @@ public class MarcoController implements MarcoControllerDoc {
     }
 
     @Override
+    @PostMapping("/fases/{faixaId}")
+    public MarcosResponse marcarFase(@PathVariable UUID criancaId, @PathVariable String faixaId) {
+        return service.marcarFase(criancaId, faixaId);
+    }
+
+    @Override
     @DeleteMapping("/{marcoId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void desmarcar(@PathVariable UUID criancaId, @PathVariable String marcoId) {

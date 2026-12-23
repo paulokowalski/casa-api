@@ -69,7 +69,11 @@ public final class CatalogoMarcos {
         return Optional.ofNullable(POR_ID.get(id));
     }
 
-    public static Faixa faixaDaIdade(double meses) {
-        return FAIXAS.stream().filter(f -> meses < f.fimMeses()).findFirst().orElse(FAIXAS.getLast());
+    public static Optional<Faixa> faixaDaIdade(double meses) {
+        return FAIXAS.stream().filter(f -> meses < f.fimMeses()).findFirst();
+    }
+
+    public static Optional<Faixa> faixa(String id) {
+        return FAIXAS.stream().filter(f -> f.id().equals(id)).findFirst();
     }
 }

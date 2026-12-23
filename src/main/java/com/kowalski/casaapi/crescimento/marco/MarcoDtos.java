@@ -47,7 +47,8 @@ public final class MarcoDtos {
     @Schema(description = "Marcos do desenvolvimento da criança")
     public record MarcosResponse(String versaoCatalogo, String fonte,
                                  @Schema(description = "Idade usada (corrigida para prematuros até 2 anos), em dias") int idadeDias,
-                                 boolean idadeCorrigida, String faixaAtualId,
+                                 boolean idadeCorrigida,
+                                 @Schema(description = "Nula depois da última fase (3 anos)") String faixaAtualId,
                                  @Schema(description = "Marcos de fases passadas sem registro") int marcosAtencao,
                                  String aviso, List<FaixaResponse> faixas) {
     }

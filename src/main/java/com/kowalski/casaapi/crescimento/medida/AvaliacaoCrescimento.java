@@ -9,6 +9,7 @@ import com.kowalski.casaapi.crescimento.oms.TabelaOms;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
 
@@ -16,6 +17,7 @@ import java.util.function.Function;
 public class AvaliacaoCrescimento {
 
     static final double DIAS_MES = 30.4375;
+    private static final DateTimeFormatter DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final TabelaOms oms;
 
@@ -135,7 +137,7 @@ public class AvaliacaoCrescimento {
                 && Math.abs(canal(u.percentil()) - canal(a.percentil())) >= 2)
             alertas.add(new Alerta("CRUZOU_LINHAS", Nivel.ATENCAO, ind, ind.nome() + " cruzou duas linhas de percentil",
                     "Foi do percentil " + Math.round(a.percentil()) + " para o " + Math.round(u.percentil()) + " entre "
-                            + a.data() + " e " + u.data() + ". Uma mudança assim merece conversa com o pediatra."));
+                            + DATA.format(a.data()) + " e " + DATA.format(u.data()) + ". Uma mudança assim merece conversa com o pediatra."));
     }
 
     private static void alertasDoPeso(Crianca c, List<Medicao> pesos, GanhoPeso ganho, List<Alerta> alertas) {

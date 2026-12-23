@@ -298,6 +298,27 @@ class CasaApiE2ETest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void faseQueJaPassouEMarcadaDeUmaVezSemData() {
+        String token = token();
+        String crianca = criancaDeTeste(token);
+        assertThat(alterar(token, crianca + "/marcos/m03d", Map.of("atingidoEm", LocalDate.now(FUSO_DA_CASA).minusDays(60).toString())))
+                .isEqualTo(200);
+
+        var resposta = http.post().uri(crianca + "/marcos/fases/f3").header("Authorization", token).retrieve().toEntity(MAPA);
+
+        assertThat(resposta.getStatusCode().value()).isEqualTo(200);
+        var f3 = ((List<Map<String, Object>>) ler(token, crianca + "/marcos").get("faixas")).stream()
+                .filter(f -> "f3".equals(f.get("id"))).findFirst().orElseThrow();
+        var marcos = (List<Map<String, Object>>) f3.get("marcos");
+        assertThat(marcos).allSatisfy(m -> assertThat(m).containsEntry("situacao", "ATINGIDO"));
+        assertThat(marcos).filteredOn(m -> !"m03d".equals(m.get("id"))).hasSize(3)
+                .allSatisfy(m -> assertThat(m).containsEntry("atingidoEm", null).containsEntry("idadeAoAtingir", null));
+        assertThat(marcos).filteredOn(m -> "m03d".equals(m.get("id"))).singleElement()
+                .satisfies(m -> assertThat(m.get("atingidoEm")).isNotNull());
+    }
+
+    @Test
     void perguntasDaConsultaSaoGuardadasMarcadasEApagadas() {
         String token = token();
         String crianca = criancaDeTeste(token);

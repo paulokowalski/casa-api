@@ -14,9 +14,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -41,16 +43,36 @@ public class MarcoService {
     public MarcoResponse marcar(UUID criancaId, String marcoId, MarcoInput dados) {
         Crianca c = criancas.carregar(criancaId, true);
         Marco marco = CatalogoMarcos.marco(marcoId).orElseThrow(() -> new NaoEncontradoException("Marco desconhecido: " + marcoId));
-        LocalDate hoje = LocalDate.now(relogio);
-        LocalDate data = dados == null || dados.atingidoEm() == null ? hoje : dados.atingidoEm();
-        if (data.isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
+        LocalDate informada = dados == null ? null : dados.atingidoEm();
+        if (informada != null && informada.isBefore(c.getNascimento())) throw new RegraDeNegocioException("A data é anterior ao nascimento");
         String nota = dados == null || dados.nota() == null || dados.nota().isBlank() ? null : dados.nota();
-        MarcoAtingido m = repositorio.findByCriancaIdAndMarcoId(criancaId, marcoId)
-                .orElseGet(() -> MarcoAtingido.novo(criancaId, marcoId, acesso.usuarioId(), relogio.instant()));
+        Optional<MarcoAtingido> existente = repositorio.findByCriancaIdAndMarcoId(criancaId, marcoId);
+        LocalDate data = informada != null ? informada
+                : existente.isPresent() ? existente.get().getAtingidoEm() : LocalDate.now(relogio);
+        MarcoAtingido m = existente.orElseGet(() -> MarcoAtingido.novo(criancaId, marcoId, acesso.usuarioId(), relogio.instant()));
         m.marcar(data, nota, relogio.instant());
         repositorio.save(m);
         return new MarcoResponse(marco.id(), marco.area(), marco.texto(), SituacaoMarco.ATINGIDO, data,
-                Idade.texto(c.getNascimento(), data), nota);
+                data == null ? null : Idade.texto(c.getNascimento(), data), nota);
+    }
+
+    @Transactional
+    public MarcosResponse marcarFase(UUID criancaId, String faixaId) {
+        Crianca c = criancas.carregar(criancaId, true);
+        Faixa faixa = CatalogoMarcos.faixa(faixaId).orElseThrow(() -> new NaoEncontradoException("Fase desconhecida: " + faixaId));
+        LocalDate hoje = LocalDate.now(relogio);
+        if (situacaoDaFaixa(CatalogoMarcos.FAIXAS.indexOf(faixa), indiceDaFaseAtual(c, hoje)) != SituacaoFaixa.PASSADA)
+            throw new RegraDeNegocioException("Só dá para marcar de uma vez uma fase que já passou");
+        List<MarcoAtingido> registrados = repositorio.findByCriancaId(criancaId);
+        Set<String> marcados = registrados.stream().map(MarcoAtingido::getMarcoId).collect(Collectors.toSet());
+        Instant agora = relogio.instant();
+        List<MarcoAtingido> novos = CatalogoMarcos.MARCOS.stream()
+                .filter(m -> m.faixaId().equals(faixa.id()) && !marcados.contains(m.id()))
+                .map(m -> MarcoAtingido.novo(criancaId, m.id(), acesso.usuarioId(), agora))
+                .toList();
+        novos.forEach(m -> m.marcarSemData(agora));
+        repositorio.saveAll(novos);
+        return montar(c, Stream.concat(registrados.stream(), novos.stream()).toList(), hoje);
     }
 
     @Transactional
@@ -66,14 +88,13 @@ public class MarcoService {
     static MarcosResponse montar(Crianca c, List<MarcoAtingido> registrados, LocalDate hoje) {
         Map<String, MarcoAtingido> porId = registrados.stream().collect(Collectors.toMap(MarcoAtingido::getMarcoId, m -> m, (a, b) -> a));
         int dias = idadeDias(c, hoje);
-        Faixa atual = CatalogoMarcos.faixaDaIdade(Math.max(0, dias) / DIAS_MES);
-        int iAtual = CatalogoMarcos.FAIXAS.indexOf(atual);
+        Optional<Faixa> atual = faseAtual(dias);
+        int iAtual = indiceDaFaseAtual(c, hoje);
         int atencao = 0;
         List<FaixaResponse> faixas = new ArrayList<>();
         for (int i = 0; i < CatalogoMarcos.FAIXAS.size(); i++) {
             Faixa f = CatalogoMarcos.FAIXAS.get(i);
-            SituacaoFaixa sf = i < iAtual ? SituacaoFaixa.PASSADA : i == iAtual ? SituacaoFaixa.ATUAL
-                    : i == iAtual + 1 ? SituacaoFaixa.PROXIMA : SituacaoFaixa.FUTURA;
+            SituacaoFaixa sf = situacaoDaFaixa(i, iAtual);
             List<MarcoResponse> ms = new ArrayList<>();
             int feitos = 0;
             for (Marco m : CatalogoMarcos.MARCOS) {
@@ -83,12 +104,27 @@ public class MarcoService {
                         : sf == SituacaoFaixa.ATUAL ? SituacaoMarco.ESPERADO : SituacaoMarco.FUTURO;
                 if (r != null) feitos++;
                 if (sm == SituacaoMarco.ATENCAO) atencao++;
-                ms.add(new MarcoResponse(m.id(), m.area(), m.texto(), sm, r == null ? null : r.getAtingidoEm(),
-                        r == null ? null : Idade.texto(c.getNascimento(), r.getAtingidoEm()), r == null ? null : r.getNota()));
+                LocalDate atingidoEm = r == null ? null : r.getAtingidoEm();
+                ms.add(new MarcoResponse(m.id(), m.area(), m.texto(), sm, atingidoEm,
+                        atingidoEm == null ? null : Idade.texto(c.getNascimento(), atingidoEm), r == null ? null : r.getNota()));
             }
             faixas.add(new FaixaResponse(f.id(), f.nome(), f.inicioMeses(), f.fimMeses(), sf, f.brincadeiras(), feitos, ms.size(), ms));
         }
         return new MarcosResponse(CatalogoMarcos.VERSAO, CatalogoMarcos.FONTE, dias, Idade.diasCorrigidos(c, hoje) != null,
-                atual.id(), atencao, AVISO, faixas);
+                atual.map(Faixa::id).orElse(null), atencao, AVISO, faixas);
+    }
+
+    private static Optional<Faixa> faseAtual(int dias) {
+        return CatalogoMarcos.faixaDaIdade(Math.max(0, dias) / DIAS_MES);
+    }
+
+    private static int indiceDaFaseAtual(Crianca c, LocalDate hoje) {
+        return faseAtual(idadeDias(c, hoje)).map(CatalogoMarcos.FAIXAS::indexOf).orElse(CatalogoMarcos.FAIXAS.size());
+    }
+
+    private static SituacaoFaixa situacaoDaFaixa(int indice, int indiceAtual) {
+        if (indice < indiceAtual) return SituacaoFaixa.PASSADA;
+        if (indice == indiceAtual) return SituacaoFaixa.ATUAL;
+        return indice == indiceAtual + 1 ? SituacaoFaixa.PROXIMA : SituacaoFaixa.FUTURA;
     }
 }

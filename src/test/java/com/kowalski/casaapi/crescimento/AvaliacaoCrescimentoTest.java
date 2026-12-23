@@ -84,6 +84,15 @@ class AvaliacaoCrescimentoTest {
     }
 
     @Test
+    void quedaDeDuasLinhasMostraAsDatasNoFormatoBrasileiro() {
+        List<Medicao> ms = List.of(peso(60, pesoNoZ(60, 0.2)), peso(120, pesoNoZ(120, -1.5)));
+        ResumoResponse r = avaliacao.resumo(crianca(39.0), ms, NASC.plusDays(125));
+
+        Alerta cruzou = r.alertas().stream().filter(a -> a.codigo().equals("CRUZOU_LINHAS")).findFirst().orElseThrow();
+        assertThat(cruzou.texto()).contains("entre 02/03/2026 e 01/05/2026").doesNotContain("2026-03-02");
+    }
+
+    @Test
     void foraDaFaixaEPesoQueCaiu() {
         List<Medicao> ms = List.of(peso(60, 5.0), peso(90, 4.6));
         ResumoResponse r = avaliacao.resumo(crianca(39.0), ms, NASC.plusDays(92));
