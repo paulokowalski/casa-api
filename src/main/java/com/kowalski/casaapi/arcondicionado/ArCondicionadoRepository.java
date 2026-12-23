@@ -43,7 +43,8 @@ public class ArCondicionadoRepository {
             SELECT DATE(coletado_em) AS dia, aparelho, COALESCE(MAX(nome), aparelho) AS nome, COUNT(*) AS minutos,
                    COALESCE(SUM(ligado), 0) AS ligado, COALESCE(SUM(esforco = 'MAXIMO'), 0) AS no_maximo,
                    MIN(CASE WHEN ligado THEN ajustado END) AS menor_ajustado, MAX(ambiente) AS maior_ambiente,
-                   ROUND(SUM(potencia) / 60000, 2) AS kwh
+                   ROUND(SUM(potencia) / 60000, 2) AS kwh,
+                   COALESCE(SUM(potencia IS NULL AND modo <> 'off'), 0) AS sem_potencia
               FROM amostra_ar_condicionado
              WHERE coletado_em >= ? AND coletado_em < ?
              GROUP BY DATE(coletado_em), aparelho
@@ -132,7 +133,8 @@ public class ArCondicionadoRepository {
     public List<ResumoDia> porDia(LocalDateTime de, LocalDateTime ate) {
         return jdbc.query(POR_DIA, (rs, _) -> new ResumoDia(rs.getObject("dia", LocalDate.class),
                 rs.getString("aparelho"), rs.getString("nome"), rs.getLong("ligado"), rs.getLong("no_maximo"),
-                rs.getLong("minutos"), numero(rs, "menor_ajustado"), numero(rs, "maior_ambiente"), kwh(rs)), de, ate);
+                rs.getLong("minutos"), numero(rs, "menor_ajustado"), numero(rs, "maior_ambiente"), kwh(rs),
+                rs.getLong("sem_potencia")), de, ate);
     }
 
     public List<ContagemHora> porHora(LocalDateTime de, LocalDateTime ate) {

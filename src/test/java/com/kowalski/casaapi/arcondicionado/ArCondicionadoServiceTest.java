@@ -331,7 +331,7 @@ class ArCondicionadoServiceTest {
 
         @Test
         void diasRepassaOIntervaloInteiro() {
-            List<ResumoDia> resumo = List.of(new ResumoDia(HOJE, QUARTO, "Quarto", 60, 10, 120, 23.0, 25.0, null));
+            List<ResumoDia> resumo = List.of(new ResumoDia(HOJE, QUARTO, "Quarto", 60, 10, 120, 23.0, 25.0, null, 0));
             when(repository.porDia(HOJE.minusDays(6).atStartOfDay(), HOJE.plusDays(1).atStartOfDay())).thenReturn(resumo);
 
             assertThat(service.dias(HOJE.minusDays(6), HOJE)).isEqualTo(resumo);

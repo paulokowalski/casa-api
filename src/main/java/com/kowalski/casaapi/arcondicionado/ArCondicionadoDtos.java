@@ -55,10 +55,13 @@ public final class ArCondicionadoDtos {
             @Schema(description = "Esforço do compressor: potência sobre a referência, ou a distância entre ambiente e ajustado sem referência") Esforco esforco,
             @Schema(description = "Quando chegou a última leitura") LocalDateTime recebidoEm,
             @Schema(description = "Última leitura com mais de 3 minutos") boolean desatualizado,
-            @Schema(description = "Desde quando está ligado (ou desligado), dentro do que foi gravado") LocalDateTime desde,
+            @Schema(description = "Desde quando está ligado, desligado ou sem conexão; queda de conexão no meio não conta como mudança") LocalDateTime desde,
+            @Schema(description = "O estado já vinha de antes das leituras consultadas: o tempo real é maior que o de desde")
+            boolean desdeAntes,
             @Schema(description = "Minutos ligado hoje") long minutosLigadoHoje,
             @Schema(description = "Minutos seguidos com o compressor no máximo até agora (0 = não está no máximo)")
             long minutosNoMaximo,
+            @Schema(description = "Minutos sem conexão com o Home Assistant até agora (0 = conectado)") long minutosSemConexao,
             @Schema(description = "Potência agora, W (null = o ar não mede)") Double potencia,
             @Schema(description = "Consumo de hoje, kWh, somando a potência minuto a minuto (null = sem medição)")
             Double kwhHoje,
@@ -68,7 +71,7 @@ public final class ArCondicionadoDtos {
 
         Aparelho comRegua(Double potenciaNominal, Double referencia) {
             return new Aparelho(aparelho, nome, modo, ligado, ajustado, ambiente, filtro, esforco, recebidoEm, desatualizado,
-                    desde, minutosLigadoHoje, minutosNoMaximo, potencia, kwhHoje, potenciaNominal, referencia);
+                    desde, desdeAntes, minutosLigadoHoje, minutosNoMaximo, minutosSemConexao, potencia, kwhHoje, potenciaNominal, referencia);
         }
     }
 
@@ -93,7 +96,7 @@ public final class ArCondicionadoDtos {
 
     public enum Nivel { CRITICO, ATENCAO, AVISO }
 
-    public enum TipoAlerta { COMPRESSOR_NO_MAXIMO, AJUSTE_BAIXO, SEM_LEITURA }
+    public enum TipoAlerta { COMPRESSOR_NO_MAXIMO, AJUSTE_BAIXO, SEM_LEITURA, SEM_CONEXAO }
 
     public record Alerta(String aparelho, String nome, Nivel nivel, TipoAlerta tipo, String titulo, String detalhe,
                          LocalDateTime desde) {
@@ -120,7 +123,8 @@ public final class ArCondicionadoDtos {
             @Schema(description = "Minutos com leitura do HA") long minutosComDados,
             @Schema(description = "Menor temperatura ajustada com o ar ligado, °C") Double menorAjustado,
             @Schema(description = "Maior temperatura do ambiente, °C") Double maiorAmbiente,
-            @Schema(description = "Consumo no dia, kWh (null = sem medição)") Double kwh) {
+            @Schema(description = "Consumo no dia, kWh (null = sem medição)") Double kwh,
+            @Schema(description = "Minutos com leitura, fora os de ar desligado, em que a potência não veio") long minutosSemPotencia) {
     }
 
     public record DiaDoAparelho(ResumoDia resumo, List<Periodo> noMaximo, List<Ponto> pontos) {

@@ -43,7 +43,17 @@ class AnaliseDoArTest {
     private static Aparelho aparelho(String modo, Double ajustado, Double ambiente, Double filtro, boolean desatualizado,
                                      long minutosNoMaximo) {
         return new Aparelho(QUARTO, "Quarto", modo, Esforco.ligado(modo), ajustado, ambiente, filtro,
-                Esforco.de(modo, ajustado, ambiente), AGORA, desatualizado, AGORA.minusHours(1), 60, minutosNoMaximo, null, null, null, null);
+                Esforco.de(modo, ajustado, ambiente), AGORA, desatualizado, AGORA.minusHours(1), false, 60, minutosNoMaximo, 0, null, null, null, null);
+    }
+
+    private static List<Alerta> alertasDoQuarto(List<Minuto> minutos, LocalDateTime agora) {
+        return AnaliseDoAr.alertas(AnaliseDoAr.aparelhos(minutos, agora), agora);
+    }
+
+    private static List<Minuto> quedaDe(int minutos, String modo) {
+        List<Minuto> r = new ArrayList<>(quartoSeguido(60, minutos, "cool", 24, 24));
+        for (int m = minutos - 1; m >= 0; m--) r.add(quarto(m, modo, null, null));
+        return r;
     }
 
     @Nested
@@ -135,6 +145,49 @@ class AnaliseDoArTest {
         void desdeDeQuemSempreEsteveAssimEOPrimeiroMinutoGravado() {
             assertThat(AnaliseDoAr.aparelhos(quartoSeguido(5, 0, "off", 23, 27), AGORA).getFirst().desde())
                     .isEqualTo(AGORA.minusMinutes(5));
+        }
+
+        @Test
+        void desdeAntesDizQuandoOEstadoJaVinhaDeAntesDasLeituras() {
+            List<Minuto> mudou = new ArrayList<>(quartoSeguido(30, 21, "off", 23, 27));
+            mudou.addAll(quartoSeguido(20, 0, "cool", 23, 25));
+
+            assertThat(AnaliseDoAr.aparelhos(mudou, AGORA).getFirst().desdeAntes()).isFalse();
+            assertThat(AnaliseDoAr.aparelhos(quartoSeguido(5, 0, "cool", 23, 27), AGORA).getFirst().desdeAntes()).isTrue();
+        }
+
+        @Test
+        void leiturasQueComecamSemConexaoNaoSabemQuandoOEstadoComecou() {
+            List<Minuto> m = new ArrayList<>(List.of(quarto(11, "unavailable", null, null)));
+            m.addAll(quartoSeguido(10, 0, "cool", 23, 25));
+
+            Aparelho a = AnaliseDoAr.aparelhos(m, AGORA).getFirst();
+
+            assertThat(a.desde()).isEqualTo(AGORA.minusMinutes(10));
+            assertThat(a.desdeAntes()).isTrue();
+        }
+
+        @Test
+        void quedaDeConexaoNaoZeraODesde() {
+            List<Minuto> m = new ArrayList<>(quartoSeguido(40, 31, "off", 23, 27));
+            m.addAll(quartoSeguido(30, 11, "cool", 23, 25));
+            m.add(quarto(10, "unavailable", null, null));
+            m.add(quarto(9, "unknown", null, null));
+            m.addAll(quartoSeguido(8, 0, "cool", 23, 25));
+
+            Aparelho a = AnaliseDoAr.aparelhos(m, AGORA).getFirst();
+
+            assertThat(a.desde()).isEqualTo(AGORA.minusMinutes(30));
+            assertThat(a.minutosSemConexao()).isZero();
+        }
+
+        @Test
+        void semConexaoAgoraODesdeEOInicioDaQueda() {
+            Aparelho a = AnaliseDoAr.aparelhos(quedaDe(12, "unavailable"), AGORA).getFirst();
+
+            assertThat(a.desde()).isEqualTo(AGORA.minusMinutes(11));
+            assertThat(a.minutosSemConexao()).isEqualTo(12);
+            assertThat(a.desdeAntes()).isFalse();
         }
 
         @Test
@@ -256,6 +309,60 @@ class AnaliseDoArTest {
         }
 
         @Test
+        void quinzeMinutosSemConexaoAvisa() {
+            List<Alerta> r = alertasDoQuarto(quedaDe(15, "unavailable"), AGORA);
+
+            assertThat(r).containsExactly(new Alerta(QUARTO, "Quarto", Nivel.AVISO, TipoAlerta.SEM_CONEXAO,
+                    "Quarto: sem conexão há 15 min", "Confira se o ar está na tomada e no Wi-Fi.", AGORA.minusMinutes(14)));
+        }
+
+        @Test
+        void estadoDesconhecidoTambemContaComoSemConexao() {
+            assertThat(alertasDoQuarto(quedaDe(20, "unknown"), AGORA))
+                    .extracting(Alerta::tipo).containsExactly(TipoAlerta.SEM_CONEXAO);
+        }
+
+        @Test
+        void quedaDeCatorzeMinutosNaoAvisa() {
+            assertThat(alertasDoQuarto(quedaDe(14, "unavailable"), AGORA)).isEmpty();
+        }
+
+        @Test
+        void faltaLongaDeLeiturasDuranteAQuedaRecomecaAContagem() {
+            List<Minuto> m = new ArrayList<>(List.of(quarto(480, "unavailable", null, null)));
+            for (int i = 4; i >= 0; i--) m.add(quarto(i, "unavailable", null, null));
+
+            Aparelho a = AnaliseDoAr.aparelhos(m, AGORA).getFirst();
+
+            assertThat(a.minutosSemConexao()).isEqualTo(5);
+            assertThat(a.desde()).isEqualTo(AGORA.minusMinutes(4));
+            assertThat(alertasDoQuarto(m, AGORA)).isEmpty();
+        }
+
+        @Test
+        void faltaCurtaDeLeiturasDuranteAQuedaNaoZeraAContagem() {
+            List<Minuto> m = quedaDe(20, "unavailable");
+            m.removeIf(x -> x.em().equals(AGORA.minusMinutes(9)) || x.em().equals(AGORA.minusMinutes(8)));
+
+            assertThat(alertasDoQuarto(m, AGORA)).extracting(Alerta::titulo)
+                    .containsExactly("Quarto: sem conexão há 20 min");
+        }
+
+        @Test
+        void tresMinutosSemLeituraDuranteAQuedaJaRecomecamAContagem() {
+            List<Minuto> m = quedaDe(20, "unavailable");
+            m.removeIf(x -> x.em().isAfter(AGORA.minusMinutes(10)) && x.em().isBefore(AGORA.minusMinutes(6)));
+
+            assertThat(AnaliseDoAr.aparelhos(m, AGORA).getFirst().minutosSemConexao()).isEqualTo(7);
+        }
+
+        @Test
+        void semConexaoEDepoisSemLeituraSoAvisaQueParouDeChegar() {
+            assertThat(alertasDoQuarto(quedaDe(20, "unavailable"), AGORA.plusMinutes(10)))
+                    .extracting(Alerta::tipo).containsExactly(TipoAlerta.SEM_LEITURA);
+        }
+
+        @Test
         void maisGravesVemPrimeiro() {
             List<Alerta> r = AnaliseDoAr.alertas(List.of(aparelho("cool", 23.0, 25.0, 5.0, false, 90)), AGORA);
 
@@ -297,7 +404,7 @@ class AnaliseDoArTest {
 
             DiaDoAparelho d = AnaliseDoAr.dia(HOJE, m).orElseThrow();
 
-            assertThat(d.resumo()).isEqualTo(new ArCondicionadoDtos.ResumoDia(HOJE, QUARTO, "Quarto", 6, 3, 11, 23.0, 27.0, null));
+            assertThat(d.resumo()).isEqualTo(new ArCondicionadoDtos.ResumoDia(HOJE, QUARTO, "Quarto", 6, 3, 11, 23.0, 27.0, null, 7));
             assertThat(d.noMaximo()).containsExactly(new Periodo(AGORA.minusMinutes(6), AGORA.minusMinutes(3), 3));
             assertThat(d.pontos()).hasSize(11);
             assertThat(d.pontos().getFirst()).isEqualTo(new Ponto("14:50", 0, 20.0, 27.0, Esforco.DESLIGADO, null));
@@ -316,6 +423,7 @@ class AnaliseDoArTest {
             DiaDoAparelho d = AnaliseDoAr.dia(HOJE, m).orElseThrow();
 
             assertThat(d.resumo().kwh()).isEqualTo(0.4);
+            assertThat(d.resumo().minutosSemPotencia()).isEqualTo(10);
             assertThat(d.pontos().getFirst().potencia()).isNull();
             assertThat(d.pontos().getLast().potencia()).isEqualTo(1200.0);
         }

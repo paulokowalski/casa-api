@@ -33,6 +33,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import static com.kowalski.casaapi.comum.RelogioConfig.FUSO_DA_CASA;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -380,6 +381,34 @@ class CasaApiE2ETest {
         var dia = http.get().uri("/v1/servidor/ventilacao/dia").header("Authorization", token).retrieve().toEntity(MAPA);
         assertThat(dia.getStatusCode().value()).isEqualTo(200);
         assertThat((List<?>) dia.getBody().get("pontos")).isNotEmpty();
+    }
+
+    @Test
+    void minutosSemPotenciaDoArSaoIguaisNoDiaENosDias() {
+        var envio = Map.of("aparelhos", List.of(
+                Map.of("aparelho", "climate.falta_medido", "modo", "cool", "ajustado", 24, "ambiente", 25.0, "potencia", 900),
+                Map.of("aparelho", "climate.falta_desligado", "modo", "off"),
+                Map.of("aparelho", "climate.falta_ligado", "modo", "cool", "ajustado", 24, "ambiente", 25.0),
+                Map.of("aparelho", "climate.falta_queda", "modo", "unavailable"),
+                Map.of("aparelho", "climate.falta_desconhecido", "modo", "unknown")));
+        assertThat(http.post().uri("/v1/ar-condicionado").header("X-API-KEY", chave()).contentType(MediaType.APPLICATION_JSON)
+                .body(envio).retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+
+        String token = token();
+        var dias = http.get().uri("/v1/ar-condicionado/dias").header("Authorization", token).retrieve().toEntity(LISTA).getBody();
+        var dia = http.get().uri("/v1/ar-condicionado/dia").header("Authorization", token).retrieve().toEntity(MAPA).getBody();
+        @SuppressWarnings("unchecked") var doDia = ((List<Map<String, Object>>) dia.get("aparelhos")).stream()
+                .map(a -> mapa(a, "resumo")).toList();
+        var esperado = Map.of("climate.falta_medido", 0L, "climate.falta_desligado", 0L, "climate.falta_ligado", 1L,
+                "climate.falta_queda", 1L, "climate.falta_desconhecido", 1L);
+
+        assertThat(semPotenciaPorAparelho(dias)).isEqualTo(esperado);
+        assertThat(semPotenciaPorAparelho(doDia)).isEqualTo(esperado);
+    }
+
+    private static Map<String, Long> semPotenciaPorAparelho(List<Map<String, Object>> resumos) {
+        return resumos.stream().filter(r -> ((String) r.get("aparelho")).startsWith("climate.falta_"))
+                .collect(Collectors.toMap(r -> (String) r.get("aparelho"), r -> ((Number) r.get("minutosSemPotencia")).longValue()));
     }
 
     @Test

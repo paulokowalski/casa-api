@@ -28,6 +28,7 @@ final class AnaliseDoAr {
     static final Duration DESATUALIZADO = Duration.ofMinutes(3);
     static final int FOLGA_MIN = 2;
     static final long MINUTOS_PARA_ALERTAR_MAXIMO = 60;
+    static final long MINUTOS_PARA_ALERTAR_SEM_CONEXAO = 15;
     static final long MINUTOS_PARA_HISTORICO = 600;
     static final double AJUSTE_MINIMO_RECOMENDADO = 24.0;
     private static final double WATT_MINUTOS_POR_KWH = 60_000;
@@ -81,7 +82,8 @@ final class AnaliseDoAr {
         Double maiorAmbiente = minutos.stream().map(m -> m.leitura().ambiente())
                 .filter(Objects::nonNull).max(Double::compare).orElse(null);
         ResumoDia resumo = new ResumoDia(data, ultima.aparelho(), nome(ultima), ligado, noMaximo, minutos.size(),
-                menorAjustado, maiorAmbiente, kwh(minutos).orElse(null));
+                menorAjustado, maiorAmbiente, kwh(minutos).orElse(null),
+                minutos.stream().filter(Minuto::semPotencia).count());
         return Optional.of(new DiaDoAparelho(resumo, periodosNoMaximo(minutos), minutos.stream().map(AnaliseDoAr::ponto).toList()));
     }
 
@@ -102,19 +104,32 @@ final class AnaliseDoAr {
         long ligadoHoje = minutos.stream().filter(m -> m.ligado() && m.em().toLocalDate().equals(hoje)).count();
         Double kwhHoje = kwh(minutos.stream().filter(m -> m.em().toLocalDate().equals(hoje)).toList()).orElse(null);
         boolean desatualizado = Duration.between(ultimo.recebidoEm(), agora).compareTo(DESATUALIZADO) > 0;
+        List<Minuto> estado = estadoAtual(minutos);
         return new Aparelho(l.aparelho(), nome(l), l.modo(), ultimo.ligado(), l.ajustado(), l.ambiente(), l.filtro(),
-                ultimo.esforco(), ultimo.recebidoEm(), desatualizado, desde(minutos), ligadoHoje, minutosNoMaximo(minutos),
+                ultimo.esforco(), ultimo.recebidoEm(), desatualizado,
+                estado.getFirst().em(), minutos.stream().allMatch(m -> continuaNoEstado(m, ultimo)), ligadoHoje, minutosNoMaximo(minutos),
+                ultimo.semConexao() ? minutosSeguidos(estado) : 0,
                 l.potencia(), kwhHoje, null, null);
     }
 
-    private static LocalDateTime desde(List<Minuto> minutos) {
-        boolean estado = minutos.getLast().ligado();
-        LocalDateTime desde = minutos.getLast().em();
-        for (Minuto m : minutos.reversed()) {
-            if (m.ligado() != estado) break;
-            desde = m.em();
+    private static List<Minuto> estadoAtual(List<Minuto> minutos) {
+        Minuto ultimo = minutos.getLast();
+        int inicio = minutos.size() - 1;
+        for (int i = inicio; i >= 0 && continuaNoEstado(minutos.get(i), ultimo); i--) {
+            boolean lacuna = !emendado(minutos.get(i).em(), minutos.get(inicio).em());
+            if (ultimo.semConexao() && lacuna) break;
+            if (minutos.get(i).semConexao() == ultimo.semConexao()) inicio = i;
         }
-        return desde;
+        return minutos.subList(inicio, minutos.size());
+    }
+
+    private static boolean continuaNoEstado(Minuto minuto, Minuto ultimo) {
+        if (ultimo.semConexao()) return minuto.semConexao();
+        return minuto.semConexao() || minuto.ligado() == ultimo.ligado();
+    }
+
+    private static long minutosSeguidos(List<Minuto> estado) {
+        return Duration.between(estado.getFirst().em(), estado.getLast().em()).toMinutes() + 1;
     }
 
     private static long minutosNoMaximo(List<Minuto> minutos) {
@@ -136,6 +151,11 @@ final class AnaliseDoAr {
                             .formatted(hora(a.recebidoEm())), a.recebidoEm()));
         }
         List<Alerta> r = new ArrayList<>();
+        if (a.minutosSemConexao() >= MINUTOS_PARA_ALERTAR_SEM_CONEXAO) {
+            r.add(new Alerta(a.aparelho(), a.nome(), Nivel.AVISO, TipoAlerta.SEM_CONEXAO,
+                    a.nome() + ": sem conexão há " + duracao(a.minutosSemConexao()),
+                    "Confira se o ar está na tomada e no Wi-Fi.", a.desde()));
+        }
         if (a.minutosNoMaximo() >= MINUTOS_PARA_ALERTAR_MAXIMO) {
             r.add(new Alerta(a.aparelho(), a.nome(), Nivel.CRITICO, TipoAlerta.COMPRESSOR_NO_MAXIMO,
                     a.nome() + ": compressor no máximo há " + duracao(a.minutosNoMaximo()),
@@ -160,12 +180,9 @@ final class AnaliseDoAr {
 
     private static Ponto ponto(Minuto m) {
         Leitura l = m.leitura();
-        Integer ligado = switch (l.modo()) {
-            case "unavailable", "unknown" -> null;
-            default -> m.ligado() ? 1 : 0;
-        };
-        return new Ponto("%02d:%02d".formatted(m.em().getHour(), m.em().getMinute()), ligado, l.ajustado(),
-                l.ambiente(), m.esforco(), l.potencia());
+        Integer ligado = m.ligado() ? 1 : 0;
+        return new Ponto("%02d:%02d".formatted(m.em().getHour(), m.em().getMinute()), m.semConexao() ? null : ligado,
+                l.ajustado(), l.ambiente(), m.esforco(), l.potencia());
     }
 
     private static Optional<Double> kwh(List<Minuto> minutos) {
