@@ -136,4 +136,12 @@ public final class ArCondicionadoDtos {
     @Schema(description = "Percentual do tempo ligado em cada hora do dia (0 a 23); null = hora sem leitura")
     public record Horas(String aparelho, String nome, List<Integer> percentualLigado) {
     }
+
+    @Schema(description = "Consumo de um ar nas horas com geração solar registrada e quanto dele cabe na geração")
+    public record ComSol(
+            String aparelho,
+            @Schema(description = "Consumo nas horas com geração registrada (a noite conta, com geração zero), kWh") double kwh,
+            @Schema(description = "Parte que cabe na geração da mesma hora, dividida entre os ares pelo consumo, kWh. "
+                    + "É o máximo possível: o resto da casa usa a mesma geração") double kwhComSol) {
+    }
 }

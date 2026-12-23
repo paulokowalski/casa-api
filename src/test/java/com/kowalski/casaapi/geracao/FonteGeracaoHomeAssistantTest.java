@@ -35,6 +35,16 @@ class FonteGeracaoHomeAssistantTest {
     }
 
     @Test
+    void potenciaPorHoraVemDasEstatisticasNoFusoDaCasa() {
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.mediasPorHora(POTENCIA, as(ontem, 0), as(HOJE.plusDays(1), 0)))
+                .thenReturn(List.of(leitura(ontem, 23, 0), leitura(HOJE, 11, 1800)));
+
+        assertThat(fonte.potenciaPorHora(ontem, HOJE))
+                .containsExactly(entry(ontem.atTime(23, 0), 0.0), entry(HOJE.atTime(11, 0), 1800.0));
+    }
+
+    @Test
     void diaConsultaDaMeiaNoiteAteAMeiaNoiteSeguinteNoFusoDaCasa() {
         LocalDate dia = LocalDate.of(2026, 11, 20);
         when(historico.estados(POTENCIA, as(dia, 0), as(dia.plusDays(1), 0))).thenReturn(List.of(leitura(dia, 12, 3100)));

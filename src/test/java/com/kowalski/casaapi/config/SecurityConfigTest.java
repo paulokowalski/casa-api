@@ -367,7 +367,7 @@ class SecurityConfigTest {
         mvc.perform(post("/v1/ar-condicionado").header("X-API-KEY", "chave-integracao")
                 .contentType(MediaType.APPLICATION_JSON).content(envio)).andExpect(status().isNoContent());
         for (String leitura : new String[]{"/v1/ar-condicionado", "/v1/ar-condicionado/dia", "/v1/ar-condicionado/dias",
-                "/v1/ar-condicionado/horas"}) {
+                "/v1/ar-condicionado/horas", "/v1/ar-condicionado/sol"}) {
             mvc.perform(get(leitura).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
             mvc.perform(get(leitura).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
             mvc.perform(get(leitura)).andExpect(status().isUnauthorized());

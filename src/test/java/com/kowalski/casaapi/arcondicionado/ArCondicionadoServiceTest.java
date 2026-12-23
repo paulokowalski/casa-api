@@ -2,17 +2,20 @@ package com.kowalski.casaapi.arcondicionado;
 
 import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ComSol;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Horas;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Leitura;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ResumoDia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.TipoAlerta;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoRepository.ConsumoDaHora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoRepository.ContagemHora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoRepository.ReferenciaHistorica;
 import com.kowalski.casaapi.comum.RelogioConfig;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
+import com.kowalski.casaapi.geracao.GeracaoService;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -24,6 +27,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,10 +46,11 @@ class ArCondicionadoServiceTest {
     private static final String QUARTO = "climate.ar_condicionado_quarto";
 
     private final ArCondicionadoRepository repository = mock(ArCondicionadoRepository.class);
+    private final GeracaoService geracao = mock(GeracaoService.class);
     private final Clock relogio = Clock.fixed(AGORA.atZone(RelogioConfig.FUSO_DA_CASA).toInstant(), RelogioConfig.FUSO_DA_CASA);
 
     private ArCondicionadoService service(boolean habilitado) {
-        return new ArCondicionadoService(repository,
+        return new ArCondicionadoService(repository, geracao,
                 new MonitorProperties(habilitado, 90, null, null, null, null, null, null, null), relogio);
     }
 
@@ -191,7 +196,7 @@ class ArCondicionadoServiceTest {
             Clock c = mock(Clock.class);
             when(c.getZone()).thenReturn(RelogioConfig.FUSO_DA_CASA);
             when(c.instant()).thenAnswer(_ -> agora[0].atZone(RelogioConfig.FUSO_DA_CASA).toInstant());
-            return new ArCondicionadoService(repository,
+            return new ArCondicionadoService(repository, geracao,
                     new MonitorProperties(true, 90, null, null, null, null, null, null, null), c);
         }
 
@@ -369,6 +374,37 @@ class ArCondicionadoServiceTest {
             when(repository.porHora(any(), any())).thenReturn(List.of(new ContagemHora("climate.sem_nome", null, 3, 60, 30)));
 
             assertThat(service.horas(HOJE, HOJE)).singleElement().extracting(Horas::nome).isEqualTo("climate.sem_nome");
+        }
+    }
+
+    @Nested
+    class Sol {
+
+        @Test
+        void cruzaOConsumoComAGeracaoDoMesmoIntervalo() {
+            LocalDate de = HOJE.minusDays(2);
+            LocalDateTime meioDia = HOJE.atTime(12, 0);
+            when(repository.kwhPorHora(de.atStartOfDay(), HOJE.plusDays(1).atStartOfDay()))
+                    .thenReturn(List.of(new ConsumoDaHora(QUARTO, meioDia, 2.0)));
+            when(geracao.potenciaPorHora(de, HOJE)).thenReturn(new TreeMap<>(Map.of(meioDia, 500.0)));
+
+            assertThat(service.sol(de, HOJE)).containsExactly(new ComSol(QUARTO, 2.0, 0.5));
+        }
+
+        @Test
+        void intervaloInvertidoOuLongoDemaisERecusado() {
+            assertThatThrownBy(() -> service.sol(HOJE, HOJE.minusDays(1))).isInstanceOf(RegraDeNegocioException.class);
+            assertThatThrownBy(() -> service.sol(HOJE.minusDays(366), HOJE)).isInstanceOf(RegraDeNegocioException.class);
+            assertThat(service.sol(HOJE.minusDays(365), HOJE)).isEmpty();
+        }
+
+        @Test
+        void bancoOuHistoricoForaDoArViramServicoIndisponivel() {
+            when(repository.kwhPorHora(any(), any())).thenThrow(new DataAccessResourceFailureException("fora")).thenReturn(List.of());
+            assertThatThrownBy(() -> service.sol(HOJE, HOJE)).isInstanceOf(ServicoIndisponivelException.class);
+
+            when(geracao.potenciaPorHora(any(), any())).thenThrow(new ServicoIndisponivelException("fora", null));
+            assertThatThrownBy(() -> service.sol(HOJE, HOJE)).isInstanceOf(ServicoIndisponivelException.class);
         }
     }
 

@@ -29,6 +29,10 @@ public class GeracaoService {
         return fonte.doDia(dia);
     }
 
+    public SortedMap<LocalDateTime, Double> potenciaPorHora(LocalDate de, LocalDate ate) {
+        return fonte.potenciaPorHora(de, ate);
+    }
+
     public GeracaoMensalResponse doMes(int ano, int mes) {
         YearMonth competencia = YearMonth.of(ano, mes);
         LocalTime agora = LocalTime.now(relogio);

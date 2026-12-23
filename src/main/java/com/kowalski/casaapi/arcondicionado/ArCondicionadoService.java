@@ -3,17 +3,20 @@ package com.kowalski.casaapi.arcondicionado;
 import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Aparelho;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ComSol;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.DiaDoAparelho;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Horas;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Leitura;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ResumoDia;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoRepository.ConsumoDaHora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoRepository.ContagemHora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoRepository.ReferenciaHistorica;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.config.monitor.MonitorProperties;
 import com.kowalski.casaapi.config.monitor.TabelasDoMonitor;
+import com.kowalski.casaapi.geracao.GeracaoService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -52,12 +55,15 @@ public class ArCondicionadoService {
     private final AtomicInteger versaoDaRegua = new AtomicInteger();
 
     private final ArCondicionadoRepository repository;
+    private final GeracaoService geracao;
     private final MonitorProperties props;
     private final Clock relogio;
     private final TabelasDoMonitor tabelas;
 
-    public ArCondicionadoService(ArCondicionadoRepository repository, MonitorProperties props, Clock relogio) {
+    public ArCondicionadoService(ArCondicionadoRepository repository, GeracaoService geracao, MonitorProperties props,
+                                 Clock relogio) {
         this.repository = repository;
+        this.geracao = geracao;
         this.tabelas = new TabelasDoMonitor("ar-condicionado", repository::criarTabela);
         this.props = props;
         this.relogio = relogio;
@@ -136,6 +142,13 @@ public class ArCondicionadoService {
     public List<Horas> horas(LocalDate de, LocalDate ate) {
         validarIntervalo(de, ate);
         return tabelas.consultar(() -> horas(repository.porHora(de.atStartOfDay(), ate.plusDays(1).atStartOfDay())));
+    }
+
+    public List<ComSol> sol(LocalDate de, LocalDate ate) {
+        validarIntervalo(de, ate);
+        List<ConsumoDaHora> consumos = tabelas.consultar(
+                () -> repository.kwhPorHora(de.atStartOfDay(), ate.plusDays(1).atStartOfDay()));
+        return ConsumoComSol.calcular(consumos, geracao.potenciaPorHora(de, ate));
     }
 
     @Scheduled(cron = "0 35 3 * * *")

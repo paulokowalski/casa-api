@@ -1170,6 +1170,19 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void solInformaOConsumoEAParteQueCabeNaGeracao() throws Exception {
+            when(arCondicionadoService.sol(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7)))
+                    .thenReturn(List.of(new ArCondicionadoDtos.ComSol("climate.q", 12.5, 4.1)));
+            mvc.perform(get("/v1/ar-condicionado/sol").param("de", "2026-12-01").param("ate", "2026-12-07"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].aparelho").value("climate.q"))
+                    .andExpect(jsonPath("$[0].kwh").value(12.5))
+                    .andExpect(jsonPath("$[0].kwhComSol").value(4.1));
+            mvc.perform(get("/v1/ar-condicionado/sol")).andExpect(status().isOk());
+            verify(arCondicionadoService).sol(hoje.minusDays(29), hoje);
+        }
+
+        @Test
         void diasEHorasUsamOsUltimos30Dias() throws Exception {
             mvc.perform(get("/v1/ar-condicionado/dias")).andExpect(status().isOk());
             verify(arCondicionadoService).dias(hoje.minusDays(29), hoje);

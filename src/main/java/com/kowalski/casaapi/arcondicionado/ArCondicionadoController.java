@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.arcondicionado;
 
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ComSol;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
@@ -83,5 +84,13 @@ public class ArCondicionadoController implements ArCondicionadoControllerDoc {
                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate) {
         LocalDate fim = ate != null ? ate : LocalDate.now(relogio);
         return arCondicionadoService.horas(de != null ? de : fim.minusDays(DIAS_PADRAO - 1L), fim);
+    }
+
+    @Override
+    @GetMapping("/sol")
+    public List<ComSol> sol(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
+                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate) {
+        LocalDate fim = ate != null ? ate : LocalDate.now(relogio);
+        return arCondicionadoService.sol(de != null ? de : fim.minusDays(DIAS_PADRAO - 1L), fim);
     }
 }
