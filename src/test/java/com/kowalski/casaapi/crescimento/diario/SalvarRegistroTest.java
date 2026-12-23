@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.crescimento.diario;
 
 import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.crescimento.consulta.ConsultaService;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.diario.RegistroDtos.RegistroInput;
@@ -34,7 +35,7 @@ class SalvarRegistroTest {
     final FotoService fotos = mock(FotoService.class);
     final RegistroService service = new RegistroService(registros, mock(CriancaService.class), mock(MedicaoService.class),
             mock(MedicaoRepository.class), fotos, mock(AcessoFamilia.class), mock(DiretorioUsuarios.class),
-            Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+            Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC), mock(ConsultaService.class));
     final Crianca crianca = nova(Crianca.class);
 
     @BeforeEach

@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.crescimento;
 
+import com.kowalski.casaapi.crescimento.consulta.ConsultaMarcada;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.Idade;
 import com.kowalski.casaapi.crescimento.crianca.Sexo;
@@ -10,7 +11,9 @@ import com.kowalski.casaapi.crescimento.oms.Indicador;
 import com.kowalski.casaapi.crescimento.oms.TabelaOms;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -132,5 +135,32 @@ class AvaliacaoCrescimentoTest {
         assertThat(Idade.texto(NASC, LocalDate.of(2026, 8, 4))).isEqualTo("7 meses e 3 dias");
         assertThat(Idade.texto(NASC, LocalDate.of(2027, 3, 1))).isEqualTo("1 ano e 2 meses");
         assertThat(Idade.texto(NASC, LocalDate.of(2027, 3, 2))).isEqualTo("1 ano, 2 meses e 1 dia");
+    }
+
+    static ConsultaMarcada consulta(LocalDate data, LocalTime hora) {
+        ConsultaMarcada m = ConsultaMarcada.nova(UUID.randomUUID(), null, 7L, Instant.EPOCH);
+        m.marcarPara(data, hora, null, Instant.EPOCH);
+        return m;
+    }
+
+    @Test
+    void resumoTrazAProximaConsultaEAMaisAntigaQuePassou() {
+        LocalDate hoje = NASC.plusDays(100);
+
+        ResumoResponse r = avaliacao.resumo(crianca(39.0), List.of(), hoje, List.of(consulta(hoje.minusDays(9), null),
+                consulta(hoje.minusDays(2), null), consulta(hoje, LocalTime.of(14, 30)), consulta(hoje.plusDays(5), null)));
+
+        assertThat(r.proximaConsulta()).isEqualTo(hoje);
+        assertThat(r.horaDaProximaConsulta()).isEqualTo(LocalTime.of(14, 30));
+        assertThat(r.consultaSemRegistro()).isEqualTo(hoje.minusDays(9));
+    }
+
+    @Test
+    void resumoSemConsultaMarcadaNaoInventaData() {
+        ResumoResponse r = avaliacao.resumo(crianca(39.0), List.of(), NASC.plusDays(100));
+
+        assertThat(r.proximaConsulta()).isNull();
+        assertThat(r.horaDaProximaConsulta()).isNull();
+        assertThat(r.consultaSemRegistro()).isNull();
     }
 }

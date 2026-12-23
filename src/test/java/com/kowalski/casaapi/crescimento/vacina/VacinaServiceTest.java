@@ -126,11 +126,10 @@ class VacinaServiceTest {
         LocalDate hoje = LocalDate.of(2026, 11, 16);
         Crianca c = crianca();
         var doses = VacinaService.montar(c, List.of(), hoje).grupos().stream().flatMap(g -> g.doses().stream()).toList();
-        var ag = AgendaService.montar(c, doses, LocalDate.of(2026, 12, 1), hoje);
+        var ag = AgendaService.montar(c, doses, List.of(), hoje);
         assertThat(ag.get(0).tipo()).isEqualTo(TipoCompromisso.VACINA);
         assertThat(ag.get(0).atrasado()).isTrue();
         assertThat(ag.get(0).data()).isEqualTo(NASC);
-        assertThat(ag).anyMatch(x -> x.tipo() == TipoCompromisso.CONSULTA && x.dias() == 15);
         assertThat(ag).anyMatch(x -> x.tipo() == TipoCompromisso.MESVERSARIO && x.referencias().equals(List.of("mes-7")));
         assertThat(ag).noneMatch(x -> x.referencias().contains("fa1"));
     }
@@ -141,7 +140,7 @@ class VacinaServiceTest {
         Crianca c = crianca();
         List<DoseResponse> doses = doses(VacinaService.montar(c, List.of(), hoje)).values().stream().toList();
 
-        var vacinas = AgendaService.montar(c, doses, null, hoje).stream().filter(x -> x.tipo() == TipoCompromisso.VACINA).toList();
+        var vacinas = AgendaService.montar(c, doses, List.of(), hoje).stream().filter(x -> x.tipo() == TipoCompromisso.VACINA).toList();
 
         assertThat(vacinas.get(0).atrasado()).isTrue();
         assertThat(vacinas.get(0).data()).isEqualTo(NASC);
@@ -158,7 +157,7 @@ class VacinaServiceTest {
         Crianca c = crianca();
         List<DoseResponse> doses = doses(VacinaService.montar(c, List.of(), hoje)).values().stream().toList();
 
-        assertThat(AgendaService.montar(c, doses, null, hoje)).flatExtracting(x -> x.referencias())
+        assertThat(AgendaService.montar(c, doses, List.of(), hoje)).flatExtracting(x -> x.referencias())
                 .contains("penta1", "menc1").doesNotContain("penta2", "vip2", "rota2", "menc2");
     }
 

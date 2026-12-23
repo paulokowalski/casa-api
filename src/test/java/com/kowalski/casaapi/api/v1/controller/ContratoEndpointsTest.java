@@ -108,6 +108,8 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.crescimento.exame.ExameService exameService;
     @MockitoBean com.kowalski.casaapi.crescimento.diario.RegistroService registroService;
     @MockitoBean com.kowalski.casaapi.crescimento.album.AlbumService albumService;
+    @MockitoBean com.kowalski.casaapi.crescimento.consulta.ConsultaService consultaService;
+    @MockitoBean com.kowalski.casaapi.crescimento.consulta.PerguntaService perguntaService;
     @MockitoBean com.kowalski.casaapi.crescimento.marco.MarcoService marcoService;
     @MockitoBean com.kowalski.casaapi.crescimento.vacina.VacinaService vacinaService;
     @MockitoBean com.kowalski.casaapi.crescimento.agenda.AgendaService agendaService;
@@ -1717,6 +1719,75 @@ class ContratoEndpointsTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.mensagem").value("A data não pode ser no futuro"));
             verifyNoInteractions(medicaoService);
+        }
+
+        @Test
+        void consultaEMarcadaComHoraERemarcada() throws Exception {
+            var dados = new com.kowalski.casaapi.crescimento.consulta.ConsultaDtos.ConsultaInput(amanha, java.time.LocalTime.of(14, 30), "UBS");
+            String corpo = "{\"data\":\"" + amanha + "\",\"hora\":\"14:30\",\"profissional\":\" UBS \"}";
+            UUID id = UUID.randomUUID();
+
+            mvc.perform(post(crianca + "/consultas").contentType(JSON).content(corpo)).andExpect(status().isCreated());
+            mvc.perform(put(crianca + "/consultas/" + id).contentType(JSON).content(corpo)).andExpect(status().isOk());
+            mvc.perform(delete(crianca + "/consultas/" + id)).andExpect(status().isNoContent());
+
+            verify(consultaService).marcar(any(), eq(dados));
+            verify(consultaService).remarcar(any(), eq(id), eq(dados));
+            verify(consultaService).desmarcar(any(), eq(id));
+        }
+
+        @Test
+        void consultasAbertasSaemComDataEHora() throws Exception {
+            when(consultaService.abertas(any())).thenReturn(List.of(new com.kowalski.casaapi.crescimento.consulta.ConsultaDtos.ConsultaResponse(
+                    UUID.randomUUID(), LocalDate.of(2027, 1, 10), java.time.LocalTime.of(14, 30), null, true, 18)));
+
+            mvc.perform(get(crianca + "/consultas")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].data").value("2027-01-10"))
+                    .andExpect(jsonPath("$[0].hora").value("14:30:00"))
+                    .andExpect(jsonPath("$[0].retorno").value(true))
+                    .andExpect(jsonPath("$[0].dias").value(18));
+        }
+
+        @Test
+        void consultaNoPassadoDa400SemChamarOServico() throws Exception {
+            mvc.perform(post(crianca + "/consultas").contentType(JSON).content("{\"data\":\"2020-01-01\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A consulta não pode ser marcada para uma data que já passou"));
+            mvc.perform(put(crianca + "/consultas/" + UUID.randomUUID()).contentType(JSON).content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe a data"));
+            verifyNoInteractions(consultaService);
+        }
+
+        @Test
+        void perguntaEEscritaAlteradaEExcluida() throws Exception {
+            var aberta = new com.kowalski.casaapi.crescimento.consulta.ConsultaDtos.PerguntaInput("Pode viajar?", false);
+            var feita = new com.kowalski.casaapi.crescimento.consulta.ConsultaDtos.PerguntaInput("Pode viajar?", true);
+            UUID id = UUID.randomUUID();
+
+            mvc.perform(get(crianca + "/perguntas")).andExpect(status().isOk());
+            mvc.perform(post(crianca + "/perguntas").contentType(JSON).content("{\"texto\":\" Pode viajar? \"}"))
+                    .andExpect(status().isCreated());
+            mvc.perform(put(crianca + "/perguntas/" + id).contentType(JSON).content("{\"texto\":\"Pode viajar?\",\"feita\":true}"))
+                    .andExpect(status().isOk());
+            mvc.perform(delete(crianca + "/perguntas/" + id)).andExpect(status().isNoContent());
+
+            verify(perguntaService).listar(any());
+            verify(perguntaService).criar(any(), eq(aberta));
+            verify(perguntaService).alterar(any(), eq(id), eq(feita));
+            verify(perguntaService).excluir(any(), eq(id));
+        }
+
+        @Test
+        void perguntaVaziaOuLongaDa400SemChamarOServico() throws Exception {
+            mvc.perform(post(crianca + "/perguntas").contentType(JSON).content("{\"texto\":\" \"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Escreva a pergunta"));
+            mvc.perform(put(crianca + "/perguntas/" + UUID.randomUUID()).contentType(JSON)
+                            .content("{\"texto\":\"" + "p".repeat(301) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A pergunta pode ter até 300 caracteres"));
+            verifyNoInteractions(perguntaService);
         }
 
         @Test

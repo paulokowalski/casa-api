@@ -268,4 +268,16 @@ class AlertasDaAgendaTest {
 
         verifyNoInteractions(agenda);
     }
+
+    @Test
+    void consultaAvisaNaVesperaENoDiaComAHoraSeTiver() {
+        ItemAgenda comHora = new ItemAgenda("consulta:x", TipoItem.CONSULTA, HOJE.plusDays(1), LocalTime.of(14, 30),
+                "Consulta · Fulana", "Dra. Teste", null, null, false, null, null, "/crescimento");
+
+        assertThat(AlertasDaAgenda.envios(comHora, HOJE)).extracting(AlertasDaAgenda.Envio::momento, AlertasDaAgenda.Envio::texto)
+                .containsExactly(tuple(HOJE.atTime(19, 0), "🩺 Amanhã: Consulta · Fulana às 14:30"),
+                        tuple(HOJE.plusDays(1).atTime(8, 0), "🩺 Hoje: Consulta · Fulana às 14:30"));
+        assertThat(AlertasDaAgenda.envios(daCrianca(TipoItem.CONSULTA, "Consulta · Fulana", HOJE), HOJE))
+                .extracting(AlertasDaAgenda.Envio::texto).contains("🩺 Hoje: Consulta · Fulana");
+    }
 }

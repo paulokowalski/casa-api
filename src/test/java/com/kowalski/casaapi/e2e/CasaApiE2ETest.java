@@ -175,6 +175,142 @@ class CasaApiE2ETest {
         assertThat(familias.getBody()).extracting(f -> f.get("id")).contains(familiaId);
     }
 
+    private String criancaDeTeste(String token) {
+        var familia = http.post().uri("/v1/crescimento/familias").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("nome", "Família E2E")).retrieve().toEntity(MAPA);
+        var crianca = http.post().uri("/v1/crescimento/familias/{f}/criancas", familia.getBody().get("id"))
+                .header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "Bebê E2E", "nascimento", LocalDate.now(FUSO_DA_CASA).minusDays(200).toString(), "sexo", "F"))
+                .retrieve().toEntity(MAPA);
+        assertThat(crianca.getStatusCode().value()).isEqualTo(201);
+        return "/v1/crescimento/criancas/" + crianca.getBody().get("id");
+    }
+
+    private Map<String, Object> ler(String token, String uri) {
+        return http.get().uri(uri).header("Authorization", token).retrieve().toEntity(MAPA).getBody();
+    }
+
+    private List<Map<String, Object>> listar(String token, String uri) {
+        return http.get().uri(uri).header("Authorization", token).retrieve().toEntity(LISTA).getBody();
+    }
+
+    private Map<String, Object> criar(String token, String uri, Map<String, ?> corpo) {
+        var r = http.post().uri(uri).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).body(corpo)
+                .retrieve().toEntity(MAPA);
+        assertThat(r.getStatusCode().value()).isEqualTo(201);
+        return r.getBody();
+    }
+
+    private int alterar(String token, String uri, Map<String, ?> corpo) {
+        return http.put().uri(uri).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).body(corpo)
+                .retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    private int excluir(String token, String uri) {
+        return http.delete().uri(uri).header("Authorization", token).retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    @Test
+    void consultaMarcadaFechaComORegistroEReabreQuandoEleSai() {
+        String token = token();
+        String crianca = criancaDeTeste(token);
+        LocalDate hoje = LocalDate.now(FUSO_DA_CASA);
+        String retorno = hoje.plusDays(30).toString();
+        String agendaDeHoje = "/v1/agenda?de=" + hoje + "&ate=" + hoje;
+
+        String marcada = (String) criar(token, crianca + "/consultas",
+                Map.of("data", hoje.toString(), "hora", "14:30", "profissional", "Dra. Teste")).get("id");
+
+        assertThat(ler(token, crianca + "/resumo")).containsEntry("proximaConsulta", hoje.toString())
+                .containsEntry("horaDaProximaConsulta", "14:30:00").containsEntry("consultaSemRegistro", null);
+        assertThat(listar(token, agendaDeHoje)).filteredOn(i -> ("consulta:" + marcada).equals(i.get("chave")))
+                .singleElement().satisfies(i -> assertThat(i).containsEntry("hora", "14:30:00").containsEntry("concluido", false));
+
+        String registro = (String) criar(token, crianca + "/registros", Map.of("data", hoje.toString(), "tipo", "CONSULTA",
+                "texto", "Tudo bem", "proximaConsulta", retorno, "consultaMarcadaId", marcada)).get("id");
+
+        assertThat(listar(token, crianca + "/consultas")).singleElement()
+                .satisfies(c -> assertThat(c).containsEntry("data", retorno).containsEntry("retorno", true));
+        assertThat(listar(token, agendaDeHoje)).filteredOn(i -> ("consulta:" + marcada).equals(i.get("chave")))
+                .singleElement().satisfies(i -> assertThat(i).containsEntry("concluido", true));
+        assertThat(alterar(token, crianca + "/consultas/" + marcada, Map.of("data", retorno))).isEqualTo(400);
+
+        assertThat(excluir(token, crianca + "/registros/" + registro)).isEqualTo(204);
+
+        assertThat(listar(token, crianca + "/consultas")).singleElement()
+                .satisfies(c -> assertThat(c).containsEntry("id", marcada).containsEntry("data", hoje.toString()));
+        assertThat(alterar(token, crianca + "/consultas/" + marcada, Map.of("data", retorno))).isEqualTo(200);
+        assertThat(listar(token, crianca + "/consultas")).singleElement()
+                .satisfies(c -> assertThat(c).containsEntry("data", retorno).containsEntry("hora", null));
+        assertThat(excluir(token, crianca + "/consultas/" + marcada)).isEqualTo(204);
+        assertThat(listar(token, crianca + "/consultas")).isEmpty();
+    }
+
+    @Test
+    void migrationCopiaSoOsRetornosEmAbertoDoDiario() {
+        String token = token();
+        LocalDate hoje = LocalDate.now(FUSO_DA_CASA);
+        String comRetornos = criancaDeTeste(token);
+        String jaConsultada = criancaDeTeste(token);
+
+        transacao.executeWithoutResult(t -> {
+            t.setRollbackOnly();
+            consultaAntiga(comRetornos, hoje.minusDays(100), hoje.minusDays(61), false);
+            consultaAntiga(comRetornos, hoje.minusDays(90), hoje.minusDays(20), true);
+            consultaAntiga(comRetornos, hoje.minusDays(80), hoje.minusDays(10), false);
+            consultaAntiga(comRetornos, hoje.minusDays(30), hoje.plusDays(40), false);
+            consultaAntiga(comRetornos, hoje.minusDays(30), hoje.plusDays(40), false);
+            consultaAntiga(jaConsultada, hoje.minusDays(40), hoje.minusDays(10), false);
+            consultaAntiga(jaConsultada, hoje.minusDays(9), null, false);
+
+            copiarRetornos();
+            copiarRetornos();
+
+            assertThat(datasMarcadas(comRetornos)).containsExactly(hoje.minusDays(10), hoje.plusDays(40));
+            assertThat(datasMarcadas(jaConsultada)).isEmpty();
+        });
+    }
+
+    private void consultaAntiga(String crianca, LocalDate data, LocalDate retorno, boolean realizado) {
+        jdbc.update("""
+                INSERT INTO crescimento.registro (id, crianca_id, data, tipo, proxima_consulta, retorno_realizado, criado_por)
+                VALUES (gen_random_uuid(), ?::uuid, ?, 'CONSULTA', ?, ?, 1)
+                """, idDa(crianca), data, retorno, realizado);
+    }
+
+    private void copiarRetornos() {
+        try {
+            String script = Files.readString(Path.of("src/main/resources/db/crescimento/V10__consultas.sql"));
+            int inicio = script.indexOf("INSERT INTO crescimento.consulta_marcada");
+            jdbc.execute(script.substring(inicio, script.indexOf(';', inicio)));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private List<LocalDate> datasMarcadas(String crianca) {
+        return jdbc.queryForList("SELECT data FROM crescimento.consulta_marcada WHERE crianca_id = ?::uuid ORDER BY data",
+                LocalDate.class, idDa(crianca));
+    }
+
+    private static String idDa(String crianca) {
+        return crianca.substring(crianca.lastIndexOf('/') + 1);
+    }
+
+    @Test
+    void perguntasDaConsultaSaoGuardadasMarcadasEApagadas() {
+        String token = token();
+        String crianca = criancaDeTeste(token);
+
+        String id = (String) criar(token, crianca + "/perguntas", Map.of("texto", "Pode viajar?")).get("id");
+        assertThat(alterar(token, crianca + "/perguntas/" + id, Map.of("texto", "Pode viajar de avião?", "feita", true))).isEqualTo(200);
+
+        assertThat(listar(token, crianca + "/perguntas")).singleElement()
+                .satisfies(p -> assertThat(p).containsEntry("texto", "Pode viajar de avião?").containsEntry("feita", true));
+        assertThat(excluir(token, crianca + "/perguntas/" + id)).isEqualTo(204);
+        assertThat(listar(token, crianca + "/perguntas")).isEmpty();
+    }
+
     @Test
     void agendaTrazCompromissoEFaturaComASomaDasParcelasDoMes() {
         String token = token();

@@ -2,11 +2,11 @@ package com.kowalski.casaapi.crescimento.medida;
 
 import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
+import com.kowalski.casaapi.crescimento.consulta.ConsultaMarcadaRepository;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.familia.AcessoFamilia;
 import com.kowalski.casaapi.crescimento.medida.MedidaDtos.*;
-import com.kowalski.casaapi.crescimento.diario.RegistroRepository;
 import com.kowalski.casaapi.crescimento.oms.Indicador;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,7 +29,7 @@ public class MedicaoService {
     private final AcessoFamilia acesso;
     private final AvaliacaoCrescimento avaliacao;
     private final Clock relogio;
-    private final RegistroRepository registros;
+    private final ConsultaMarcadaRepository consultas;
 
     @Transactional
     public Optional<Medicao> gravarDoRegistro(Crianca c, UUID medicaoId, LocalDate data, Double pesoKg, Double comprimentoCm, Double perimetroCm) {
@@ -89,7 +89,7 @@ public class MedicaoService {
         Crianca c = criancas.carregar(criancaId, false);
         LocalDate hoje = LocalDate.now(relogio);
         return avaliacao.resumo(c, medicoes.findByCriancaIdOrderByDataAscCriadoEmAsc(criancaId), hoje,
-                registros.proximaConsulta(criancaId, hoje));
+                consultas.findByCriancaIdAndRegistroIdIsNullOrderByDataAscHoraAsc(criancaId));
     }
 
     @Transactional(readOnly = true)

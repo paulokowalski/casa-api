@@ -159,7 +159,8 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/crescimento/V6__exames.sql` | Exames da criança (PDF ou imagem) |
 | `db/crescimento/V7__remove_ia.sql` | Apaga as tabelas `resumo_mes` e `pergunta_ia` (V4 e V5, removidas) |
 | `db/crescimento/V8__indices.sql` | Índices das chaves do crescimento sem travar a escrita: `crianca.foto_id`, `foto.familia_id` e `registro.medicao_id`. Roda a qualquer momento, sem deploy |
-| `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da próxima consulta e da agenda. Só existe em registros antigos: nenhum endpoint marca mais. Antes do deploy |
+| `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da próxima consulta e da agenda. Sem uso desde a `V10`, que só a lê para não copiar o que já foi feito. Antes do deploy |
+| `db/crescimento/V10__consultas.sql` | `consulta_marcada` (consultas marcadas, com hora, ligadas ao registro do diário quando acontecem) e `pergunta_consulta` (perguntas para levar à consulta). Copia os retornos em aberto do diário, de 60 dias atrás em diante. Antes do deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
@@ -337,7 +338,7 @@ ela traz sozinha:
 
 - os vencimentos das **contas** dele (Gestão Financeira), com valor; as pagas aparecem como concluídas;
 - a **fatura de cada cartão** no dia de vencimento do cadastro do cartão (`/v1/cartoes`; soma das parcelas dele no mês nesse cartão; paga = fatura do cartão marcada no mês, em Finanças ou na Gestão de Cartão). Cartão sem dia de vencimento não entra;
-- as **consultas de retorno** anotadas no diário, as **vacinas** pela data prevista e os **mêsversários** das crianças
+- as **consultas marcadas** (com a hora; as que já têm registro no diário aparecem como concluídas), as **vacinas** pela data prevista e os **mêsversários** das crianças
   das famílias de que ele participa no Crescimento;
 - só para `ADMIN`, os **cuidados dos carros** (IPVA, seguro, revisão...) pela próxima data.
 
@@ -407,7 +408,7 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `GET/POST familias`, `PUT familias/{id}/membros`, `DELETE familias/{id}/membros/{usuarioId}` | Famílias e membros |
 | `GET/POST familias/{id}/criancas`, `GET/PUT/DELETE criancas/{id}` | Crianças (o PUT também define a foto de perfil) |
 | `GET/POST criancas/{id}/medicoes`, `PUT/DELETE criancas/{id}/medicoes/{medicaoId}` | Medidas com escore-z e percentil |
-| `GET criancas/{id}/resumo` | Últimas medidas, ganho de peso e alertas |
+| `GET criancas/{id}/resumo` | Últimas medidas, ganho de peso, alertas, próxima consulta e a que passou sem registro |
 | `GET criancas/{id}/curvas/{PESO\|COMPRIMENTO\|PERIMETRO}` | Linhas P3–P97 da OMS e os pontos da criança |
 | `POST criancas/{id}/fotos` (multipart, campo `arquivo`), `GET criancas/{id}/fotos`, `GET/DELETE fotos/{id}` | Fotos |
 | `GET fotos/{id}/arquivo?v=MINI\|MEDIA\|ORIGINAL&exp=&sig=` | A imagem (sem login; link assinado) |
@@ -417,7 +418,9 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `PUT/DELETE criancas/{id}/album/{chave}`, `POST criancas/{id}/album/especiais` | Guardar fotos num lugar do álbum (`nascimento`, `mes-3`, `ano-1`, `primeira-sorriso`...) |
 | `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
 | `GET criancas/{id}/vacinas`, `PUT/DELETE criancas/{id}/vacinas/{vacinaId}`, `POST criancas/{id}/vacinas/extras` | Carteira de vacinação (calendário do SUS) e vacinas extras |
-| `GET criancas/{id}/agenda` | Vacinas atrasadas (mais de 30 dias da data), as de tomar agora e as dos próximos 60 dias, retorno marcado e próximo mêsversário |
+| `GET criancas/{id}/agenda` | Vacinas atrasadas (mais de 30 dias da data), as de tomar agora e as dos próximos 60 dias, consultas marcadas de hoje em diante e próximo mêsversário |
+| `GET/POST criancas/{id}/consultas`, `PUT/DELETE criancas/{id}/consultas/{consultaId}` | Consultas marcadas ainda sem registro: marcar, remarcar e desmarcar |
+| `GET/POST criancas/{id}/perguntas`, `PUT/DELETE criancas/{id}/perguntas/{perguntaId}` | Perguntas da família para levar à consulta |
 | `GET/POST criancas/{id}/exames` (multipart: `arquivo`, `titulo`, `data`, `observacao`), `PUT/DELETE criancas/{id}/exames/{exameId}` | Exames (PDF ou imagem) |
 | `GET criancas/{id}/exames/{exameId}/arquivo` | O arquivo do exame (exige login e ser da família) |
 
@@ -426,6 +429,11 @@ então tudo o que vai para o álbum aparece também na linha do tempo. As fotos 
 ligadas ao registro por `fotoIds`, na ordem; foto tirada de um registro é apagada (a de perfil só fica solta). Medidas
 informadas num registro viram uma medição com percentil. Os mêsversários seguem `LocalDate.plusMonths` (quem nasceu em
 31/01 faz 1 mês em 28/02), também usado no mês de vida da linha do tempo. Script: `db/crescimento/V2__diario_e_album.sql`.
+
+**Consultas** (`crescimento.consulta`): uma consulta marcada fica em aberto até ser ligada a um registro `CONSULTA` do diário
+(`consultaMarcadaId` no registro). O retorno informado no diário marca a próxima sozinho: mudar a data no registro muda a
+marcada, tirar a data a desmarca; remarcar a consulta não muda o que está escrito no diário. Apagar o registro reabre a
+consulta que ele tinha fechado e apaga o retorno que ele tinha marcado. Script: `db/crescimento/V10__consultas.sql`.
 
 **Marcos e vacinas:** os catálogos ficam no código (`CatalogoMarcos`, `CatalogoVacinas`, com versão); o banco guarda
 só o que foi registrado, pelo id do catálogo, que nunca deve ser reaproveitado com outro sentido. Marcos usam a idade
@@ -645,6 +653,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.10.0 — 23/12/2026
+
+O Crescimento passa a ter consultas marcadas, com data, hora e profissional, ligadas ao diário e à agenda, e uma lista de perguntas para levar a elas.
+
+- Novas consultas marcadas em `/v1/crescimento/criancas/{criancaId}/consultas`: `GET` lista as que ainda não têm registro no diário (inclusive as que já passaram), `POST` marca, `PUT` e `DELETE /{id}` remarcam e desmarcam; de hoje até 2 anos à frente, sem repetir dia e horário, e só responsáveis alteram
+- Nova lista de perguntas para a consulta em `/v1/crescimento/criancas/{criancaId}/perguntas` (`GET`, `POST`, `PUT` e `DELETE /{id}`), com até 300 caracteres e marcação de já feita
+- Novo campo opcional `consultaMarcadaId` no registro do diário do tipo CONSULTA: fecha a consulta marcada, que volta a ficar aberta se o registro for excluído ou deixar de ser consulta
+- Retorno informado no diário passa a criar uma consulta marcada, que acompanha a mudança ou a retirada da data e não duplica se já houver consulta no dia
+- Resumo da criança com os novos campos `horaDaProximaConsulta` e `consultaSemRegistro` (a consulta mais antiga que passou sem registro); `proximaConsulta` agora vem das consultas marcadas
+- Agenda mostra todas as consultas marcadas, com hora, profissional e situação de realizada, e link para a aba `consultas` do Crescimento; o aviso no Telegram inclui a hora
+- Migração `V10__consultas.sql`, a aplicar no banco: cria as tabelas `crescimento.consulta_marcada` e `crescimento.pergunta_consulta` e copia do diário os retornos ainda em aberto, futuros ou dos últimos 60 dias
 
 ### 12.9.0 — 23/12/2026
 

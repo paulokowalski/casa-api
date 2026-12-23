@@ -42,12 +42,20 @@ public final class RegistroDtos {
                                 @DecimalMin(value = "18", message = PERIMETRO) @DecimalMax(value = "65", message = PERIMETRO)
                                 Double perimetroCm,
                                 @Schema(description = "Fotos do registro, na ordem. Na alteração, null mantém as atuais; fotos que saírem da lista são apagadas.")
-                                List<UUID> fotoIds) {
+                                List<UUID> fotoIds,
+                                @Schema(description = "Só em CONSULTA: a consulta marcada que este registro realiza") UUID consultaMarcadaId) {
 
         public RegistroInput {
             texto = texto == null ? null : texto.strip();
             profissional = profissional == null ? null : profissional.strip();
             albumTitulo = albumTitulo == null ? null : albumTitulo.strip();
+        }
+
+        public RegistroInput(LocalDate data, TipoRegistro tipo, String texto, String profissional, LocalDate proximaConsulta,
+                             String albumChave, String albumTitulo, Double pesoKg, Double comprimentoCm, Double perimetroCm,
+                             List<UUID> fotoIds) {
+            this(data, tipo, texto, profissional, proximaConsulta, albumChave, albumTitulo, pesoKg, comprimentoCm, perimetroCm,
+                    fotoIds, null);
         }
     }
 

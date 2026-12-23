@@ -2,9 +2,9 @@ package com.kowalski.casaapi.crescimento.medida;
 
 import com.kowalski.casaapi.support.RelogioQueAvanca;
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
+import com.kowalski.casaapi.crescimento.consulta.ConsultaMarcadaRepository;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
-import com.kowalski.casaapi.crescimento.diario.RegistroRepository;
 import com.kowalski.casaapi.crescimento.familia.AcessoFamilia;
 import com.kowalski.casaapi.crescimento.medida.MedidaDtos.MedicaoInput;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,9 +34,9 @@ class MedicaoServiceTest {
     final CriancaService criancas = mock(CriancaService.class);
     final AcessoFamilia acesso = mock(AcessoFamilia.class);
     final AvaliacaoCrescimento avaliacao = mock(AvaliacaoCrescimento.class);
-    final RegistroRepository registros = mock(RegistroRepository.class);
+    final ConsultaMarcadaRepository consultas = mock(ConsultaMarcadaRepository.class);
     final Clock relogio = Clock.fixed(Instant.parse("2026-11-23T15:00:00Z"), ZoneId.of("America/Sao_Paulo"));
-    final MedicaoService service = new MedicaoService(medicoes, criancas, acesso, avaliacao, relogio, registros);
+    final MedicaoService service = new MedicaoService(medicoes, criancas, acesso, avaliacao, relogio, consultas);
 
     final UUID criancaId = UUID.randomUUID();
     final Crianca crianca = nova(Crianca.class);
@@ -198,7 +198,7 @@ class MedicaoServiceTest {
     @Test
     void medicaoNovaNasceComAAlteracaoIgualACriacao() {
         var comRelogioQueAvanca = new MedicaoService(medicoes, criancas, acesso, avaliacao,
-                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")), registros);
+                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")), consultas);
 
         comRelogioQueAvanca.criar(criancaId, medida(HOJE, 7.35, null, null, null));
 
@@ -209,7 +209,7 @@ class MedicaoServiceTest {
     @Test
     void medicaoNovaDoDiarioNasceComAAlteracaoIgualACriacao() {
         var comRelogioQueAvanca = new MedicaoService(medicoes, criancas, acesso, avaliacao,
-                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")), registros);
+                new RelogioQueAvanca(Instant.parse("2026-11-23T15:00:00Z")), consultas);
 
         comRelogioQueAvanca.gravarDoRegistro(crianca, null, HOJE, 7.35, null, null);
 

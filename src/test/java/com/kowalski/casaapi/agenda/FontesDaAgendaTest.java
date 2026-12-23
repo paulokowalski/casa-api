@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -178,6 +179,23 @@ class FontesDaAgendaTest {
             assertThat(i.tipo()).isEqualTo(TipoItem.MESVERSARIO);
             assertThat(i.titulo()).isEqualTo("Mêsversário · 7 meses · João");
             assertThat(i.link()).isEqualTo("/crescimento?c=" + crianca + "&aba=album");
+        });
+    }
+
+    @Test
+    void consultaMarcadaLevaHoraSituacaoELinkDaAbaDeConsultas() {
+        UUID crianca = UUID.randomUUID();
+        when(crescimento.doUsuario(7L, DE, ATE)).thenReturn(List.of(new CompromissoDaCrianca(crianca, "Fulana Teste",
+                new Compromisso(TipoCompromisso.CONSULTA, DE, 0, false, "Consulta", "Dra. Teste", List.of("c1"),
+                        LocalTime.of(14, 30), true))));
+
+        assertThat(fontes.crescimento(7L, DE, ATE)).singleElement().satisfies(i -> {
+            assertThat(i.chave()).isEqualTo("consulta:c1");
+            assertThat(i.titulo()).isEqualTo("Consulta · Fulana");
+            assertThat(i.detalhe()).isEqualTo("Dra. Teste");
+            assertThat(i.hora()).isEqualTo(LocalTime.of(14, 30));
+            assertThat(i.concluido()).isTrue();
+            assertThat(i.link()).isEqualTo("/crescimento?c=" + crianca + "&aba=consultas");
         });
     }
 }

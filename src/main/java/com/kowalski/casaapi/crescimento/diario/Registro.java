@@ -1,6 +1,5 @@
 package com.kowalski.casaapi.crescimento.diario;
 
-import java.util.Objects;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -38,9 +37,6 @@ public class Registro {
 
     private LocalDate proximaConsulta;
 
-    @Column(nullable = false)
-    private boolean retornoRealizado;
-
     @Column(length = 40)
     private String albumChave;
 
@@ -67,7 +63,6 @@ public class Registro {
     }
 
     public void descrever(ConteudoDoRegistro conteudo, UUID medicaoId, Instant agora) {
-        if (!Objects.equals(proximaConsulta, conteudo.proximaConsulta())) retornoRealizado = false;
         data = conteudo.data();
         tipo = conteudo.tipo();
         texto = conteudo.texto();
