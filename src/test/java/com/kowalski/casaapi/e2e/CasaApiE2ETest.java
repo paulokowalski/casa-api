@@ -1,5 +1,8 @@
 package com.kowalski.casaapi.e2e;
 
+import com.kowalski.casaapi.agenda.AlertaEnviado;
+import com.kowalski.casaapi.agenda.AlertaEnviadoRepository;
+import com.kowalski.casaapi.agenda.AlertasDaAgenda;
 import com.kowalski.casaapi.arcondicionado.Programacao;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoArRepository;
@@ -88,6 +91,12 @@ class CasaApiE2ETest {
 
     @Autowired
     ProgramacaoDoAr programacaoDoAr;
+
+    @Autowired
+    AlertasDaAgenda alertasDaAgenda;
+
+    @Autowired
+    AlertaEnviadoRepository alertasEnviados;
 
     @LocalServerPort
     int porta;
@@ -665,6 +674,94 @@ class CasaApiE2ETest {
                 .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
         assertThat(http.get().uri("/v1/veiculos").header("Authorization", token).retrieve().toEntity(LISTA).getBody())
                 .noneMatch(v -> id.equals(v.get("id")));
+    }
+
+    private Map<String, Object> carroDaLista(String token, String id) {
+        return http.get().uri("/v1/veiculos").header("Authorization", token).retrieve().body(LISTA).stream()
+                .filter(v -> id.equals(v.get("id"))).findFirst().orElseThrow();
+    }
+
+    private int enviarAoCarro(String token, String caminho, Map<String, Object> corpo) {
+        return http.post().uri("/v1/veiculos/" + caminho).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(corpo).exchange((req, res) -> res.getStatusCode().value());
+    }
+
+    private int apagarDoCarro(String token, String caminho) {
+        return http.delete().uri("/v1/veiculos/" + caminho).header("Authorization", token)
+                .exchange((req, res) -> res.getStatusCode().value());
+    }
+
+    @Test
+    void osAlertasDaQuilometragemFicamNaLimpezaESaemQuandoSaoLiberados() {
+        Long pessoa = jdbc.queryForObject("SELECT min(id) FROM pessoa", Long.class);
+        for (var alerta : Map.of("cuidado:e2e:km:50000", 61, "cuidado:e2e:km:50000:passou", 61,
+                "cuidado:e2e:2026-01-01:30", 61, "cuidado:e2e:2026-01-01:7", 59).entrySet()) {
+            jdbc.update("INSERT INTO agenda_alerta_enviado (pessoa_id, chave, enviado_em) VALUES (?, ?, now() - make_interval(days => ?))",
+                    pessoa, alerta.getKey(), alerta.getValue());
+        }
+
+        alertasDaAgenda.limparAntigos();
+
+        assertThat(jdbc.queryForList("SELECT chave FROM agenda_alerta_enviado WHERE chave LIKE 'cuidado:e2e:%'", String.class))
+                .containsExactlyInAnyOrder("cuidado:e2e:km:50000", "cuidado:e2e:km:50000:passou", "cuidado:e2e:2026-01-01:7");
+
+        alertasEnviados.deleteAllById(List.of(new AlertaEnviado.Id(pessoa, "cuidado:e2e:km:50000:passou"),
+                new AlertaEnviado.Id(pessoa, "cuidado:e2e:km:nunca-enviado")));
+
+        assertThat(jdbc.queryForList("SELECT chave FROM agenda_alerta_enviado WHERE chave LIKE 'cuidado:e2e:%'", String.class))
+                .containsExactlyInAnyOrder("cuidado:e2e:km:50000", "cuidado:e2e:2026-01-01:7");
+        jdbc.update("DELETE FROM agenda_alerta_enviado WHERE chave LIKE 'cuidado:e2e:%'");
+    }
+
+    @Test
+    void cuidadosEQuilometragemAcompanhamOCarroESaemComEle() {
+        String token = token();
+        LocalDate hoje = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        LocalDate vence = hoje.plusDays(18);
+        var criado = http.post().uri("/v1/veiculos").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("apelido", "Carro cuidado", "codigoFipe", "999001-1", "anoModelo", "2019-1",
+                        "ficha", Map.of("quilometragem", 45000)))
+                .retrieve().body(MAPA);
+        String id = (String) criado.get("id");
+        assertThat(mapa(criado, "quilometragem")).containsEntry("km", 45000).containsEntry("data", hoje.toString())
+                .containsEntry("kmPorMes", null);
+
+        assertThat(enviarAoCarro(token, id + "/cuidados", Map.of("tipo", "IPVA", "proximaData", vence.toString()))).isEqualTo(204);
+        assertThat(enviarAoCarro(token, id + "/cuidados", Map.of("tipo", "REVISAO", "proximaKm", 45800))).isEqualTo(204);
+        assertThat(enviarAoCarro(token, id + "/cuidados", Map.of("tipo", "IPVA", "proximaKm", 45800))).isEqualTo(400);
+
+        var cuidados = (List<Map<String, Object>>) carroDaLista(token, id).get("cuidados");
+        assertThat(cuidados).extracting(c -> c.get("titulo")).containsExactly("IPVA", "Revisão");
+        assertThat(cuidados).allSatisfy(c -> assertThat(c).containsEntry("situacao", "PROXIMO"));
+        assertThat(http.get().uri("/v1/agenda?de=" + vence + "&ate=" + vence).header("Authorization", token).retrieve().body(LISTA))
+                .filteredOn(i -> "CUIDADO".equals(i.get("tipo"))).singleElement()
+                .satisfies(i -> assertThat(i).containsEntry("titulo", "IPVA · Carro cuidado").containsEntry("link", "/carros"));
+
+        String ipva = id + "/cuidados/" + cuidados.getFirst().get("id");
+        assertThat(http.put().uri("/v1/veiculos/" + ipva).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("tipo", "OUTRO", "nome", "Pneus", "proximaData", hoje.minusDays(1).toString()))
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat((List<Map<String, Object>>) carroDaLista(token, id).get("cuidados")).first()
+                .satisfies(c -> assertThat(c).containsEntry("titulo", "Pneus").containsEntry("situacao", "VENCIDO"));
+        assertThat(enviarAoCarro(token, ipva + "/feito", Map.of("proximaData", hoje.plusYears(1).toString()))).isEqualTo(204);
+        assertThat((List<Map<String, Object>>) carroDaLista(token, id).get("cuidados"))
+                .filteredOn(c -> "Pneus".equals(c.get("titulo"))).singleElement()
+                .satisfies(c -> assertThat(c).containsEntry("feitoEm", hoje.toString()).containsEntry("situacao", "EM_DIA"));
+        assertThat(apagarDoCarro(token, ipva)).isEqualTo(204);
+        assertThat(apagarDoCarro(token, ipva)).isEqualTo(404);
+
+        assertThat(enviarAoCarro(token, id + "/quilometragens", Map.of("km", 44999))).isEqualTo(400);
+        assertThat(enviarAoCarro(token, id + "/quilometragens", Map.of("km", 45100))).isEqualTo(204);
+        var ultima = mapa(carroDaLista(token, id), "quilometragem");
+        assertThat(ultima).containsEntry("km", 45100);
+        assertThat(mapa(carroDaLista(token, id), "ficha")).containsEntry("quilometragem", 45100);
+        assertThat(apagarDoCarro(token, id + "/quilometragens/" + ultima.get("id"))).isEqualTo(204);
+        assertThat(mapa(carroDaLista(token, id), "quilometragem")).containsEntry("km", 45000);
+
+        assertThat(apagarDoCarro(token, id)).isEqualTo(204);
+        assertThat(http.get().uri("/v1/veiculos").header("Authorization", token).retrieve().body(LISTA))
+                .noneMatch(v -> id.equals(v.get("id")));
+        assertThat(enviarAoCarro(token, id + "/quilometragens", Map.of("km", 46000))).isEqualTo(404);
     }
 
     @Test

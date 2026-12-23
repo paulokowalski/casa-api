@@ -50,7 +50,7 @@ class VeiculoTest {
         var veiculo = Veiculo.novo(entrada("Carro", null), AMAROK, AGORA);
 
         assertThat(veiculo.getPlaca()).isNull();
-        assertThat(veiculo.getQuilometragem()).isNull();
+        assertThat(veiculo.getObservacoes()).isNull();
     }
 
     @Test

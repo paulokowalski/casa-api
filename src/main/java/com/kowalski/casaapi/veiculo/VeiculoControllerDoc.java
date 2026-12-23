@@ -15,8 +15,8 @@ import java.util.UUID;
         + "Só ADMIN.")
 interface VeiculoControllerDoc {
 
-    @Operation(summary = "Carros monitorados", description = "Cada carro com os dados da FIPE, a ficha técnica e o "
-            + "histórico mês a mês (a API registra o valor do mês todo dia às 7h10).")
+    @Operation(summary = "Carros monitorados", description = "Cada carro com os dados da FIPE, a ficha técnica, os "
+            + "cuidados, a última quilometragem e o histórico mês a mês (a API registra o valor do mês todo dia às 7h10).")
     List<VeiculoResponse> listar();
 
     @Operation(summary = "Cadastrar carro", description = "Confere o código e o ano-modelo na tabela FIPE, guarda os dados "
@@ -35,7 +35,8 @@ interface VeiculoControllerDoc {
     @ApiResponse(responseCode = "503", description = "Tabela FIPE indisponível")
     VeiculoResponse atualizar(UUID id, @Valid VeiculoInput dados);
 
-    @Operation(summary = "Excluir carro", description = "Para de monitorar; o histórico de valores fica guardado.")
+    @Operation(summary = "Excluir carro", description = "Para de monitorar e apaga os cuidados e as quilometragens "
+            + "do carro; o histórico de valores da FIPE fica guardado.")
     @ApiResponse(responseCode = "204", description = "Carro excluído")
     @ApiResponse(responseCode = "404", description = "Carro não encontrado")
     void remover(UUID id);

@@ -2,14 +2,22 @@ package com.kowalski.casaapi.agenda;
 
 import com.kowalski.casaapi.agenda.AgendaDtos.ItemAgenda;
 import com.kowalski.casaapi.agenda.AgendaDtos.TipoItem;
+import com.kowalski.casaapi.pessoa.Papel;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoDoCarro;
+import com.kowalski.casaapi.veiculo.CuidadoService;
+import com.kowalski.casaapi.veiculo.SituacaoDoCuidado;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
 import java.time.*;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.kowalski.casaapi.support.Entidades.com;
@@ -22,13 +30,14 @@ class AlertasDaAgendaTest {
     static final LocalDate HOJE = LocalDate.of(2026, 12, 2);
     final PessoaService pessoas = mock(PessoaService.class);
     final MinhaAgendaService agenda = mock(MinhaAgendaService.class);
+    final AvisosDoCuidado avisosDoCuidado = mock(AvisosDoCuidado.class);
     final AlertaEnviadoRepository enviados = mock(AlertaEnviadoRepository.class);
     final Telegram telegram = mock(Telegram.class);
     final Pessoa pessoa = new Pessoa();
 
     AlertasDaAgenda alertas(int hora, int minuto) {
         ZoneId fuso = ZoneId.of("America/Sao_Paulo");
-        return new AlertasDaAgenda(pessoas, agenda, enviados, telegram,
+        return new AlertasDaAgenda(pessoas, agenda, avisosDoCuidado, enviados, telegram,
                 Clock.fixed(HOJE.atTime(hora, minuto).atZone(fuso).toInstant(), fuso));
     }
 
@@ -145,6 +154,83 @@ class AlertasDaAgendaTest {
         verify(telegram).enviar("123456", "📆 Daqui a 1 h: Reunião às 15:00 · Escola");
         assertThat(AlertasDaAgenda.envios(natal, HOJE)).isEmpty();
         verify(telegram, times(1)).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void cuidadoDoCarroSaiPelosAvisosDeleUmaVezSo() {
+        String chave = "cuidado:x:2027-01-01:30";
+        when(avisosDoCuidado.para(pessoa, HOJE)).thenReturn(List.of(
+                new AlertasDaAgenda.Envio(chave, HOJE.atTime(8, 0), "🚗 Vence em 30 dias: IPVA · Carro da família (01/01/2027)"),
+                new AlertasDaAgenda.Envio("cuidado:x:2027-01-01:7", HOJE.plusDays(23).atTime(8, 0), "ainda não")));
+
+        alertas(7, 55).enviarPendentes();
+        verify(telegram, never()).enviar(anyString(), anyString());
+
+        alertas(8, 0).enviarPendentes();
+        verify(telegram).enviar("123456", "🚗 Vence em 30 dias: IPVA · Carro da família (01/01/2027)");
+
+        when(enviados.existsById(new AlertaEnviado.Id(7L, chave))).thenReturn(true);
+        alertas(8, 5).enviarPendentes();
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void cuidadoNaAgendaNaoGeraUmSegundoAviso() {
+        ItemAgenda ipva = new ItemAgenda("cuidado:x", TipoItem.CUIDADO, HOJE, null, "IPVA · Carro da família", null, null, null,
+                false, null, null, "/carros");
+
+        assertThat(AlertasDaAgenda.envios(ipva, HOJE)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"PROXIMO", "VENCIDO"})
+    void avisoPorQuilometragemSaiUmaVezEVoltaASairDepoisDeCorrigirOEngano(SituacaoDoCuidado engano) {
+        com(pessoa, "papel", Papel.ADMIN);
+        var cuidados = mock(CuidadoService.class);
+        guardarOsEnviados();
+        var alertas = new AlertasDaAgenda(pessoas, agenda, new AvisosDoCuidado(cuidados), enviados, telegram,
+                Clock.fixed(HOJE.atTime(9, 0).atZone(ZoneId.of("America/Sao_Paulo")).toInstant(), ZoneId.of("America/Sao_Paulo")));
+        UUID id = UUID.randomUUID();
+
+        when(cuidados.emAberto()).thenReturn(revisao(id, engano));
+        alertas.enviarPendentes();
+        alertas.enviarPendentes();
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+
+        when(cuidados.emAberto()).thenReturn(revisao(id, SituacaoDoCuidado.EM_DIA));
+        alertas.enviarPendentes();
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+
+        when(cuidados.emAberto()).thenReturn(revisao(id, engano));
+        alertas.enviarPendentes();
+        alertas.enviarPendentes();
+        verify(telegram, times(2)).enviar(anyString(), anyString());
+    }
+
+    private static List<CuidadoDoCarro> revisao(UUID id, SituacaoDoCuidado porQuilometragem) {
+        return List.of(new CuidadoDoCarro(id, "Carro da família", "Revisão", null, 50_000, porQuilometragem));
+    }
+
+    private void guardarOsEnviados() {
+        Set<AlertaEnviado.Id> guardados = new HashSet<>();
+        when(enviados.existsById(any())).thenAnswer(chamada -> guardados.contains(chamada.<AlertaEnviado.Id>getArgument(0)));
+        when(enviados.save(any())).thenAnswer(chamada -> {
+            AlertaEnviado enviado = chamada.getArgument(0);
+            guardados.add(enviado.getId());
+            return enviado;
+        });
+        doAnswer(chamada -> {
+            chamada.<Iterable<AlertaEnviado.Id>>getArgument(0).forEach(guardados::remove);
+            return null;
+        }).when(enviados).deleteAllById(any());
+    }
+
+    @Test
+    void aLimpezaApagaOsDeMaisDe60DiasMenosOsPorQuilometragem() {
+        alertas(3, 40).limparAntigos();
+
+        verify(enviados).apagarAntesDe(HOJE.minusDays(60).atTime(3, 40).atZone(ZoneId.of("America/Sao_Paulo")).toInstant(),
+                AvisosDoCuidado.CHAVES_POR_QUILOMETRAGEM);
     }
 
     @Test

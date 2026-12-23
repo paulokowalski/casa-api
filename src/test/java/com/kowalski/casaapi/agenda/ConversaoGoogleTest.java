@@ -103,6 +103,18 @@ class ConversaoGoogleTest {
     }
 
     @Test
+    void cuidadoDoCarroVaiComCorPropriaESemOcuparODia() {
+        ItemAgenda ipva = new ItemAgenda("cuidado:1", TipoItem.CUIDADO, LocalDate.of(2027, 1, 10), null,
+                "IPVA · Carro da família", null, null, null, false, null, null, "/carros");
+
+        var corpo = ConversaoGoogle.paraGoogle(ipva, FUSO);
+
+        assertThat(ConversaoGoogle.vaiParaOGoogle(ipva)).isTrue();
+        assertThat(corpo.colorId()).isEqualTo("6");
+        assertThat(corpo.transparency()).isEqualTo("transparent");
+    }
+
+    @Test
     void periodoVaiComoEventoDeDiaInteiroAteOUltimoDia() {
         ItemAgenda ferias = new ItemAgenda("compromisso:2", TipoItem.COMPROMISSO, LocalDate.of(2027, 1, 4), null, "Férias", null,
                 null, null, false, null, Alerta.NO_DIA, "/agenda", LocalDate.of(2027, 1, 15));

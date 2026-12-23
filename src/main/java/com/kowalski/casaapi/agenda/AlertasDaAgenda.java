@@ -34,6 +34,7 @@ public class AlertasDaAgenda {
 
     private final PessoaService pessoas;
     private final MinhaAgendaService agenda;
+    private final AvisosDoCuidado avisosDoCuidado;
     private final AlertaEnviadoRepository enviados;
     private final Telegram telegram;
     private final Clock relogio;
@@ -59,13 +60,18 @@ public class AlertasDaAgenda {
     void enviarDa(Pessoa p, LocalDateTime agora) {
         LocalDate hoje = agora.toLocalDate();
         for (ItemAgenda item : agenda.itensDa(p, hoje.minusDays(1), hoje.plusDays(1))) {
-            for (Envio e : envios(item, hoje)) {
-                if (e.momento().isAfter(agora) || e.momento().isBefore(agora.minus(TOLERANCIA))) continue;
-                var id = new AlertaEnviado.Id(p.getId(), e.chave());
-                if (enviados.existsById(id)) continue;
-                if (telegram.enviar(p.getTelegramChatId(), e.texto())) enviados.save(new AlertaEnviado(id, Instant.now(relogio)));
-            }
+            for (Envio e : envios(item, hoje)) enviar(p, e, agora);
         }
+        enviados.deleteAllById(avisosDoCuidado.chavesLiberadas(p).stream()
+                .map(chave -> new AlertaEnviado.Id(p.getId(), chave)).toList());
+        for (Envio e : avisosDoCuidado.para(p, hoje)) enviar(p, e, agora);
+    }
+
+    private void enviar(Pessoa p, Envio e, LocalDateTime agora) {
+        if (e.momento().isAfter(agora) || e.momento().isBefore(agora.minus(TOLERANCIA))) return;
+        var id = new AlertaEnviado.Id(p.getId(), e.chave());
+        if (enviados.existsById(id)) return;
+        if (telegram.enviar(p.getTelegramChatId(), e.texto())) enviados.save(new AlertaEnviado(id, Instant.now(relogio)));
     }
 
     static List<Envio> envios(ItemAgenda item, LocalDate hoje) {
@@ -80,7 +86,7 @@ public class AlertasDaAgenda {
                         texto(item, "Amanhã")));
                 r.add(new Envio(base + ":" + Alerta.NO_DIA, Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
             }
-            case FERIADO -> {
+            case FERIADO, CUIDADO -> {
             }
             case VACINA, MESVERSARIO -> r.add(new Envio(base + ":" + Alerta.NO_DIA,
                     Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
@@ -109,6 +115,7 @@ public class AlertasDaAgenda {
             case MESVERSARIO -> "🎂 " + quando + ": " + item.titulo();
             case GOOGLE -> "📆 " + quando + ": " + item.titulo() + hora + local;
             case FERIADO -> "🎉 " + quando + ": " + item.titulo();
+            case CUIDADO -> "🚗 " + quando + ": " + item.titulo();
         };
     }
 
@@ -120,7 +127,8 @@ public class AlertasDaAgenda {
     @Scheduled(cron = "0 40 3 * * *", zone = "America/Sao_Paulo")
     public void limparAntigos() {
         try {
-            enviados.apagarAntesDe(Instant.now(relogio).minus(Duration.ofDays(DIAS_GUARDANDO_ENVIADOS)));
+            enviados.apagarAntesDe(Instant.now(relogio).minus(Duration.ofDays(DIAS_GUARDANDO_ENVIADOS)),
+                    AvisosDoCuidado.CHAVES_POR_QUILOMETRAGEM);
         } catch (DataAccessException e) {
             log.warn("Agenda: falha ao apagar os alertas antigos ({})", e.getClass().getSimpleName());
         }

@@ -9,6 +9,8 @@ import com.kowalski.casaapi.crescimento.agenda.AgendaService.CompromissoDaCrianc
 import com.kowalski.casaapi.fatura.FaturaResponse;
 import com.kowalski.casaapi.fatura.FaturaService;
 import com.kowalski.casaapi.pessoa.Pessoa;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoDoCarro;
+import com.kowalski.casaapi.veiculo.CuidadoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -24,6 +26,7 @@ public class FontesDaAgenda {
     private final FaturaService faturas;
     private final AgendaService crescimento;
     private final EventoGoogleRepository google;
+    private final CuidadoService cuidados;
 
     public List<ItemAgenda> automaticos(Pessoa pessoa, LocalDate de, LocalDate ate) {
         List<ItemAgenda> r = new ArrayList<>();
@@ -31,7 +34,20 @@ public class FontesDaAgenda {
         r.addAll(faturas(pessoa.getId(), de, ate));
         r.addAll(crescimento(pessoa.getId(), de, ate));
         r.addAll(doGoogle(pessoa.getId(), de, ate));
+        if (pessoa.ehAdmin()) r.addAll(cuidadosDosCarros(de, ate));
         return r;
+    }
+
+    private List<ItemAgenda> cuidadosDosCarros(LocalDate de, LocalDate ate) {
+        return cuidados.emAberto().stream()
+                .filter(c -> c.proximaData() != null && !c.proximaData().isBefore(de) && !c.proximaData().isAfter(ate))
+                .map(c -> new ItemAgenda("cuidado:" + c.id(), TipoItem.CUIDADO, c.proximaData(), null, titulo(c), null, null,
+                        null, false, null, null, "/carros"))
+                .toList();
+    }
+
+    static String titulo(CuidadoDoCarro cuidado) {
+        return cuidado.titulo() + " · " + cuidado.carro();
     }
 
     List<ItemAgenda> contas(Long pessoaId, LocalDate de, LocalDate ate) {

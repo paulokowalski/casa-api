@@ -151,6 +151,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V34__fatura_paga_por_cartao.sql` | Fatura paga passa a ter uma marcação só, por cartão e mês (`cartao_fatura_paga`). Copia para ela o que estava marcado por pessoa (`fatura_paga`), em todo cartão em que a pessoa tinha parcela naquele mês, com a mesma data do pagamento (a mais antiga, se duas pessoas marcaram). Não muda o que já estava marcado no cartão. **Antes** do deploy da API. `fatura_paga` fica sem uso, para permitir voltar a versão |
 | `V35__fatura_pelo_fechamento.sql` | Fatura calculada pelo fechamento do cartão: acrescenta `tipo_lancamento.dia_fechamento` (1 a 31, opcional) e `compra.primeira_fatura` (dia 1 do mês da fatura da 1ª parcela), preenchida nas compras existentes com o mês da parcela 1 já gravada. Não altera nenhuma parcela. **Antes** do deploy da API |
 | `V36__categoria_grupo_orcamento.sql` | Classificação da categoria na regra 50/30/20: acrescenta `categorias.grupo_orcamento` (`ESSENCIAL` ou `ESTILO_DE_VIDA`; vazio = sem classificação). Só acrescenta: **antes** do deploy da API |
+| `V37__cuidados_do_veiculo.sql` | Cuidados e quilometragem dos carros: cria `monitoramento.veiculo_cuidado` (IPVA, licenciamento, seguro, revisão ou outro, com a próxima data e, na revisão, a próxima quilometragem) e `monitoramento.veiculo_quilometragem` (um registro por atualização), apagadas junto com o carro. A quilometragem da ficha vira o primeiro registro, sem data; a coluna `veiculo.quilometragem` fica sem uso. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -211,7 +212,7 @@ docker exec -i postgresql18-postgresql18-1 psql -U postgres -d casa < banco/diag
 ### Usuário da API e operação do banco
 
 A API conecta como `casa_app` (V16), não como `postgres`: só lê e grava as tabelas de `public`, `crescimento`,
-`passagens` e `precos` (este pelo `db/precos/V1`), só lê `monitoramento` (fora a `veiculo`, que grava, e a `carro`, onde só insere: V19), não altera a estrutura e não vê o schema `arquivo`. As migrations continuam
+`passagens` e `precos` (este pelo `db/precos/V1`), só lê `monitoramento` (fora a `veiculo` e os cuidados e quilometragens dela, que grava, e a `carro`, onde só insere: V19 e V37), não altera a estrutura e não vê o schema `arquivo`. As migrations continuam
 rodando como `postgres`; as tabelas criadas por elas já recebem as permissões do `casa_app` (`ALTER DEFAULT
 PRIVILEGES`). O usuário tem limites próprios: 30 s por consulta, 10 s esperando lock e 60 s parado dentro de uma
 transação. A senha não fica no repositório: é definida no banco e vai em `SPRING_DATASOURCE_PASSWORD` no `.env`.
@@ -336,13 +337,16 @@ ela traz sozinha:
 - os vencimentos das **contas** dele (Gestão Financeira), com valor; as pagas aparecem como concluídas;
 - a **fatura de cada cartão** no dia de vencimento do cadastro do cartão (`/v1/cartoes`; soma das parcelas dele no mês nesse cartão; paga = fatura do cartão marcada no mês, em Finanças ou na Gestão de Cartão). Cartão sem dia de vencimento não entra;
 - as **consultas de retorno** anotadas no diário, as **vacinas** pela data prevista e os **mêsversários** das crianças
-  das famílias de que ele participa no Crescimento.
+  das famílias de que ele participa no Crescimento;
+- só para `ADMIN`, os **cuidados dos carros** (IPVA, seguro, revisão...) pela próxima data.
 
 **Alertas no Telegram:** cada usuário informa o id do próprio chat (e manda `/start` ao bot); com `TELEGRAM_TOKEN`
 configurado, a API procura alertas a cada 5 minutos (`AlertasDaAgenda`). O compromisso avisa conforme o alerta
-escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h); vacinas e mêsversários, no dia. O
+escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h); vacinas e mêsversários, no dia. Os
+cuidados dos carros avisam os administradores 30 dias antes, 7 dias antes e no dia (8h), e a revisão também quando está
+perto pela quilometragem e quando passa dela (`AvisosDoCuidado`); a placa e a quilometragem não vão. O
 compromisso com hora antes das 9h e alerta "no dia" avisa 1 h antes dele. Cada
-alerta sai uma vez só (`agenda_alerta_enviado`, guardado por 60 dias); mudar a data ou a hora do compromisso manda de
+alerta sai uma vez só (`agenda_alerta_enviado`, guardado por 60 dias; os da quilometragem dos carros não são apagados, porque a revisão pode ficar aberta por mais tempo, e só voltam a sair se a quilometragem for corrigida ou a previsão se afastar e a revisão chegar perto de novo); mudar a data ou a hora do compromisso manda de
 novo. Alerta perdido por mais de 6 h (API fora do ar) não é mandado atrasado. As mensagens levam o título, a hora, o
 local e o valor das contas, e o primeiro nome da criança; a observação do compromisso não vai.
 
@@ -354,7 +358,7 @@ em `google_conta`. A cada 10 minutos (`SincronizacaoGoogle`), de 31 dias atrás 
 - **do Google para a casa:** os eventos das agendas visíveis do usuário (menos a "Casa") e os feriados (a agenda de
   feriados dele ou, se não tiver, "Feriados no Brasil") viram itens `GOOGLE` e `FERIADO`. Só aparecem: se editam no
   Google. Evento avisa no Telegram 1 h antes (ou no dia às 8h, se for o dia todo); feriado não avisa;
-- **da casa para o Google:** compromissos, contas, faturas, consultas, vacinas e mêsversários vão para a agenda "Casa",
+- **da casa para o Google:** compromissos, contas, faturas, consultas, vacinas, mêsversários e cuidados dos carros vão para a agenda "Casa",
   criada pela API na conta do usuário (escopo `calendar.app.created`; o resto é só leitura, `calendar.readonly`). Só o
   que mudou é reenviado (hash do evento); o que sumiu da casa é apagado lá. Editar ou apagar um desses eventos direto
   no Google não é percebido: ele só é reescrito (ou recriado) quando o item muda na casa.
@@ -490,7 +494,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 |---|---|---|
 | Autenticação | `POST /v1/auth/login` | Login (público); devolve token e usuário |
 | | `GET /v1/auth/me` | Usuário logado |
-| Agenda | `GET /v1/agenda?de&ate` | Agenda do usuário logado no período (até 400 dias): compromissos marcados, vencimentos das contas, fatura do cartão e consultas, vacinas e mêsversários das crianças das famílias dele |
+| Agenda | `GET /v1/agenda?de&ate` | Agenda do usuário logado no período (até 400 dias): compromissos marcados, vencimentos das contas, fatura do cartão e consultas, vacinas e mêsversários das crianças das famílias dele; para `ADMIN`, também os cuidados dos carros |
 | | `POST /v1/agenda/compromissos` · `GET/PUT/DELETE /v1/agenda/compromissos/{id}` | Compromissos (título, data, hora, local, observação e alerta: `NENHUM`, `NA_HORA`, `UMA_HORA_ANTES`, `NO_DIA` às 8h ou 1 h antes se o compromisso for antes das 9h, `NA_VESPERA` às 19h) |
 | | `POST/DELETE /v1/agenda/compromissos/{id}/concluido` | Marca ou desfaz o compromisso como feito |
 | | `GET/PUT /v1/agenda/configuracao` · `POST /v1/agenda/configuracao/teste-telegram` | Chat do Telegram do usuário; mensagem de teste |
@@ -519,8 +523,10 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
 | | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
-| Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
-| | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro (só `ADMIN`; o histórico fica) |
+| Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica, cuidados, última quilometragem e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
+| | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro com os cuidados e as quilometragens dele (só `ADMIN`; o histórico da FIPE fica) |
+| | `POST /v1/veiculos/{id}/cuidados` · `PUT/DELETE /v1/veiculos/{id}/cuidados/{cuidadoId}` · `POST /v1/veiculos/{id}/cuidados/{cuidadoId}/feito` | Cuidados do carro: acrescenta · altera · exclui · marca como feito hoje e diz quando vence de novo (só `ADMIN`) |
+| | `POST /v1/veiculos/{id}/quilometragens` · `DELETE /v1/veiculos/{id}/quilometragens/{registroId}` | Registra a quilometragem de hoje (não pode ser menor que a última) · apaga o último registro (só `ADMIN`) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
 | Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos e rede |
 | | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos (padrão: hoje) |
@@ -632,6 +638,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.7.0 — 23/12/2026
+
+Os carros passam a ter cuidados com vencimento (IPVA, licenciamento, seguro, revisão e outros) e registro de quilometragem, com avisos no Telegram e na agenda de quem administra.
+
+- Novos cuidados do carro, só para ADMIN: POST /v1/veiculos/{id}/cuidados, PUT e DELETE /v1/veiculos/{id}/cuidados/{cuidadoId} e POST /v1/veiculos/{id}/cuidados/{cuidadoId}/feito, que guarda a data de hoje e quando vence de novo
+- Revisão pode vencer por data, por quilometragem ou pelos dois, com previsão do dia em que o carro chega à próxima quilometragem pela média de uso
+- Registro de quilometragem com data em POST /v1/veiculos/{id}/quilometragens, que não aceita valor menor que o último, e DELETE /v1/veiculos/{id}/quilometragens/{registroId} para apagar só o último registro
+- GET /v1/veiculos agora traz a última quilometragem, a média por mês e os cuidados com a situação de cada um (EM_DIA, PROXIMO, VENCIDO ou SEM_PROXIMA); mudar a quilometragem na ficha técnica cria um registro novo
+- Avisos no Telegram para administradores 30 dias antes, 7 dias antes e no dia do vencimento, e também quando a revisão está perto ou passou da quilometragem
+- Cuidados com data aparecem na agenda de quem administra, com o novo tipo CUIDADO, link para /carros e cor própria no Google Agenda
+- Exclusão do carro passa a apagar também os cuidados e as quilometragens dele; o histórico de valores da FIPE continua guardado
+- Migração de banco V37__cuidados_do_veiculo.sql, a aplicar no servidor: cria as tabelas monitoramento.veiculo_cuidado e monitoramento.veiculo_quilometragem e copia a quilometragem já cadastrada, sem data
 
 ### 12.6.0 — 23/12/2026
 

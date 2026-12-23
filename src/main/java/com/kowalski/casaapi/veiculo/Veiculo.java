@@ -71,8 +71,6 @@ public class Veiculo {
     @Column(precision = 4, scale = 1)
     private BigDecimal consumoEstrada;
 
-    private Integer quilometragem;
-
     @Column(length = 500)
     private String observacoes;
 
@@ -120,7 +118,6 @@ public class Veiculo {
         cambio = texto(ficha.cambio()).orElse(null);
         consumoCidade = ficha.consumoCidade();
         consumoEstrada = ficha.consumoEstrada();
-        quilometragem = ficha.quilometragem();
         observacoes = texto(ficha.observacoes()).orElse(null);
     }
 
