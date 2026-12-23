@@ -24,7 +24,7 @@ class VeiculoTest {
     @Test
     void novoGuardaOsDadosDaFipeEAFichaLimpa() {
         var ficha = new FichaTecnica("abc-1d23", "  Prata ", "2.0   turbo", 180, "Automático", new BigDecimal("9.5"),
-                null, 45000, " ");
+                null, 45000, " ", "https://exemplo.test/manual.pdf");
         var veiculo = Veiculo.novo(entrada("  Carro   da família ", ficha), AMAROK, AGORA);
 
         assertThat(veiculo.getApelido()).isEqualTo("Carro da família");
@@ -36,6 +36,7 @@ class VeiculoTest {
         assertThat(veiculo.getMotor()).isEqualTo("2.0 turbo");
         assertThat(veiculo.getPotenciaCv()).isEqualTo((short) 180);
         assertThat(veiculo.getObservacoes()).isNull();
+        assertThat(veiculo.getManualUrl()).isEqualTo("https://exemplo.test/manual.pdf");
         assertThat(veiculo.getCriadoEm()).isEqualTo(AGORA);
     }
 

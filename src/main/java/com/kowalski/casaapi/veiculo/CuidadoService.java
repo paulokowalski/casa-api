@@ -3,10 +3,12 @@ package com.kowalski.casaapi.veiculo;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.comum.Regra;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.Acompanhamento;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoDoCarro;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoInput;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoResponse;
-import com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoInput;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoResponse;
 import com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,8 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.mapping;
+import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 
 @Service
@@ -38,14 +42,18 @@ public class CuidadoService {
     private final VeiculoRepository veiculos;
     private final CuidadoRepository cuidados;
     private final RegistroDeQuilometragemRepository registros;
+    private final CuidadoFeitoRepository feitos;
     private final Clock relogio;
 
     @Transactional(readOnly = true)
     Map<UUID, Acompanhamento> dos(Collection<UUID> carros) {
         var quilometragens = quilometragensDos(carros);
-        var porCarro = cuidados.findAllByVeiculoIdIn(carros).stream().collect(groupingBy(Cuidado::getVeiculoId));
+        var todos = cuidados.findAllByVeiculoIdIn(carros);
+        var porCarro = todos.stream().collect(groupingBy(Cuidado::getVeiculoId));
+        var porCuidado = feitos.findAllByCuidadoIdInOrderByDataDescCriadoEmDesc(todos.stream().map(Cuidado::getId).toList())
+                .stream().collect(groupingBy(CuidadoFeito::getCuidadoId, mapping(FeitoResponse::de, toList())));
         return carros.stream().collect(toMap(Function.identity(),
-                carro -> acompanhamento(porCarro.getOrDefault(carro, List.of()), quilometragens.get(carro))));
+                carro -> acompanhamento(porCarro.getOrDefault(carro, List.of()), quilometragens.get(carro), porCuidado)));
     }
 
     @Transactional(readOnly = true)
@@ -71,13 +79,31 @@ public class CuidadoService {
     }
 
     @Transactional
-    public void concluir(UUID veiculoId, UUID cuidadoId, ProximaVezInput proxima) {
-        buscar(veiculoId, cuidadoId).concluir(proxima, hoje(), quilometragemDo(veiculoId), Instant.now(relogio));
+    public void concluir(UUID veiculoId, UUID cuidadoId, ConclusaoInput conclusao) {
+        var agora = Instant.now(relogio);
+        buscar(veiculoId, cuidadoId).concluir(conclusao, hoje(), quilometragemDo(veiculoId), agora);
+        feitos.save(CuidadoFeito.novo(cuidadoId, conclusao.feito(hoje()), agora));
     }
 
     @Transactional
     public void remover(UUID veiculoId, UUID cuidadoId) {
         cuidados.delete(buscar(veiculoId, cuidadoId));
+    }
+
+    @Transactional
+    public void adicionarFeito(UUID veiculoId, UUID cuidadoId, FeitoInput dados) {
+        buscar(veiculoId, cuidadoId);
+        feitos.save(CuidadoFeito.novo(cuidadoId, dados, Instant.now(relogio)));
+    }
+
+    @Transactional
+    public void alterarFeito(UUID veiculoId, UUID cuidadoId, UUID feitoId, FeitoInput dados) {
+        buscarFeito(veiculoId, cuidadoId, feitoId).alterar(dados);
+    }
+
+    @Transactional
+    public void removerFeito(UUID veiculoId, UUID cuidadoId, UUID feitoId) {
+        feitos.delete(buscarFeito(veiculoId, cuidadoId, feitoId));
     }
 
     @Transactional(readOnly = true)
@@ -102,9 +128,11 @@ public class CuidadoService {
         registros.delete(registro);
     }
 
-    private Acompanhamento acompanhamento(List<Cuidado> doCarro, Quilometragem quilometragem) {
+    private Acompanhamento acompanhamento(List<Cuidado> doCarro, Quilometragem quilometragem,
+                                          Map<UUID, List<FeitoResponse>> porCuidado) {
         return new Acompanhamento(quilometragem.ultimo().map(ultimo -> resposta(ultimo, quilometragem)).orElse(null),
-                doCarro.stream().map(c -> resposta(c, quilometragem)).sorted(PELO_QUE_VENCE_ANTES).toList());
+                doCarro.stream().map(c -> resposta(c, quilometragem, porCuidado.getOrDefault(c.getId(), List.of())))
+                        .sorted(PELO_QUE_VENCE_ANTES).toList());
     }
 
     private static QuilometragemResponse resposta(RegistroDeQuilometragem ultimo, Quilometragem quilometragem) {
@@ -112,10 +140,11 @@ public class CuidadoService {
         return new QuilometragemResponse(ultimo.getId(), ultimo.getKm(), ultimo.getData(), porMes);
     }
 
-    private CuidadoResponse resposta(Cuidado c, Quilometragem quilometragem) {
+    private CuidadoResponse resposta(Cuidado c, Quilometragem quilometragem, List<FeitoResponse> doCuidado) {
+        var feitoEm = doCuidado.isEmpty() ? null : doCuidado.getFirst().data();
         var previsao = c.getProximaKm() == null ? null : quilometragem.previsaoDe(c.getProximaKm()).orElse(null);
         return new CuidadoResponse(c.getId(), c.getTipo(), c.getNome(), c.titulo(), c.getProximaData(), c.getProximaKm(),
-                previsao, c.getFeitoEm(), c.situacao(hoje(), quilometragem));
+                previsao, feitoEm, c.situacao(hoje(), quilometragem), doCuidado);
     }
 
     private static LocalDate quandoVence(CuidadoResponse cuidado) {
@@ -133,6 +162,12 @@ public class CuidadoService {
     private Cuidado buscar(UUID veiculoId, UUID cuidadoId) {
         return cuidados.findByIdAndVeiculoId(cuidadoId, veiculoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Cuidado " + cuidadoId + " não encontrado"));
+    }
+
+    private CuidadoFeito buscarFeito(UUID veiculoId, UUID cuidadoId, UUID feitoId) {
+        buscar(veiculoId, cuidadoId);
+        return feitos.findByIdAndCuidadoId(feitoId, cuidadoId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Registro " + feitoId + " não encontrado"));
     }
 
     private void exigirCarro(UUID id) {

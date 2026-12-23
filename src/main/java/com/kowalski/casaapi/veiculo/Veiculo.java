@@ -74,6 +74,9 @@ public class Veiculo {
     @Column(length = 500)
     private String observacoes;
 
+    @Column(length = 500)
+    private String manualUrl;
+
     @Column(nullable = false)
     private Instant criadoEm;
 
@@ -119,6 +122,7 @@ public class Veiculo {
         consumoCidade = ficha.consumoCidade();
         consumoEstrada = ficha.consumoEstrada();
         observacoes = texto(ficha.observacoes()).orElse(null);
+        manualUrl = ficha.manualUrl();
     }
 
     private static String placa(String valor) {

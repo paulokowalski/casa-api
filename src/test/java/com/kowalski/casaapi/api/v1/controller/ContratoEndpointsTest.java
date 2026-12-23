@@ -1380,7 +1380,7 @@ class ContratoEndpointsTest {
         void listaComFichaEHistorico() throws Exception {
             var id = UUID.randomUUID();
             var ficha = new com.kowalski.casaapi.veiculo.VeiculoDtos.FichaTecnica("ABC1D23", "Prata", null, 180, null,
-                    new BigDecimal("9.5"), null, 45000, null);
+                    new BigDecimal("9.5"), null, 45000, null, "https://exemplo.test/manual.pdf");
             when(veiculoService.listar()).thenReturn(List.of(new com.kowalski.casaapi.veiculo.VeiculoDtos.VeiculoResponse(
                     id, "Amarok", "005329-5", "2011-3", "VW - VolksWagen", "AMAROK", 2011, "Diesel", ficha,
                     new BigDecimal("59777.00"), "11/2026",
@@ -1389,7 +1389,9 @@ class ContratoEndpointsTest {
                     new com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemResponse(id, 45000, LocalDate.of(2026, 12, 23), 900),
                     List.of(new com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoResponse(id,
                             com.kowalski.casaapi.veiculo.TipoDeCuidado.REVISAO, null, "Revisão", LocalDate.of(2027, 5, 15), 50000,
-                            LocalDate.of(2027, 6, 7), null, com.kowalski.casaapi.veiculo.SituacaoDoCuidado.EM_DIA)))));
+                            LocalDate.of(2027, 6, 7), null, com.kowalski.casaapi.veiculo.SituacaoDoCuidado.EM_DIA,
+                            List.of(new com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoResponse(id, LocalDate.of(2026, 8, 5),
+                                    new BigDecimal("1250.00"))))))));
 
             mvc.perform(get("/v1/veiculos")).andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].quilometragem.km").value(45000))
@@ -1405,6 +1407,10 @@ class ContratoEndpointsTest {
                     .andExpect(jsonPath("$[0].codigoFipe").value("005329-5"))
                     .andExpect(jsonPath("$[0].ficha.placa").value("ABC1D23"))
                     .andExpect(jsonPath("$[0].ficha.potenciaCv").value(180))
+                    .andExpect(jsonPath("$[0].ficha.manualUrl").value("https://exemplo.test/manual.pdf"))
+                    .andExpect(jsonPath("$[0].cuidados[0].feitos[0].id").value(id.toString()))
+                    .andExpect(jsonPath("$[0].cuidados[0].feitos[0].data").value("2026-08-05"))
+                    .andExpect(jsonPath("$[0].cuidados[0].feitos[0].valor").value(1250.0))
                     .andExpect(jsonPath("$[0].valorAtual").value(59777.0))
                     .andExpect(jsonPath("$[0].historico[0].mesReferencia").value("11/2026"));
         }
@@ -1469,7 +1475,7 @@ class ContratoEndpointsTest {
                     .andExpect(status().isNoContent());
 
             verify(cuidadoService).concluir(carro, item,
-                    new com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput(null, null));
+                    new com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput(null, null, null, null));
         }
 
         @Test
@@ -1477,6 +1483,45 @@ class ContratoEndpointsTest {
             mvc.perform(delete("/v1/veiculos/" + carro + "/cuidados/" + item)).andExpect(status().isNoContent());
 
             verify(cuidadoService).remover(carro, item);
+        }
+
+        @Test
+        void marcarComoFeitoLevaADataEOValor() throws Exception {
+            mvc.perform(post("/v1/veiculos/" + carro + "/cuidados/" + item + "/feito").contentType(JSON)
+                            .content("{\"feitoEm\":\"2026-08-05\",\"valor\":1250.5}"))
+                    .andExpect(status().isNoContent());
+
+            verify(cuidadoService).concluir(carro, item, new com.kowalski.casaapi.veiculo.CuidadoDtos.ConclusaoInput(
+                    null, null, LocalDate.of(2026, 8, 5), new BigDecimal("1250.5")));
+        }
+
+        @Test
+        void historicoDoCuidadoIncluiAlteraEApaga() throws Exception {
+            var feito = UUID.randomUUID();
+            String feitos = "/v1/veiculos/" + carro + "/cuidados/" + item + "/feitos";
+            String corpo = "{\"data\":\"2026-08-05\",\"valor\":1250.5}";
+            var esperado = new com.kowalski.casaapi.veiculo.CuidadoDtos.FeitoInput(LocalDate.of(2026, 8, 5), new BigDecimal("1250.5"));
+
+            mvc.perform(post(feitos).contentType(JSON).content(corpo)).andExpect(status().isNoContent());
+            mvc.perform(put(feitos + "/" + feito).contentType(JSON).content(corpo)).andExpect(status().isNoContent());
+            mvc.perform(delete(feitos + "/" + feito)).andExpect(status().isNoContent());
+
+            verify(cuidadoService).adicionarFeito(carro, item, esperado);
+            verify(cuidadoService).alterarFeito(carro, item, feito, esperado);
+            verify(cuidadoService).removerFeito(carro, item, feito);
+        }
+
+        @Test
+        void historicoComDadosInvalidosDa400SemChamarOServico() throws Exception {
+            String feitos = "/v1/veiculos/" + carro + "/cuidados/" + item + "/feitos";
+
+            mvc.perform(post(feitos).contentType(JSON).content("{}")).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe quando foi feito"));
+            mvc.perform(put(feitos + "/" + UUID.randomUUID()).contentType(JSON).content("{\"data\":\"2026-08-05\",\"valor\":-1}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("O valor não pode ser negativo"));
+
+            verifyNoInteractions(cuidadoService);
         }
 
         @Test

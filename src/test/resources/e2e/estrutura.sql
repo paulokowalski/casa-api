@@ -1197,6 +1197,7 @@ CREATE TABLE IF NOT EXISTS monitoramento.veiculo (
     consumo_estrada numeric(4,1),
     quilometragem   integer,
     observacoes     varchar(500),
+    manual_url      varchar(500),
     criado_em       timestamptz   NOT NULL DEFAULT now(),
     atualizado_em   timestamptz   NOT NULL DEFAULT now(),
     CONSTRAINT veiculo_pkey PRIMARY KEY (id),
@@ -1206,7 +1207,8 @@ CREATE TABLE IF NOT EXISTS monitoramento.veiculo (
     CONSTRAINT veiculo_potencia_positiva CHECK (potencia_cv > 0),
     CONSTRAINT veiculo_consumo_cidade_positivo CHECK (consumo_cidade > 0),
     CONSTRAINT veiculo_consumo_estrada_positivo CHECK (consumo_estrada > 0),
-    CONSTRAINT veiculo_quilometragem_nao_negativa CHECK (quilometragem >= 0)
+    CONSTRAINT veiculo_quilometragem_nao_negativa CHECK (quilometragem >= 0),
+    CONSTRAINT veiculo_manual_url_http CHECK (manual_url ~ '^https?://')
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_veiculo_codigo_fipe ON monitoramento.veiculo (codigo_fipe);
 
@@ -1555,4 +1557,25 @@ WHERE v.quilometragem IS NOT NULL
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON monitoramento.veiculo_cuidado TO casa_app;
 GRANT SELECT, INSERT, DELETE ON monitoramento.veiculo_quilometragem TO casa_app;
+
+CREATE TABLE IF NOT EXISTS monitoramento.veiculo_cuidado_feito (
+    id         uuid          NOT NULL DEFAULT uuidv7(),
+    cuidado_id uuid          NOT NULL,
+    data       date          NOT NULL,
+    valor      numeric(12,2),
+    criado_em  timestamptz   NOT NULL DEFAULT now(),
+    CONSTRAINT veiculo_cuidado_feito_pkey PRIMARY KEY (id),
+    CONSTRAINT veiculo_cuidado_feito_cuidado_id_fkey FOREIGN KEY (cuidado_id)
+        REFERENCES monitoramento.veiculo_cuidado (id) ON DELETE CASCADE,
+    CONSTRAINT veiculo_cuidado_feito_valor_nao_negativo CHECK (valor >= 0)
+);
+CREATE INDEX IF NOT EXISTS ix_veiculo_cuidado_feito_cuidado ON monitoramento.veiculo_cuidado_feito (cuidado_id, data);
+
+INSERT INTO monitoramento.veiculo_cuidado_feito (cuidado_id, data)
+SELECT c.id, c.feito_em
+FROM monitoramento.veiculo_cuidado c
+WHERE c.feito_em IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM monitoramento.veiculo_cuidado_feito f WHERE f.cuidado_id = c.id);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON monitoramento.veiculo_cuidado_feito TO casa_app;
 COMMIT;
