@@ -67,11 +67,21 @@ public final class ArCondicionadoDtos {
             Double kwhHoje,
             @Schema(description = "Potência da etiqueta cadastrada, W (null = não cadastrada)") Double potenciaNominal,
             @Schema(description = "Potência que vale 100% do esforço, W: histórico de 30 dias ou a etiqueta (null = esforço pela temperatura)")
-            Double referencia) {
+            Double referencia,
+            @Schema(description = "Quando vai desligar sozinho (null = não programado)") LocalDateTime desligaEm,
+            @Schema(description = "Quando deveria ter desligado sozinho e não conseguiu (null = sem falha)") LocalDateTime naoDesligouEm,
+            @Schema(description = "Avisa quando passar destas horas ligado (null = não avisa)") Integer limiteLigadoHoras) {
 
         Aparelho comRegua(Double potenciaNominal, Double referencia) {
             return new Aparelho(aparelho, nome, modo, ligado, ajustado, ambiente, filtro, esforco, recebidoEm, desatualizado,
-                    desde, desdeAntes, minutosLigadoHoje, minutosNoMaximo, minutosSemConexao, potencia, kwhHoje, potenciaNominal, referencia);
+                    desde, desdeAntes, minutosLigadoHoje, minutosNoMaximo, minutosSemConexao, potencia, kwhHoje, potenciaNominal, referencia,
+                    desligaEm, naoDesligouEm, limiteLigadoHoras);
+        }
+
+        Aparelho comProgramacao(Programacao p) {
+            return new Aparelho(aparelho, nome, modo, ligado, ajustado, ambiente, filtro, esforco, recebidoEm, desatualizado,
+                    desde, desdeAntes, minutosLigadoHoje, minutosNoMaximo, minutosSemConexao, potencia, kwhHoje, potenciaNominal, referencia,
+                    p.desligaEm(), p.naoDesligouEm(), p.limiteLigadoHoras());
         }
     }
 
@@ -94,9 +104,23 @@ public final class ArCondicionadoDtos {
         public enum Acao { LIGAR, DESLIGAR, TEMPERATURA, MODO }
     }
 
+    @Schema(description = "Desligamento programado de um ar")
+    public record Desligamento(
+            @NotNull(message = COMANDO_PARA_OUTRO_APARELHO) @Pattern(regexp = CLIMA_DO_HA, message = COMANDO_PARA_OUTRO_APARELHO)
+            @Schema(example = "climate.ar_condicionado_quarto") String aparelho,
+            @Schema(description = "Daqui a quantas horas desligar: 1, 2, 4 ou 8; null cancela", example = "2") Integer horas) {
+    }
+
+    @Schema(description = "Horas ligado a partir das quais o ar vira aviso")
+    public record LimiteLigado(
+            @NotNull(message = COMANDO_PARA_OUTRO_APARELHO) @Pattern(regexp = CLIMA_DO_HA, message = COMANDO_PARA_OUTRO_APARELHO)
+            @Schema(example = "climate.ar_condicionado_quarto") String aparelho,
+            @Schema(description = "4, 6, 8, 10, 12, 16 ou 20; null não avisa", example = "16") Integer horas) {
+    }
+
     public enum Nivel { CRITICO, ATENCAO, AVISO }
 
-    public enum TipoAlerta { COMPRESSOR_NO_MAXIMO, AJUSTE_BAIXO, SEM_LEITURA, SEM_CONEXAO }
+    public enum TipoAlerta { COMPRESSOR_NO_MAXIMO, AJUSTE_BAIXO, SEM_LEITURA, SEM_CONEXAO, NAO_DESLIGOU, LIGADO_DEMAIS }
 
     public record Alerta(String aparelho, String nome, Nivel nivel, TipoAlerta tipo, String titulo, String detalhe,
                          LocalDateTime desde) {

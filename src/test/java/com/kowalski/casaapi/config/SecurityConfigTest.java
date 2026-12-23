@@ -90,6 +90,7 @@ class SecurityConfigTest {
     @MockitoBean VentilacaoService ventilacaoService;
     @MockitoBean com.kowalski.casaapi.arcondicionado.ArCondicionadoService arCondicionadoService;
     @MockitoBean com.kowalski.casaapi.arcondicionado.ControleDoAr controleDoAr;
+    @MockitoBean com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr programacaoDoAr;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
@@ -386,6 +387,17 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isForbidden());
         mvc.perform(put("/v1/ar-condicionado/potencia-nominal").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(etiqueta)).andExpect(status().isNoContent());
+        String horas = "{\"aparelho\":\"climate.quarto\",\"horas\":4}";
+        for (String programacao : new String[]{"/v1/ar-condicionado/desligar-em", "/v1/ar-condicionado/limite-ligado"}) {
+            mvc.perform(put(programacao).header("X-API-KEY", "chave-integracao")
+                    .contentType(MediaType.APPLICATION_JSON).content(horas)).andExpect(status().isForbidden());
+            mvc.perform(put(programacao).contentType(MediaType.APPLICATION_JSON).content(horas))
+                    .andExpect(status().isUnauthorized());
+            mvc.perform(put(programacao).header("Authorization", bearer(1L))
+                    .contentType(MediaType.APPLICATION_JSON).content(horas)).andExpect(status().isForbidden());
+            mvc.perform(put(programacao).header("Authorization", bearer(3L))
+                    .contentType(MediaType.APPLICATION_JSON).content(horas)).andExpect(status().isNoContent());
+        }
         String comando = "{\"aparelho\":\"climate.quarto\",\"acao\":\"LIGAR\"}";
         mvc.perform(post("/v1/ar-condicionado/comando").header("X-API-KEY", "chave-integracao")
                 .contentType(MediaType.APPLICATION_JSON).content(comando)).andExpect(status().isForbidden());

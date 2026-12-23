@@ -3,9 +3,11 @@ package com.kowalski.casaapi.arcondicionado;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Agora;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ComSol;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Comando;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Desligamento;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Dia;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Envio;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.Horas;
+import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.LimiteLigado;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.PotenciaNominal;
 import com.kowalski.casaapi.arcondicionado.ArCondicionadoDtos.ResumoDia;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +42,21 @@ interface ArCondicionadoControllerDoc {
     @ApiResponse(responseCode = "400", description = "Comando inválido ou recusado pelo ar")
     @ApiResponse(responseCode = "503", description = "Home Assistant fora do ar, sem HA_URL/HA_TOKEN ou token recusado")
     void comando(@Valid Comando comando);
+
+    @Operation(summary = "Programar ou cancelar o desligamento de um ar",
+            description = "Desliga daqui a 1, 2, 4 ou 8 horas, contadas de agora; horas null cancela. Só com o ar ligado. "
+                    + "Se o ar não obedecer em 10 minutos, vira o alerta NAO_DESLIGOU.")
+    @ApiResponse(responseCode = "204", description = "Programado ou cancelado")
+    @ApiResponse(responseCode = "400", description = "Aparelho inválido, horas fora das opções ou ar desligado")
+    @ApiResponse(responseCode = "503", description = "Sem leituras, monitoramento desligado ou banco indisponível")
+    void desligarEm(@Valid Desligamento desligamento);
+
+    @Operation(summary = "Avisar quando um ar ficar ligado demais",
+            description = "Alerta LIGADO_DEMAIS ao passar de 4, 6, 8, 10, 12, 16 ou 20 horas ligado; horas null não avisa.")
+    @ApiResponse(responseCode = "204", description = "Gravado")
+    @ApiResponse(responseCode = "400", description = "Aparelho inválido ou horas fora das opções")
+    @ApiResponse(responseCode = "503", description = "Banco do monitoramento indisponível")
+    void limiteLigado(@Valid LimiteLigado limite);
 
     @Operation(summary = "Ares agora", description = "Última leitura de cada aparelho, esforço do compressor e alertas.")
     @ApiResponse(responseCode = "200", description = "Situação atual")

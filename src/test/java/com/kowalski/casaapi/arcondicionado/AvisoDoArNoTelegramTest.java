@@ -109,6 +109,51 @@ class AvisoDoArNoTelegramTest {
         verify(telegram, never()).enviar(anyString(), anyString());
     }
 
+    static final Alerta LIGADO_DEMAIS = new Alerta("climate.quarto", "Quarto", Nivel.AVISO, TipoAlerta.LIGADO_DEMAIS,
+            "Quarto: ligado há 16h00", "Passou do limite.", LocalDateTime.of(2026, 12, 14, 13, 0));
+    static final Alerta NAO_DESLIGOU = new Alerta("climate.quarto", "Quarto", Nivel.CRITICO, TipoAlerta.NAO_DESLIGOU,
+            "Quarto: não desligou às 23:40", "Confira o aparelho.", LocalDateTime.of(2026, 12, 14, 23, 40));
+
+    static Agora quarto(String modo, boolean desatualizado, Alerta... alertas) {
+        long semConexao = "unavailable".equals(modo) ? 3 : 0;
+        LocalDateTime em = LocalDateTime.of(2026, 12, 14, 13, 0);
+        return new Agora(List.of(new ArCondicionadoDtos.Aparelho("climate.quarto", "Quarto", modo, Esforco.ligado(modo),
+                null, null, null, Esforco.SEM_DADOS, em, desatualizado, em, false, 0, 0, semConexao, null, null, null, null,
+                null, null, 16)), List.of(alertas));
+    }
+
+    @Test
+    void ligadoDemaisENaoDesligouVaoUmaVezCadaUm() {
+        when(ar.agora()).thenReturn(quarto("cool", false, NAO_DESLIGOU, LIGADO_DEMAIS));
+
+        aviso.avisar();
+        aviso.avisar();
+
+        verify(telegram).enviar("111", "⏰ Quarto: ligado há 16h00\n\nPassou do limite.");
+        verify(telegram).enviar("111", "⚠️ Quarto: não desligou às 23:40\n\nConfira o aparelho.");
+        verify(telegram, times(2)).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void quedaDeConexaoOuDeLeituraNaoRepeteOAvisoDeLigadoDemais() {
+        when(ar.agora()).thenReturn(quarto("cool", false, LIGADO_DEMAIS), quarto("unavailable", false),
+                quarto("cool", true), quarto("cool", false, LIGADO_DEMAIS));
+
+        for (int i = 0; i < 4; i++) aviso.avisar();
+
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void ligadoDemaisAvisaDeNovoDepoisDeDesligarELigar() {
+        when(ar.agora()).thenReturn(quarto("cool", false, LIGADO_DEMAIS), quarto("off", false),
+                quarto("cool", false, LIGADO_DEMAIS));
+
+        for (int i = 0; i < 3; i++) aviso.avisar();
+
+        verify(telegram, times(2)).enviar(anyString(), anyString());
+    }
+
     @Test
     void falhaNoEnvioTentaDeNovoNaProximaVolta() {
         when(ar.agora()).thenReturn(com(QUARTO_NO_MAXIMO));

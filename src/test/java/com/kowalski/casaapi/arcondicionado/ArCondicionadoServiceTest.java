@@ -46,11 +46,12 @@ class ArCondicionadoServiceTest {
     private static final String QUARTO = "climate.ar_condicionado_quarto";
 
     private final ArCondicionadoRepository repository = mock(ArCondicionadoRepository.class);
+    private final ProgramacaoDoArRepository programacoes = mock(ProgramacaoDoArRepository.class);
     private final GeracaoService geracao = mock(GeracaoService.class);
     private final Clock relogio = Clock.fixed(AGORA.atZone(RelogioConfig.FUSO_DA_CASA).toInstant(), RelogioConfig.FUSO_DA_CASA);
 
     private ArCondicionadoService service(boolean habilitado) {
-        return new ArCondicionadoService(repository, geracao,
+        return new ArCondicionadoService(repository, programacoes, geracao,
                 new MonitorProperties(habilitado, 90, null, null, null, null, null, null, null), relogio);
     }
 
@@ -196,7 +197,7 @@ class ArCondicionadoServiceTest {
             Clock c = mock(Clock.class);
             when(c.getZone()).thenReturn(RelogioConfig.FUSO_DA_CASA);
             when(c.instant()).thenAnswer(_ -> agora[0].atZone(RelogioConfig.FUSO_DA_CASA).toInstant());
-            return new ArCondicionadoService(repository, geracao,
+            return new ArCondicionadoService(repository, programacoes, geracao,
                     new MonitorProperties(true, 90, null, null, null, null, null, null, null), c);
         }
 
@@ -304,6 +305,23 @@ class ArCondicionadoServiceTest {
             assertThat(r.aparelhos().getFirst().minutosNoMaximo()).isEqualTo(91);
             assertThat(r.alertas()).extracting(ArCondicionadoDtos.Alerta::tipo)
                     .containsExactly(TipoAlerta.COMPRESSOR_NO_MAXIMO, TipoAlerta.AJUSTE_BAIXO);
+        }
+
+        @Test
+        void cadaArTrazASuaProgramacaoEQuemNaoTemFicaSemValor() {
+            LocalDateTime em = AGORA.withSecond(0);
+            when(repository.minutos(any(), any())).thenReturn(List.of(
+                    new Minuto(em, em, leitura(QUARTO, "Quarto", "cool", 24.0, 24.0, null)),
+                    new Minuto(em, em, leitura("climate.sala", "Sala", "cool", 24.0, 24.0, null))));
+            when(programacoes.todas()).thenReturn(List.of(new Programacao(QUARTO, em.plusHours(2), null, false, 16)));
+
+            Agora r = service.agora();
+
+            assertThat(r.aparelhos().getFirst().desligaEm()).isEqualTo(em.plusHours(2));
+            assertThat(r.aparelhos().getFirst().limiteLigadoHoras()).isEqualTo(16);
+            assertThat(r.aparelhos().getLast().desligaEm()).isNull();
+            assertThat(r.aparelhos().getLast().limiteLigadoHoras()).isNull();
+            verify(programacoes).criarTabela();
         }
     }
 

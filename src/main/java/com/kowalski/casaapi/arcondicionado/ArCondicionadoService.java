@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -55,16 +57,21 @@ public class ArCondicionadoService {
     private final AtomicInteger versaoDaRegua = new AtomicInteger();
 
     private final ArCondicionadoRepository repository;
+    private final ProgramacaoDoArRepository programacoes;
     private final GeracaoService geracao;
     private final MonitorProperties props;
     private final Clock relogio;
     private final TabelasDoMonitor tabelas;
 
-    public ArCondicionadoService(ArCondicionadoRepository repository, GeracaoService geracao, MonitorProperties props,
-                                 Clock relogio) {
+    public ArCondicionadoService(ArCondicionadoRepository repository, ProgramacaoDoArRepository programacoes,
+                                 GeracaoService geracao, MonitorProperties props, Clock relogio) {
         this.repository = repository;
+        this.programacoes = programacoes;
         this.geracao = geracao;
-        this.tabelas = new TabelasDoMonitor("ar-condicionado", repository::criarTabela);
+        this.tabelas = new TabelasDoMonitor("ar-condicionado", () -> {
+            repository.criarTabela();
+            programacoes.criarTabela();
+        });
         this.props = props;
         this.relogio = relogio;
     }
@@ -117,8 +124,12 @@ public class ArCondicionadoService {
                         "Nenhuma leitura do ar-condicionado ainda (o Home Assistant envia a cada minuto)", null);
             }
             Regua r = regua();
+            Map<String, Programacao> programadas = programacoes.todas().stream()
+                    .collect(Collectors.toMap(Programacao::aparelho, Function.identity()));
             List<Aparelho> aparelhos = AnaliseDoAr.aparelhos(minutos, agora).stream()
-                    .map(a -> a.comRegua(r.nominais().get(a.aparelho()), r.referencias().get(a.aparelho()))).toList();
+                    .map(a -> a.comRegua(r.nominais().get(a.aparelho()), r.referencias().get(a.aparelho())))
+                    .map(a -> programadas.containsKey(a.aparelho()) ? a.comProgramacao(programadas.get(a.aparelho())) : a)
+                    .toList();
             return new Agora(aparelhos, AnaliseDoAr.alertas(aparelhos, agora));
         });
     }

@@ -85,9 +85,9 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `HA_DATASOURCE_URL` | sim, para a geração solar | vazio | JDBC do banco do histórico (recorder) do Home Assistant, ex.: `jdbc:mariadb://mariadb:3306/homeassistantdb`. A geração solar do dia e do mês é lida de lá (leituras dos últimos 25 dias e estatísticas por hora, guardadas para sempre); os meses antes do HA vêm dos relatórios anuais do inversor importados (`POST /v1/geracao-solar/relatorio-anual`). Vazia, as telas de geração respondem 503 |
 | `HA_DATASOURCE_USERNAME` / `HA_DATASOURCE_PASSWORD` | sim, com a URL | — | Usuário só com `SELECT` nas tabelas do recorder (`casa_ha` no compose) e a senha dele |
 | `HA_URL` | sim, para os comandos dos ares | vazio | Endereço da API REST do Home Assistant, ex.: `http://host.docker.internal:8123` (o HA roda na rede do host) |
-| `HA_TOKEN` | sim, com a URL | vazio | Token de longa duração do HA (Perfil → Segurança). Vazio (ou sem `HA_URL`), `POST /v1/ar-condicionado/comando` responde 503 |
+| `HA_TOKEN` | sim, com a URL | vazio | Token de longa duração do HA (Perfil → Segurança). Vazio (ou sem `HA_URL`), `POST /v1/ar-condicionado/comando` responde 503 e o desligamento programado dos ares falha |
 | `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
-| `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) |
+| `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) e o desligamento programado dos ares: programar responde 503, cancelar continua valendo |
 | `MONITOR_COLETA_CRON` | não | `0 * * * * *` | Quando coletar (cron do Spring, com segundos): a cada minuto |
 | `MONITOR_RETENCAO_DIAS` | não | `365` | Amostras mais antigas são apagadas todo dia às 03:15 |
 | `MONITOR_SYS_PATH` | não | `/sys` | `/sys` do host (no container, `/host/sys`; sem ele a rede mostra só a do container) |
@@ -100,7 +100,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
 | `PIHOLE_URL` | não | vazio | Endereço do Pi-hole (versão 6), sem `/api`. No servidor, `http://host.docker.internal` (o Pi-hole roda no host, na porta 80; o container precisa de `extra_hosts: host.docker.internal:host-gateway`). Vazio desliga a aba Pi-hole (as rotas respondem 503) |
 | `PIHOLE_SENHA` | com a URL | vazio | Senha de aplicativo do Pi-hole (Settings → Web interface / API → Configure app password), no `.env`. A API entra uma vez, reaproveita a sessão e entra de novo quando ela expira; com a senha recusada, espera 1 minuto antes de tentar de novo |
-| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda e o do ar-condicionado no máximo (o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
+| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda e os do ar-condicionado (no máximo, não desligou, ligado demais; o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
 | `AGENDA_ALERTAS_CRON` | não | `0 */5 * * * *` | A cada quanto a API procura alertas da agenda para mandar |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | não | vazio | Credencial OAuth do tipo **App para computador** de um projeto do Google Cloud com a API do Google Agenda ligada (app publicado em produção, senão o Google corta o acesso a cada 7 dias). Vazias desligam o Google Agenda |
 | `GOOGLE_CHAVE_TOKENS` | com o Google | vazio | Chave que cifra o acesso de cada usuário ao Google no banco: 32 bytes em base64 (`openssl rand -base64 32`). Trocar a chave obriga todos a conectar de novo |
@@ -528,10 +528,12 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/servidor/ventilacao` | Ventoinhas agora: tomada, temperaturas e limites que o HA usa, desde quando e tempo ligadas hoje |
 | | `GET /v1/servidor/ventilacao/dia?data` · `GET /v1/servidor/ventilacao/dias?de&ate` | Um ponto por minuto e períodos ligadas · tempo ligadas por dia |
 | | `POST /v1/servidor/ventilacao` | Grava a leitura do minuto (Home Assistant, `X-API-KEY`; tabela `amostra_ventilacao`) |
-| Ar-condicionado (só `ADMIN`) | `GET /v1/ar-condicionado` | Cada ar agora: modo, ajustado, ambiente, filtro, esforço do compressor (potência sobre a referência do ar: o percentil 95 dos minutos ligado nos últimos 30 dias, a partir de 10 h medidas, ou a potência da etiqueta; ≥ 80% máximo, ≥ 40% médio. Sem referência, pela distância entre ambiente e ajustado), minutos seguidos no máximo e há quanto tempo está no estado atual (queda de conexão no meio não conta como mudança) e alertas (no máximo há 1 h, ajuste abaixo de 24 °C, sem conexão há 15 min, sem leitura). O "no máximo há 1 h" também vai pelo Telegram aos admins, uma vez por vez que o ar entra no máximo (`AvisoDoArNoTelegram`, a cada 5 min) |
+| Ar-condicionado (só `ADMIN`) | `GET /v1/ar-condicionado` | Cada ar agora: modo, ajustado, ambiente, filtro, esforço do compressor (potência sobre a referência do ar: o percentil 95 dos minutos ligado nos últimos 30 dias, a partir de 10 h medidas, ou a potência da etiqueta; ≥ 80% máximo, ≥ 40% médio. Sem referência, pela distância entre ambiente e ajustado), minutos seguidos no máximo e há quanto tempo está no estado atual (queda de conexão no meio não conta como mudança) e alertas (no máximo há 1 h, ajuste abaixo de 24 °C, sem conexão há 15 min, sem leitura, não desligou na hora programada, ligado além do limite escolhido), a hora de desligar sozinho (`desligaEm`), a que falhou (`naoDesligouEm`) e o limite (`limiteLigadoHoras`). "No máximo há 1 h", "não desligou" e "ligado além do limite" também vão pelo Telegram aos admins, uma vez por ocorrência (`AvisoDoArNoTelegram`, a cada 5 min) |
 | | `GET /v1/ar-condicionado/dia?data` · `GET /v1/ar-condicionado/dias?de&ate` · `GET /v1/ar-condicionado/horas?de&ate` · `GET /v1/ar-condicionado/sol?de&ate` | Por aparelho: um ponto por minuto e períodos no máximo · minutos ligado, no máximo e sem potência medida por dia · % ligado em cada hora · consumo e a parte dele que cabe na geração solar da mesma hora, só nas horas com geração registrada (padrão: 30 dias) |
 | | `PUT /v1/ar-condicionado/potencia-nominal` | Potência da etiqueta de um ar (`{aparelho, watts}`, 100 a 20.000 W; `null` apaga), gravada em `ar_condicionado_aparelho` no MariaDB do monitoramento |
 | | `POST /v1/ar-condicionado/comando` | Manda um comando a um ar pelo Home Assistant (`climate.turn_on`/`turn_off`/`set_temperature`/`set_hvac_mode`): `{aparelho, acao: LIGAR\|DESLIGAR\|TEMPERATURA\|MODO, temperatura (16 a 30 °C), modo (cool, heat, dry, fan_only, heat_cool, auto)}`. Só `ADMIN` (a `X-API-KEY` não serve). Espera o HA até 30 s; comando recusado pelo ar dá 400, HA fora do ar, sem `HA_URL`/`HA_TOKEN` ou token recusado dá 503 |
+| | `PUT /v1/ar-condicionado/desligar-em` | Desliga o ar sozinho daqui a 1, 2, 4 ou 8 h (`{aparelho, horas}`; `null` cancela), só com o ar ligado. A API confere a cada minuto (`ProgramacaoDoAr`) e manda o comando pelo Home Assistant; se o ar não obedecer em 10 min, ou se a API ficar mais de 1 h fora na hora marcada, vira o alerta `NAO_DESLIGOU`. Ar desligado antes por qualquer meio apaga a programação |
+| | `PUT /v1/ar-condicionado/limite-ligado` | Avisa quando o ar passar de 4, 6, 8, 10, 12, 16 ou 20 h ligado (`{aparelho, horas}`; `null` não avisa). Não avisa com desligamento programado. Os dois ficam em `ar_condicionado_programacao`, criada pela API no MariaDB do monitoramento |
 | | `POST /v1/ar-condicionado` | Grava as leituras do minuto, uma por aparelho (Home Assistant, `X-API-KEY`; tabela `amostra_ar_condicionado` no MariaDB do monitoramento) |
 | | `GET /v1/servidor/internet` | Internet agora (internet.json) e o último teste de velocidade |
 | | `GET /v1/servidor/internet/dia?data` · `GET /v1/servidor/internet/dias?de&ate` | Série do dia e resumo · resumo por dia (até 366 dias) |
@@ -630,6 +632,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.6.0 — 23/12/2026
+
+O ar-condicionado agora pode ser programado para desligar sozinho e avisa quando não desliga na hora ou fica ligado além do limite escolhido.
+
+- Endpoint PUT /v1/ar-condicionado/desligar-em: programa o desligamento de um ar ligado para daqui a 1, 2, 4 ou 8 horas; `horas` null cancela. Programar exige o monitoramento ligado (`MONITOR_HABILITADO`)
+- Endpoint PUT /v1/ar-condicionado/limite-ligado: define o aviso para o ar que passar de 4, 6, 8, 10, 12, 16 ou 20 horas ligado; `horas` null não avisa
+- Verificação a cada minuto dos desligamentos programados, com novas tentativas por 10 minutos se o ar não obedecer; a programação é encerrada quando o ar aparece desligado
+- Novo alerta crítico NAO_DESLIGOU, quando o ar não desliga na hora programada, e novo aviso LIGADO_DEMAIS, que não aparece se já houver desligamento programado
+- Avisos no Telegram dos administradores também para NAO_DESLIGOU e LIGADO_DEMAIS, sem repetir o de ligado demais após queda de conexão ou falta de leitura
+- Campos `desligaEm`, `naoDesligouEm` e `limiteLigadoHoras` em cada aparelho de GET /v1/ar-condicionado
+- Nova tabela `ar_condicionado_programacao` no banco do monitoramento, criada automaticamente pela aplicação
+- Nova configuração opcional `ar-condicionado.desligar-cron` para a frequência da verificação (padrão: a cada minuto)
 
 ### 12.5.0 — 23/12/2026
 
