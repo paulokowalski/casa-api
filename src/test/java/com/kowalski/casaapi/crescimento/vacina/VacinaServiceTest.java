@@ -64,12 +64,14 @@ class VacinaServiceTest {
         Map<String, DoseResponse> d = doses(r);
         assertThat(d.get("bcg").situacao()).isEqualTo(SituacaoVacina.APLICADA);
         assertThat(d.get("penta1").situacao()).isEqualTo(SituacaoVacina.ATRASADA);
-        assertThat(d.get("penta3").situacao()).isEqualTo(SituacaoVacina.TOMAR_AGORA);
-        assertThat(d.get("covid2").situacao()).isEqualTo(SituacaoVacina.PROXIMA);
+        assertThat(d.get("penta3").situacao()).isEqualTo(SituacaoVacina.FUTURA);
+        assertThat(d.get("penta3").aguardaAnterior()).isTrue();
+        assertThat(d.get("covid1").situacao()).isEqualTo(SituacaoVacina.TOMAR_AGORA);
+        assertThat(d.get("covid2").aguardaAnterior()).isTrue();
         assertThat(d.get("fa1").situacao()).isEqualTo(SituacaoVacina.FUTURA);
         assertThat(d.get("rota2").situacao()).isEqualTo(SituacaoVacina.ATRASADA);
-        assertThat(d.get("rota2").dataLimite()).isEqualTo(NASC.plusDays(239));
-        assertThat(doses(VacinaService.montar(crianca(), List.of(), NASC.plusDays(240))).get("rota2").situacao())
+        assertThat(d.get("rota2").dataLimite()).isEqualTo(NASC.plusMonths(24).minusDays(1));
+        assertThat(doses(VacinaService.montar(crianca(), List.of(), NASC.plusMonths(24))).get("rota2").situacao())
                 .isEqualTo(SituacaoVacina.PRAZO_ENCERRADO);
         assertThat(r.aplicadas()).isEqualTo(3);
         assertThat(r.proximaData()).isEqualTo(NASC.plusMonths(2));
@@ -77,6 +79,46 @@ class VacinaServiceTest {
         assertThat(r.grupos().get(0).rotulo()).isEqualTo("Ao nascer");
         assertThat(VacinaService.rotulo(48)).isEqualTo("4 anos");
         assertThat(VacinaService.rotulo(15)).isEqualTo("15 meses");
+    }
+
+    @Test
+    void doseQueAguardaAAnteriorNaoContaComoPendente() {
+        LocalDate hoje = NASC.plusMonths(3);
+        List<VacinaAplicada> semAPenta1 = CatalogoVacinas.DOSES.stream().filter(d -> d.meses() < 3 && !d.id().equals("penta1"))
+                .map(d -> aplicada(d.id(), NASC.plusMonths(d.meses()))).toList();
+
+        VacinasResponse r = VacinaService.montar(crianca(), semAPenta1, hoje);
+
+        assertThat(doses(r).get("penta2").aguardaAnterior()).isTrue();
+        assertThat(r.pendentes()).isEqualTo(2);
+    }
+
+    @Test
+    void proximaDataPulaADoseQueAguardaMesmoQuandoElaTemAMenorData() {
+        LocalDate primeiraTarde = NASC.plusMonths(5);
+        LocalDate hoje = primeiraTarde.plusDays(70);
+        List<VacinaAplicada> semASegundaEATerceiraPenta = CatalogoVacinas.DOSES.stream()
+                .filter(d -> !List.of("penta2", "penta3").contains(d.id()))
+                .map(d -> aplicada(d.id(), d.id().equals("penta1") ? primeiraTarde : NASC.plusMonths(d.meses()))).toList();
+
+        VacinasResponse r = VacinaService.montar(crianca(), semASegundaEATerceiraPenta, hoje);
+
+        DoseResponse terceira = doses(r).get("penta3");
+        assertThat(terceira.aguardaAnterior()).isTrue();
+        assertThat(terceira.dataPrevista()).isBefore(primeiraTarde.plusDays(60));
+        assertThat(r.pendentes()).isEqualTo(1);
+        assertThat(r.proximaData()).isEqualTo(primeiraTarde.plusDays(60));
+    }
+
+    @Test
+    void aplicarDevolveADoseComOMesmoCalculoDaCarteira() {
+        prepararGravacao();
+
+        DoseResponse r = service.aplicar(criancaId, "rota1", new VacinaInput(HOJE, "L9", null));
+
+        assertThat(r.dataLimite()).isEqualTo(NASC.plusMonths(12).minusDays(1));
+        assertThat(r.aplicadaEm()).isEqualTo(HOJE);
+        assertThat(r.explicacao()).isNull();
     }
 
     @Test
@@ -91,6 +133,33 @@ class VacinaServiceTest {
         assertThat(ag).anyMatch(x -> x.tipo() == TipoCompromisso.CONSULTA && x.dias() == 15);
         assertThat(ag).anyMatch(x -> x.tipo() == TipoCompromisso.MESVERSARIO && x.referencias().equals(List.of("mes-7")));
         assertThat(ag).noneMatch(x -> x.referencias().contains("fa1"));
+    }
+
+    @Test
+    void agendaSeparaAsAtrasadasDasDeTomarAgora() {
+        LocalDate hoje = NASC.plusMonths(2).plusDays(10);
+        Crianca c = crianca();
+        List<DoseResponse> doses = doses(VacinaService.montar(c, List.of(), hoje)).values().stream().toList();
+
+        var vacinas = AgendaService.montar(c, doses, null, hoje).stream().filter(x -> x.tipo() == TipoCompromisso.VACINA).toList();
+
+        assertThat(vacinas.get(0).atrasado()).isTrue();
+        assertThat(vacinas.get(0).data()).isEqualTo(NASC);
+        assertThat(vacinas.get(0).referencias()).containsExactly("bcg");
+        assertThat(vacinas.get(1).atrasado()).isFalse();
+        assertThat(vacinas.get(1).data()).isEqualTo(NASC.plusMonths(2));
+        assertThat(vacinas.get(1).dias()).isEqualTo(-10);
+        assertThat(vacinas.get(1).referencias()).containsExactlyInAnyOrder("penta1", "vip1", "pneumo1", "rota1");
+    }
+
+    @Test
+    void agendaDeixaDeForaADoseQueAguardaAAnterior() {
+        LocalDate hoje = NASC.plusMonths(3).plusDays(5);
+        Crianca c = crianca();
+        List<DoseResponse> doses = doses(VacinaService.montar(c, List.of(), hoje)).values().stream().toList();
+
+        assertThat(AgendaService.montar(c, doses, null, hoje)).flatExtracting(x -> x.referencias())
+                .contains("penta1", "menc1").doesNotContain("penta2", "vip2", "rota2", "menc2");
     }
 
     static final LocalDate HOJE = LocalDate.of(2026, 11, 23);

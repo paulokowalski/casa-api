@@ -343,7 +343,7 @@ ela traz sozinha:
 
 **Alertas no Telegram:** cada usuário informa o id do próprio chat (e manda `/start` ao bot); com `TELEGRAM_TOKEN`
 configurado, a API procura alertas a cada 5 minutos (`AlertasDaAgenda`). O compromisso avisa conforme o alerta
-escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h); vacinas e mêsversários, no dia. Os
+escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h); vacinas, 7 dias antes e no dia (8h); mêsversários, no dia. Os
 cuidados dos carros avisam os administradores 30 dias antes, 7 dias antes e no dia (8h), e a revisão também quando está
 perto pela quilometragem e quando passa dela (`AvisosDoCuidado`); a placa e a quilometragem não vão. O
 compromisso com hora antes das 9h e alerta "no dia" avisa 1 h antes dele. Cada
@@ -417,7 +417,7 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `PUT/DELETE criancas/{id}/album/{chave}`, `POST criancas/{id}/album/especiais` | Guardar fotos num lugar do álbum (`nascimento`, `mes-3`, `ano-1`, `primeira-sorriso`...) |
 | `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
 | `GET criancas/{id}/vacinas`, `PUT/DELETE criancas/{id}/vacinas/{vacinaId}`, `POST criancas/{id}/vacinas/extras` | Carteira de vacinação (calendário do SUS) e vacinas extras |
-| `GET criancas/{id}/agenda` | Vacinas atrasadas e dos próximos 60 dias, retorno marcado e próximo mêsversário |
+| `GET criancas/{id}/agenda` | Vacinas atrasadas (mais de 30 dias da data), as de tomar agora e as dos próximos 60 dias, retorno marcado e próximo mêsversário |
 | `GET/POST criancas/{id}/exames` (multipart: `arquivo`, `titulo`, `data`, `observacao`), `PUT/DELETE criancas/{id}/exames/{exameId}` | Exames (PDF ou imagem) |
 | `GET criancas/{id}/exames/{exameId}/arquivo` | O arquivo do exame (exige login e ser da família) |
 
@@ -430,6 +430,12 @@ informadas num registro viram uma medição com percentil. Os mêsversários seg
 **Marcos e vacinas:** os catálogos ficam no código (`CatalogoMarcos`, `CatalogoVacinas`, com versão); o banco guarda
 só o que foi registrado, pelo id do catálogo, que nunca deve ser reaproveitado com outro sentido. Marcos usam a idade
 corrigida dos prematuros; vacinas, a idade real. Script: `db/crescimento/V3__marcos_e_vacinas.sql`.
+
+**Datas das vacinas** (`CalculoDasDoses`): o catálogo segue o calendário do SUS de 2026 até 6 anos, com a idade máxima e o
+intervalo mínimo de cada dose. Dose tomada depois da idade certa empurra a seguinte pelo intervalo (`explicacao` diz o motivo).
+Se a anterior venceu sem registro, a seguinte fica `aguardaAnterior`: sem data conhecida, fora da agenda e dos avisos, mas pode
+ser registrada. Dose anterior com prazo encerrado não segura a seguinte. Vacina só é `ATRASADA` depois de 30 dias da data; até
+lá é `TOMAR_AGORA`. Gripe registrada nas vacinas extras (nome com "gripe" ou "influenza") ocupa a próxima dose de gripe livre.
 
 **Exames:** PDF, JPG ou PNG até 25 MB, com nome, data e observação. O tipo é conferido pelo conteúdo (não pelo nome);
 imagens são regravadas em JPEG, endireitadas e **sem metadados** (GPS); PDFs ficam como vieram. Os arquivos ficam no
@@ -639,6 +645,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.9.0 — 23/12/2026
+
+A carteira de vacinas passa a seguir o calendário do SUS de 2026 até os 6 anos, recalcula as datas pelo intervalo desde a dose anterior e avisa 7 dias antes de cada vacina.
+
+- Catálogo de vacinas atualizado para o Calendário Nacional de 2026 (`pni-2026.10`), agora até os 6 anos, com o 2º reforço da VIP aos 4 anos e as doses anuais da gripe dos 18 aos 66 meses
+- Data prevista de cada dose calculada pela idade e pelo intervalo mínimo desde a dose anterior: dose tomada com atraso empurra as seguintes
+- Idade máxima por dose nas vacinas que têm limite (antes só no rotavírus, cujos prazos também mudaram); depois dela a dose aparece como `PRAZO_ENCERRADO`
+- Novos campos `explicacao` e `aguardaAnterior` nas doses devolvidas pela API: de onde vem a data e se a dose ainda depende de uma anterior vencida sem registro
+- Doses que aguardam a anterior deixam de contar como pendentes, de definir a próxima data e de aparecer na agenda
+- Vacina da gripe registrada em "Outras vacinas" passa a ocupar a dose de gripe correspondente da carteira, por ordem de data
+- Novo aviso no Telegram 7 dias antes da vacina, às 8h e com a data, além do aviso no dia
+- Agenda do Crescimento separa as vacinas atrasadas das de tomar agora e só marca como atrasada depois de 30 dias da data prevista
 
 ### 12.8.0 — 23/12/2026
 

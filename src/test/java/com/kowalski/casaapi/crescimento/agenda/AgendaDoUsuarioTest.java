@@ -41,7 +41,7 @@ class AgendaDoUsuarioTest {
     }
 
     static DoseResponse dose(String vacina, LocalDate prevista, SituacaoVacina situacao) {
-        return new DoseResponse(UUID.randomUUID().toString(), vacina, "1ª dose", 6, prevista, null, situacao, null, null, null);
+        return new DoseResponse(UUID.randomUUID().toString(), vacina, "1ª dose", 6, prevista, null, situacao, null, null, null, null, false);
     }
 
     @Test
@@ -65,6 +65,22 @@ class AgendaDoUsuarioTest {
                 tuple(TipoCompromisso.CONSULTA, LocalDate.of(2026, 12, 31)));
         assertThat(r.get(1).titulo()).isEqualTo("2 vacinas");
         assertThat(r.get(1).detalhe()).contains("Gripe", "Hepatite A");
+    }
+
+    @Test
+    void vacinaDoPeriodoSoFicaAtrasadaDepoisDaToleranciaESemAsQueAguardam() {
+        Crianca c = crianca("João", LocalDate.of(2026, 6, 10));
+        DoseResponse aguarda = new DoseResponse("penta2", "Penta", "2ª dose", 4, LocalDate.of(2026, 12, 20), null,
+                SituacaoVacina.FUTURA, null, null, null, "60 dias depois da dose anterior", true);
+        List<DoseResponse> doses = List.of(
+                dose("Hepatite A", LocalDate.of(2026, 10, 20), SituacaoVacina.ATRASADA),
+                dose("Pólio", LocalDate.of(2026, 12, 1), SituacaoVacina.TOMAR_AGORA), aguarda);
+
+        List<Compromisso> r = AgendaService.noPeriodo(c, doses, List.of(), LocalDate.of(2026, 10, 1), ATE, HOJE).stream()
+                .filter(x -> x.tipo() == TipoCompromisso.VACINA).toList();
+
+        assertThat(r).extracting(Compromisso::titulo, Compromisso::atrasado)
+                .containsExactly(tuple("Vacina: Hepatite A", true), tuple("Vacina: Pólio", false));
     }
 
     @Test

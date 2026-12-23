@@ -16,13 +16,12 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class VacinaService {
 
-    static final int DIAS_TOLERANCIA = 30;
-    static final int DIAS_PROXIMA = 30;
     private static final SecureRandom ALEATORIO = new SecureRandom();
 
     private final VacinaAplicadaRepository repositorio;
@@ -42,7 +41,8 @@ public class VacinaService {
         Dose dose = CatalogoVacinas.dose(vacinaId).orElseThrow(() -> new NaoEncontradoException("Vacina desconhecida: " + vacinaId));
         VacinaAplicada v = gravar(c, vacinaId, null, dados == null ? null : dados.aplicadaEm(), dados == null ? null : dados.lote(),
                 dados == null ? null : dados.local());
-        return dose(c, dose, v, LocalDate.now(relogio));
+        List<VacinaAplicada> aplicadas = Stream.concat(Stream.of(v), repositorio.findByCriancaId(criancaId).stream()).toList();
+        return new CalculoDasDoses(c.getNascimento(), aplicadas, LocalDate.now(relogio)).dose(dose);
     }
 
     @Transactional
@@ -51,7 +51,7 @@ public class VacinaService {
         String nome = dados.nome();
         byte[] b = new byte[5];
         ALEATORIO.nextBytes(b);
-        VacinaAplicada v = gravar(c, "extra-" + HexFormat.of().formatHex(b), nome, dados.aplicadaEm(), dados.lote(), dados.local());
+        VacinaAplicada v = gravar(c, CalculoDasDoses.PREFIXO_EXTRA + HexFormat.of().formatHex(b), nome, dados.aplicadaEm(), dados.lote(), dados.local());
         return extra(v);
     }
 
@@ -74,9 +74,8 @@ public class VacinaService {
     }
 
     public static VacinasResponse montar(Crianca c, List<VacinaAplicada> aplicadas, LocalDate hoje) {
-        Map<String, VacinaAplicada> porId = aplicadas.stream().collect(Collectors.toMap(VacinaAplicada::getVacinaId, v -> v, (a, b) -> a));
-        Map<Integer, List<DoseResponse>> porIdade = new TreeMap<>();
-        for (Dose d : CatalogoVacinas.DOSES) porIdade.computeIfAbsent(d.meses(), k -> new ArrayList<>()).add(dose(c, d, porId.get(d.id()), hoje));
+        Map<Integer, List<DoseResponse>> porIdade = new CalculoDasDoses(c.getNascimento(), aplicadas, hoje).todas().stream()
+                .collect(Collectors.groupingBy(DoseResponse::idadeMeses, TreeMap::new, Collectors.toList()));
         List<GrupoResponse> grupos = new ArrayList<>();
         int feitas = 0, pendentes = 0;
         LocalDate proxima = null;
@@ -85,28 +84,16 @@ public class VacinaService {
             for (DoseResponse d : e.getValue()) {
                 if (d.situacao() == SituacaoVacina.APLICADA) ok++;
                 else if (d.situacao() == SituacaoVacina.TOMAR_AGORA || d.situacao() == SituacaoVacina.ATRASADA) pendentes++;
-                if (d.situacao() != SituacaoVacina.APLICADA && d.situacao() != SituacaoVacina.PRAZO_ENCERRADO
+                if (d.situacao() != SituacaoVacina.APLICADA && d.situacao() != SituacaoVacina.PRAZO_ENCERRADO && !d.aguardaAnterior()
                         && (proxima == null || d.dataPrevista().isBefore(proxima))) proxima = d.dataPrevista();
             }
             feitas += ok;
             grupos.add(new GrupoResponse(e.getKey(), rotulo(e.getKey()), c.getNascimento().plusMonths(e.getKey()), ok, e.getValue().size(), e.getValue()));
         }
-        List<ExtraResponse> extras = aplicadas.stream().filter(v -> v.getVacinaId().startsWith("extra-"))
+        List<ExtraResponse> extras = aplicadas.stream().filter(v -> v.getVacinaId().startsWith(CalculoDasDoses.PREFIXO_EXTRA))
                 .sorted(Comparator.comparing(VacinaAplicada::getAplicadaEm)).map(VacinaService::extra).toList();
         return new VacinasResponse(CatalogoVacinas.VERSAO, CatalogoVacinas.AVISO, feitas, CatalogoVacinas.DOSES.size(), pendentes,
                 proxima, grupos, extras);
-    }
-
-    static DoseResponse dose(Crianca c, Dose d, VacinaAplicada v, LocalDate hoje) {
-        LocalDate prevista = c.getNascimento().plusMonths(d.meses());
-        LocalDate limite = d.prazoMaximoDias() == null ? null : c.getNascimento().plusDays(d.prazoMaximoDias());
-        SituacaoVacina s;
-        if (v != null) s = SituacaoVacina.APLICADA;
-        else if (limite != null && hoje.isAfter(limite)) s = SituacaoVacina.PRAZO_ENCERRADO;
-        else if (!prevista.isAfter(hoje)) s = prevista.plusDays(DIAS_TOLERANCIA).isBefore(hoje) ? SituacaoVacina.ATRASADA : SituacaoVacina.TOMAR_AGORA;
-        else s = prevista.isAfter(hoje.plusDays(DIAS_PROXIMA)) ? SituacaoVacina.FUTURA : SituacaoVacina.PROXIMA;
-        return new DoseResponse(d.id(), d.vacina(), d.dose(), d.meses(), prevista, limite, s,
-                v == null ? null : v.getAplicadaEm(), v == null ? null : v.getLote(), v == null ? null : v.getLocal());
     }
 
     static String rotulo(int meses) {
@@ -118,9 +105,5 @@ public class VacinaService {
 
     private static ExtraResponse extra(VacinaAplicada v) {
         return new ExtraResponse(v.getVacinaId(), v.getNome(), v.getAplicadaEm(), v.getLote(), v.getLocal());
-    }
-
-    private static String vazioViraNulo(String s) {
-        return s == null || s.isBlank() ? null : s;
     }
 }

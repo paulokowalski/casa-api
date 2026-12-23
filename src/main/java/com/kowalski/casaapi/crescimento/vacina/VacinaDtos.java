@@ -53,13 +53,17 @@ public final class VacinaDtos {
         @Schema(description = "passou mais de 30 dias da data") ATRASADA,
         @Schema(description = "nos próximos 30 dias") PROXIMA,
         @Schema(description = "mais adiante") FUTURA,
-        @Schema(description = "passou da idade máxima (rotavírus); converse com a unidade de saúde") PRAZO_ENCERRADO
+        @Schema(description = "passou da idade máxima da dose; converse com a unidade de saúde") PRAZO_ENCERRADO
     }
 
     public record DoseResponse(String id, String vacina, String dose, int idadeMeses,
-                               @Schema(description = "Data recomendada (pela idade real)") LocalDate dataPrevista,
+                               @Schema(description = "Data recomendada: pela idade real e pelo intervalo desde a dose anterior") LocalDate dataPrevista,
                                @Schema(description = "Última data para aplicar, quando há limite") LocalDate dataLimite,
-                               SituacaoVacina situacao, LocalDate aplicadaEm, String lote, String local) {
+                               SituacaoVacina situacao, LocalDate aplicadaEm, String lote, String local,
+                               @Schema(description = "De onde vem a data, quando não é só a idade", example = "60 dias depois da dose anterior")
+                               String explicacao,
+                               @Schema(description = "A dose anterior venceu sem registro: a data desta ainda não é conhecida")
+                               boolean aguardaAnterior) {
     }
 
     @Schema(description = "Doses de uma idade (ex.: 2 meses)")
