@@ -100,6 +100,7 @@ class ContratoEndpointsTest {
     @MockitoBean RotasPassagemService rotasPassagemService;
     @MockitoBean PrecosService precosService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
+    @MockitoBean com.kowalski.casaapi.veiculo.CuidadoService cuidadoService;
     @MockitoBean com.kowalski.casaapi.crescimento.familia.FamiliaService familiaService;
     @MockitoBean com.kowalski.casaapi.crescimento.crianca.CriancaService criancaService;
     @MockitoBean com.kowalski.casaapi.crescimento.medida.MedicaoService medicaoService;
@@ -1384,9 +1385,22 @@ class ContratoEndpointsTest {
                     id, "Amarok", "005329-5", "2011-3", "VW - VolksWagen", "AMAROK", 2011, "Diesel", ficha,
                     new BigDecimal("59777.00"), "11/2026",
                     List.of(new com.kowalski.casaapi.veiculo.VeiculoDtos.PontoFipe("11/2026", new BigDecimal("59777.00"))),
-                    java.time.Instant.parse("2026-11-30T12:00:00Z"))));
+                    java.time.Instant.parse("2026-11-30T12:00:00Z"),
+                    new com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemResponse(id, 45000, LocalDate.of(2026, 12, 23), 900),
+                    List.of(new com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoResponse(id,
+                            com.kowalski.casaapi.veiculo.TipoDeCuidado.REVISAO, null, "Revisão", LocalDate.of(2027, 5, 15), 50000,
+                            LocalDate.of(2027, 6, 7), null, com.kowalski.casaapi.veiculo.SituacaoDoCuidado.EM_DIA)))));
 
             mvc.perform(get("/v1/veiculos")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].quilometragem.km").value(45000))
+                    .andExpect(jsonPath("$[0].quilometragem.data").value("2026-12-23"))
+                    .andExpect(jsonPath("$[0].quilometragem.kmPorMes").value(900))
+                    .andExpect(jsonPath("$[0].cuidados[0].tipo").value("REVISAO"))
+                    .andExpect(jsonPath("$[0].cuidados[0].titulo").value("Revisão"))
+                    .andExpect(jsonPath("$[0].cuidados[0].proximaData").value("2027-05-15"))
+                    .andExpect(jsonPath("$[0].cuidados[0].proximaKm").value(50000))
+                    .andExpect(jsonPath("$[0].cuidados[0].previsaoPorKm").value("2027-06-07"))
+                    .andExpect(jsonPath("$[0].cuidados[0].situacao").value("EM_DIA"))
                     .andExpect(jsonPath("$[0].id").value(id.toString()))
                     .andExpect(jsonPath("$[0].codigoFipe").value("005329-5"))
                     .andExpect(jsonPath("$[0].ficha.placa").value("ABC1D23"))
@@ -1425,6 +1439,82 @@ class ContratoEndpointsTest {
             verify(veiculoService).consultar("005329-5", "2011-3");
             mvc.perform(get("/v1/veiculos/fipe/marcas/59/modelos/5585/anos")).andExpect(status().isOk());
             verify(veiculoService).anos("59", "5585");
+        }
+    }
+
+    @Nested
+    class CuidadosDoCarro {
+
+        private final UUID carro = UUID.randomUUID();
+        private final UUID item = UUID.randomUUID();
+
+        @Test
+        void adicionarEAlterarDevolvem204() throws Exception {
+            String revisao = "{\"tipo\":\"REVISAO\",\"nome\":\"Troca de óleo\",\"proximaData\":\"2027-05-15\",\"proximaKm\":50000}";
+            var esperado = new com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoInput(
+                    com.kowalski.casaapi.veiculo.TipoDeCuidado.REVISAO, "Troca de óleo", LocalDate.of(2027, 5, 15), 50000);
+
+            mvc.perform(post("/v1/veiculos/" + carro + "/cuidados").contentType(JSON).content(revisao))
+                    .andExpect(status().isNoContent());
+            mvc.perform(put("/v1/veiculos/" + carro + "/cuidados/" + item).contentType(JSON).content(revisao))
+                    .andExpect(status().isNoContent());
+
+            verify(cuidadoService).adicionar(carro, esperado);
+            verify(cuidadoService).alterar(carro, item, esperado);
+        }
+
+        @Test
+        void marcarComoFeitoAceitaFicarSemProximaVez() throws Exception {
+            mvc.perform(post("/v1/veiculos/" + carro + "/cuidados/" + item + "/feito").contentType(JSON).content("{}"))
+                    .andExpect(status().isNoContent());
+
+            verify(cuidadoService).concluir(carro, item,
+                    new com.kowalski.casaapi.veiculo.CuidadoDtos.ProximaVezInput(null, null));
+        }
+
+        @Test
+        void excluirDevolve204() throws Exception {
+            mvc.perform(delete("/v1/veiculos/" + carro + "/cuidados/" + item)).andExpect(status().isNoContent());
+
+            verify(cuidadoService).remover(carro, item);
+        }
+
+        @Test
+        void quilometragemERegistradaEApagada() throws Exception {
+            mvc.perform(post("/v1/veiculos/" + carro + "/quilometragens").contentType(JSON).content("{\"km\":45000}"))
+                    .andExpect(status().isNoContent());
+            mvc.perform(delete("/v1/veiculos/" + carro + "/quilometragens/" + item)).andExpect(status().isNoContent());
+
+            verify(cuidadoService).registrarQuilometragem(carro, 45000);
+            verify(cuidadoService).apagarQuilometragem(carro, item);
+        }
+
+        @Test
+        void dadosInvalidosDao400SemChamarOServico() throws Exception {
+            mvc.perform(post("/v1/veiculos/" + carro + "/cuidados").contentType(JSON).content("{\"proximaData\":\"2027-05-15\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Escolha o tipo do cuidado"));
+            mvc.perform(put("/v1/veiculos/" + carro + "/cuidados/" + item).contentType(JSON)
+                            .content("{\"tipo\":\"REVISAO\",\"proximaKm\":0}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A próxima quilometragem precisa ser maior que zero"));
+            mvc.perform(post("/v1/veiculos/" + carro + "/cuidados/" + item + "/feito").contentType(JSON)
+                            .content("{\"proximaKm\":2000001}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A quilometragem pode ir até 2.000.000"));
+            mvc.perform(post("/v1/veiculos/" + carro + "/quilometragens").contentType(JSON).content("{}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Informe a quilometragem"));
+
+            verifyNoInteractions(cuidadoService);
+        }
+
+        @Test
+        void quilometragemMenorDa400ComAMensagem() throws Exception {
+            doThrow(new com.kowalski.casaapi.comum.RegraDeNegocioException("A quilometragem não pode ser menor"))
+                    .when(cuidadoService).registrarQuilometragem(carro, 10);
+
+            mvc.perform(post("/v1/veiculos/" + carro + "/quilometragens").contentType(JSON).content("{\"km\":10}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A quilometragem não pode ser menor"));
         }
     }
 

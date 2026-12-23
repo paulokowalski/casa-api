@@ -1,6 +1,9 @@
 package com.kowalski.casaapi.veiculo;
 
 import com.kowalski.casaapi.carro.ValorFipeDoMes;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.Acompanhamento;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoResponse;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.QuilometragemResponse;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
@@ -60,8 +63,9 @@ public final class VeiculoDtos {
             @Schema(description = "km/l na estrada", example = "12.3")
             @Positive(message = "O consumo na estrada precisa ser maior que zero")
             @Digits(integer = 3, fraction = 1, message = "Consumo na estrada inválido (ex.: 12,3)") BigDecimal consumoEstrada,
-            @Schema(example = "45000")
-            @PositiveOrZero(message = "A quilometragem não pode ser negativa") Integer quilometragem,
+            @Schema(description = "Última quilometragem; se mudar, vira um registro novo com a data de hoje", example = "45000")
+            @PositiveOrZero(message = "A quilometragem não pode ser negativa")
+            @Max(value = CuidadoDtos.KM_MAXIMO, message = CuidadoDtos.KM_ALTO_DEMAIS) Integer quilometragem,
             @Size(max = 500, message = "As observações podem ter até 500 letras") String observacoes) {
 
         static final FichaTecnica VAZIA = new FichaTecnica(null, null, null, null, null, null, null, null, null);
@@ -93,16 +97,20 @@ public final class VeiculoDtos {
             @Schema(description = "Último valor registrado (vazio = ainda sem histórico)") BigDecimal valorAtual,
             @Schema(description = "Mês do último valor (MM/AAAA)") String mesReferencia,
             @Schema(description = "Valores mês a mês, do mais antigo ao mais recente") List<PontoFipe> historico,
-            Instant atualizadoEm) {
+            Instant atualizadoEm,
+            @Schema(description = "Última quilometragem registrada (vazio = nunca informada)") QuilometragemResponse quilometragem,
+            @Schema(description = "Cuidados do carro, o que vence antes primeiro") List<CuidadoResponse> cuidados) {
 
-        static VeiculoResponse de(Veiculo v, List<PontoFipe> historico) {
+        static VeiculoResponse de(Veiculo v, List<PontoFipe> historico, Acompanhamento acompanhamento) {
+            var quilometragem = acompanhamento.quilometragem();
             var ultimo = historico.isEmpty() ? null : historico.getLast();
             var ficha = new FichaTecnica(v.getPlaca(), v.getCor(), v.getMotor(),
                     v.getPotenciaCv() == null ? null : v.getPotenciaCv().intValue(), v.getCambio(), v.getConsumoCidade(),
-                    v.getConsumoEstrada(), v.getQuilometragem(), v.getObservacoes());
+                    v.getConsumoEstrada(), quilometragem == null ? null : quilometragem.km(), v.getObservacoes());
             return new VeiculoResponse(v.getId(), v.getApelido(), v.getCodigoFipe(), v.getAnoModelo(), v.getMarca(),
                     v.getModelo(), v.getAno(), v.getCombustivel(), ficha, ultimo == null ? null : ultimo.valor(),
-                    ultimo == null ? null : ultimo.mesReferencia(), historico, v.getAtualizadoEm());
+                    ultimo == null ? null : ultimo.mesReferencia(), historico, v.getAtualizadoEm(), quilometragem,
+                    acompanhamento.cuidados());
         }
     }
 }

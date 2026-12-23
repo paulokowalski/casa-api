@@ -11,7 +11,11 @@ import com.kowalski.casaapi.crescimento.agenda.AgendaService.CompromissoDaCrianc
 import com.kowalski.casaapi.crescimento.agenda.AgendaService.TipoCompromisso;
 import com.kowalski.casaapi.fatura.FaturaResponse;
 import com.kowalski.casaapi.fatura.FaturaService;
+import com.kowalski.casaapi.pessoa.Papel;
 import com.kowalski.casaapi.pessoa.Pessoa;
+import com.kowalski.casaapi.veiculo.CuidadoDtos.CuidadoDoCarro;
+import com.kowalski.casaapi.veiculo.CuidadoService;
+import com.kowalski.casaapi.veiculo.SituacaoDoCuidado;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +37,8 @@ class FontesDaAgendaTest {
     final FaturaService faturas = mock(FaturaService.class);
     final AgendaService crescimento = mock(AgendaService.class);
     final EventoGoogleRepository google = mock(EventoGoogleRepository.class);
-    final FontesDaAgenda fontes = new FontesDaAgenda(contas, faturas, crescimento, google);
+    final CuidadoService cuidados = mock(CuidadoService.class);
+    final FontesDaAgenda fontes = new FontesDaAgenda(contas, faturas, crescimento, google, cuidados);
     final Pessoa pessoa = new Pessoa();
 
     static final LocalDate DE = LocalDate.of(2026, 12, 1);
@@ -126,6 +131,40 @@ class FontesDaAgendaTest {
                 fatura(UUID.randomUUID(), "VERDE", "2026-12", dia10, "-15.00", false));
 
         assertThat(fontes.faturas(7L, DE, ATE)).isEmpty();
+    }
+
+    static CuidadoDoCarro cuidado(UUID id, String titulo, LocalDate data, Integer km) {
+        return new CuidadoDoCarro(id, "Carro da família", titulo, data, km, SituacaoDoCuidado.EM_DIA);
+    }
+
+    @Test
+    void cuidadosDoCarroDentroDoPeriodoAparecemParaQuemAdministra() {
+        com(pessoa, "papel", Papel.ADMIN);
+        UUID ipva = UUID.randomUUID();
+        when(cuidados.emAberto()).thenReturn(List.of(cuidado(ipva, "IPVA", DE, null),
+                cuidado(UUID.randomUUID(), "Seguro", ATE, null),
+                cuidado(UUID.randomUUID(), "Licenciamento", DE.minusDays(1), null),
+                cuidado(UUID.randomUUID(), "Pneus", ATE.plusDays(1), null),
+                cuidado(UUID.randomUUID(), "Revisão", null, 50_000)));
+
+        List<ItemAgenda> r = fontes.automaticos(pessoa, DE, ATE);
+
+        assertThat(r).extracting(ItemAgenda::titulo)
+                .containsExactly("IPVA · Carro da família", "Seguro · Carro da família");
+        assertThat(r.getFirst()).satisfies(i -> {
+            assertThat(i.chave()).isEqualTo("cuidado:" + ipva);
+            assertThat(i.tipo()).isEqualTo(TipoItem.CUIDADO);
+            assertThat(i.data()).isEqualTo(DE);
+            assertThat(i.link()).isEqualTo("/carros");
+            assertThat(i.concluido()).isFalse();
+        });
+    }
+
+    @Test
+    void cuidadosDoCarroNaoAparecemParaOsOutros() {
+        when(cuidados.emAberto()).thenReturn(List.of(cuidado(UUID.randomUUID(), "IPVA", DE, null)));
+
+        assertThat(fontes.automaticos(pessoa, DE, ATE)).isEmpty();
     }
 
     @Test

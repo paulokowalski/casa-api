@@ -15,7 +15,7 @@ public final class AgendaDtos {
     private AgendaDtos() {
     }
 
-    public enum TipoItem { COMPROMISSO, CONTA, FATURA, CONSULTA, VACINA, MESVERSARIO, GOOGLE, FERIADO }
+    public enum TipoItem { COMPROMISSO, CONTA, FATURA, CONSULTA, VACINA, MESVERSARIO, GOOGLE, FERIADO, CUIDADO }
 
     @Schema(description = "Compromisso marcado pelo usuário")
     public record CompromissoInput(@Schema(example = "Dentista", requiredMode = Schema.RequiredMode.REQUIRED)

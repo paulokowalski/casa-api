@@ -20,7 +20,8 @@ final class ConversaoGoogle {
     static final DateTimeFormatter RFC3339 = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
     private static final DateTimeFormatter DIA_MES = DateTimeFormatter.ofPattern("dd/MM");
     private static final Map<TipoItem, String> COR = Map.of(TipoItem.COMPROMISSO, "9", TipoItem.CONTA, "5",
-            TipoItem.FATURA, "11", TipoItem.CONSULTA, "7", TipoItem.VACINA, "10", TipoItem.MESVERSARIO, "4");
+            TipoItem.FATURA, "11", TipoItem.CONSULTA, "7", TipoItem.VACINA, "10", TipoItem.MESVERSARIO, "4",
+            TipoItem.CUIDADO, "6");
 
     private ConversaoGoogle() {
     }

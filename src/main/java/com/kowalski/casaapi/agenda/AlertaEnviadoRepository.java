@@ -9,6 +9,6 @@ import java.time.Instant;
 public interface AlertaEnviadoRepository extends JpaRepository<AlertaEnviado, AlertaEnviado.Id> {
 
     @Modifying
-    @Query("delete from AlertaEnviado a where a.enviadoEm < :antes")
-    int apagarAntesDe(Instant antes);
+    @Query("delete from AlertaEnviado a where a.enviadoEm < :antes and a.id.chave not like :guardadas")
+    int apagarAntesDe(Instant antes, String guardadas);
 }

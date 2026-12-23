@@ -56,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.passagens.PassagensController.class,
         com.kowalski.casaapi.precos.PrecosController.class,
         com.kowalski.casaapi.veiculo.VeiculoController.class,
+        com.kowalski.casaapi.veiculo.CuidadoController.class,
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class,
         com.kowalski.casaapi.compra.CartaoController.class,
@@ -96,6 +97,7 @@ class SecurityConfigTest {
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
     @MockitoBean com.kowalski.casaapi.precos.PrecosService precosService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
+    @MockitoBean com.kowalski.casaapi.veiculo.CuidadoService cuidadoService;
     @MockitoBean com.kowalski.casaapi.crescimento.exame.ExameService exameService;
 
     @BeforeEach
@@ -449,6 +451,29 @@ class SecurityConfigTest {
         mvc.perform(get(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
         mvc.perform(get(rota + "?v=ORIGINAL&exp=9999999999&sig=x")).andExpect(status().isUnauthorized());
         mvc.perform(get("/v1/crescimento/criancas/" + java.util.UUID.randomUUID() + "/exames")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void soAdminCuidaDosCarros() throws Exception {
+        String carro = "/v1/veiculos/" + java.util.UUID.randomUUID();
+        String cuidado = carro + "/cuidados/" + java.util.UUID.randomUUID();
+        String ipva = "{\"tipo\":\"IPVA\",\"proximaData\":\"2027-01-10\"}";
+        var pedidos = java.util.List.<java.util.function.Supplier<org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>>of(
+                () -> post(carro + "/cuidados").contentType(MediaType.APPLICATION_JSON).content(ipva),
+                () -> put(cuidado).contentType(MediaType.APPLICATION_JSON).content(ipva),
+                () -> post(cuidado + "/feito").contentType(MediaType.APPLICATION_JSON).content("{}"),
+                () -> delete(cuidado),
+                () -> post(carro + "/quilometragens").contentType(MediaType.APPLICATION_JSON).content("{\"km\":45000}"),
+                () -> delete(carro + "/quilometragens/" + java.util.UUID.randomUUID()));
+
+        for (var pedido : pedidos) {
+            mvc.perform(pedido.get()).andExpect(status().isUnauthorized());
+            mvc.perform(pedido.get().header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        }
+        org.mockito.Mockito.verifyNoInteractions(cuidadoService);
+        for (var pedido : pedidos) {
+            mvc.perform(pedido.get().header("Authorization", bearer(3L))).andExpect(status().isNoContent());
+        }
     }
 
     @Test
