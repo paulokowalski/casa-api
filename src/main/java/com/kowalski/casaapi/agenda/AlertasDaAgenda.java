@@ -27,7 +27,9 @@ public class AlertasDaAgenda {
 
     static final Duration TOLERANCIA = Duration.ofHours(6);
     static final int DIAS_GUARDANDO_ENVIADOS = 60;
+    static final int DIAS_ANTES_DA_VACINA = 7;
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     record Envio(String chave, LocalDateTime momento, String texto) {
     }
@@ -59,7 +61,7 @@ public class AlertasDaAgenda {
 
     void enviarDa(Pessoa p, LocalDateTime agora) {
         LocalDate hoje = agora.toLocalDate();
-        for (ItemAgenda item : agenda.itensDa(p, hoje.minusDays(1), hoje.plusDays(1))) {
+        for (ItemAgenda item : agenda.itensDa(p, hoje.minusDays(1), hoje.plusDays(DIAS_ANTES_DA_VACINA))) {
             for (Envio e : envios(item, hoje)) enviar(p, e, agora);
         }
         enviados.deleteAllById(avisosDoCuidado.chavesLiberadas(p).stream()
@@ -88,7 +90,12 @@ public class AlertasDaAgenda {
             }
             case FERIADO, CUIDADO -> {
             }
-            case VACINA, MESVERSARIO -> r.add(new Envio(base + ":" + Alerta.NO_DIA,
+            case VACINA -> {
+                r.add(new Envio(base + ":" + DIAS_ANTES_DA_VACINA, item.data().minusDays(DIAS_ANTES_DA_VACINA).atTime(Alerta.MANHA),
+                        texto(item, "Em " + DIAS_ANTES_DA_VACINA + " dias") + " (" + DIA.format(item.data()) + ")"));
+                r.add(new Envio(base + ":" + Alerta.NO_DIA, Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
+            }
+            case MESVERSARIO -> r.add(new Envio(base + ":" + Alerta.NO_DIA,
                     Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
         }
         return r;

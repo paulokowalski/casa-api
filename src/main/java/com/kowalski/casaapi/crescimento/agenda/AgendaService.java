@@ -20,19 +20,22 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class AgendaService {
 
     static final int DIAS_A_FRENTE = 60;
+    private static final Set<SituacaoVacina> PENDENTES = EnumSet.of(SituacaoVacina.ATRASADA, SituacaoVacina.TOMAR_AGORA,
+            SituacaoVacina.PROXIMA, SituacaoVacina.FUTURA);
 
     public enum TipoCompromisso { VACINA, CONSULTA, MESVERSARIO }
 
     @Schema(description = "Compromisso da agenda")
     public record Compromisso(TipoCompromisso tipo, LocalDate data,
-                              @Schema(description = "Dias até a data (negativo = atrasado)") int dias,
-                              boolean atrasado, String titulo, String detalhe,
+                              @Schema(description = "Dias até a data (negativo = já passou)") int dias,
+                              @Schema(description = "Vacina: só depois de 30 dias da data") boolean atrasado, String titulo, String detalhe,
                               @Schema(description = "Ids das vacinas ou a chave do álbum") List<String> referencias) {
     }
 
@@ -65,15 +68,10 @@ public class AgendaService {
         List<Compromisso> r = new ArrayList<>();
         Map<LocalDate, List<DoseResponse>> porData = new TreeMap<>();
         for (DoseResponse d : doses) {
-            boolean pendente = d.situacao() == SituacaoVacina.ATRASADA || d.situacao() == SituacaoVacina.TOMAR_AGORA
-                    || d.situacao() == SituacaoVacina.PROXIMA || d.situacao() == SituacaoVacina.FUTURA;
-            if (pendente && !d.dataPrevista().isBefore(de) && !d.dataPrevista().isAfter(ate))
-                porData.computeIfAbsent(d.dataPrevista(), k -> new ArrayList<>()).add(d);
+            if (podeEntrar(d) && !d.dataPrevista().isBefore(de) && !d.dataPrevista().isAfter(ate))
+                porData.computeIfAbsent(d.dataPrevista(), _ -> new ArrayList<>()).add(d);
         }
-        porData.forEach((data, ds) -> r.add(new Compromisso(TipoCompromisso.VACINA, data, Idade.dias(hoje, data), data.isBefore(hoje),
-                ds.size() == 1 ? "Vacina: " + ds.getFirst().vacina() : ds.size() + " vacinas",
-                String.join(", ", ds.stream().map(d -> d.vacina() + " (" + d.dose() + ")").toList()),
-                ds.stream().map(DoseResponse::id).toList())));
+        porData.values().forEach(ds -> r.add(compromisso(ds, hoje)));
         retornos.forEach(data -> r.add(new Compromisso(TipoCompromisso.CONSULTA, data, Idade.dias(hoje, data), false,
                 "Consulta de retorno", null, List.of())));
         CatalogoAlbum.mesversarios(c.getNascimento(), ate).stream()
@@ -96,20 +94,11 @@ public class AgendaService {
 
     public static List<Compromisso> montar(Crianca c, List<DoseResponse> doses, LocalDate proximaConsulta, LocalDate hoje) {
         List<Compromisso> r = new ArrayList<>();
-        Map<LocalDate, List<DoseResponse>> porData = new TreeMap<>();
-        for (DoseResponse d : doses) {
-            boolean pendente = d.situacao() == SituacaoVacina.ATRASADA || d.situacao() == SituacaoVacina.TOMAR_AGORA
-                    || (d.situacao() == SituacaoVacina.PROXIMA || d.situacao() == SituacaoVacina.FUTURA) && !d.dataPrevista().isAfter(hoje.plusDays(DIAS_A_FRENTE));
-            if (pendente) porData.computeIfAbsent(d.dataPrevista().isBefore(hoje) ? hoje : d.dataPrevista(), k -> new ArrayList<>()).add(d);
-        }
-        porData.forEach((data, ds) -> {
-            boolean atrasado = ds.stream().anyMatch(d -> d.dataPrevista().isBefore(hoje));
-            LocalDate mais = ds.stream().map(DoseResponse::dataPrevista).min(Comparator.naturalOrder()).orElse(data);
-            r.add(new Compromisso(TipoCompromisso.VACINA, atrasado ? mais : data, Idade.dias(hoje, atrasado ? mais : data), atrasado,
-                    ds.size() == 1 ? "Vacina: " + ds.getFirst().vacina() : ds.size() + " vacinas",
-                    String.join(", ", ds.stream().map(d -> d.vacina() + " (" + d.dose() + ")").toList()),
-                    ds.stream().map(DoseResponse::id).toList()));
-        });
+        juntas(doses, SituacaoVacina.ATRASADA).ifPresent(ds -> r.add(compromisso(ds, hoje)));
+        juntas(doses, SituacaoVacina.TOMAR_AGORA).ifPresent(ds -> r.add(compromisso(ds, hoje)));
+        doses.stream().filter(AgendaService::podeEntrar)
+                .filter(d -> d.dataPrevista().isAfter(hoje) && !d.dataPrevista().isAfter(hoje.plusDays(DIAS_A_FRENTE)))
+                .collect(Collectors.groupingBy(DoseResponse::dataPrevista)).values().forEach(ds -> r.add(compromisso(ds, hoje)));
         if (proximaConsulta != null)
             r.add(new Compromisso(TipoCompromisso.CONSULTA, proximaConsulta, Idade.dias(hoje, proximaConsulta), false,
                     "Consulta de retorno", null, List.of()));
@@ -121,5 +110,22 @@ public class AgendaService {
                         Idade.dias(hoje, l.data(c.getNascimento())), false, CatalogoAlbum.rotulo(l), "Hora da foto do álbum", List.of(l.chave()))));
         r.sort(Comparator.comparing(Compromisso::data).thenComparing(Compromisso::tipo));
         return r;
+    }
+
+    private static boolean podeEntrar(DoseResponse d) {
+        return PENDENTES.contains(d.situacao()) && !d.aguardaAnterior();
+    }
+
+    private static Optional<List<DoseResponse>> juntas(List<DoseResponse> doses, SituacaoVacina situacao) {
+        return Optional.of(doses.stream().filter(d -> d.situacao() == situacao).toList()).filter(ds -> !ds.isEmpty());
+    }
+
+    private static Compromisso compromisso(List<DoseResponse> doses, LocalDate hoje) {
+        LocalDate data = doses.stream().map(DoseResponse::dataPrevista).min(Comparator.naturalOrder()).orElseThrow();
+        return new Compromisso(TipoCompromisso.VACINA, data, Idade.dias(hoje, data),
+                doses.stream().anyMatch(d -> d.situacao() == SituacaoVacina.ATRASADA),
+                doses.size() == 1 ? "Vacina: " + doses.getFirst().vacina() : doses.size() + " vacinas",
+                doses.stream().map(d -> d.vacina() + " (" + d.dose() + ")").collect(Collectors.joining(", ")),
+                doses.stream().map(DoseResponse::id).toList());
     }
 }

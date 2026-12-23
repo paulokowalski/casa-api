@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -64,7 +65,7 @@ class AlertasDaAgendaTest {
     @Test
     void mandaQuandoChegaAHoraEUmaVezSo() {
         ItemAgenda c = compromisso(HOJE, LocalTime.of(14, 30), Alerta.UMA_HORA_ANTES);
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(c));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(c));
 
         alertas(13, 0).enviarPendentes();
         verify(telegram, never()).enviar(anyString(), anyString());
@@ -81,7 +82,7 @@ class AlertasDaAgendaTest {
     @Test
     void contaAvisaNaVesperaENoDiaComValor() {
         ItemAgenda amanha = conta(HOJE.plusDays(1), false);
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(amanha));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(amanha));
 
         alertas(19, 0).enviarPendentes();
 
@@ -90,11 +91,37 @@ class AlertasDaAgendaTest {
                 .containsExactly(HOJE.atTime(19, 0), HOJE.plusDays(1).atTime(8, 0));
     }
 
+    static ItemAgenda daCrianca(TipoItem tipo, String titulo, LocalDate data) {
+        return new ItemAgenda(tipo + ":x", tipo, data, null, titulo, null, null, null, false, null, null, "/crescimento");
+    }
+
+    @Test
+    void vacinaAvisaSeteDiasAntesENoDia() {
+        ItemAgenda vacina = daCrianca(TipoItem.VACINA, "3 vacinas", HOJE.plusDays(7));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(vacina));
+
+        alertas(7, 55).enviarPendentes();
+        verify(telegram, never()).enviar(anyString(), anyString());
+
+        alertas(8, 0).enviarPendentes();
+        verify(telegram).enviar("123456", "💉 Em 7 dias: 3 vacinas (09/12/2026)");
+        assertThat(AlertasDaAgenda.envios(vacina, HOJE)).extracting(AlertasDaAgenda.Envio::momento, AlertasDaAgenda.Envio::texto)
+                .containsExactly(tuple(HOJE.atTime(8, 0), "💉 Em 7 dias: 3 vacinas (09/12/2026)"),
+                        tuple(HOJE.plusDays(7).atTime(8, 0), "💉 Hoje: 3 vacinas"));
+        assertThat(AlertasDaAgenda.envios(vacina, HOJE)).extracting(AlertasDaAgenda.Envio::chave).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void mesversarioContinuaAvisandoSoNoDia() {
+        assertThat(AlertasDaAgenda.envios(daCrianca(TipoItem.MESVERSARIO, "6 meses", HOJE), HOJE))
+                .extracting(AlertasDaAgenda.Envio::texto).containsExactly("🎂 Hoje: 6 meses");
+    }
+
     @Test
     void contaPagaECompromissoFeitoNaoAvisam() {
         ItemAgenda feito = new ItemAgenda("compromisso:x", TipoItem.COMPROMISSO, HOJE, null, "Feito", null, null, null, true,
                 UUID.randomUUID(), Alerta.NO_DIA, "/agenda");
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(conta(HOJE, true), feito));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(conta(HOJE, true), feito));
 
         alertas(9, 0).enviarPendentes();
 
@@ -103,7 +130,7 @@ class AlertasDaAgendaTest {
 
     @Test
     void alertaPerdidoHaMaisDeSeisHorasNaoSai() {
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(compromisso(HOJE, null, Alerta.NO_DIA)));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(compromisso(HOJE, null, Alerta.NO_DIA)));
 
         alertas(15, 0).enviarPendentes();
 
@@ -113,7 +140,7 @@ class AlertasDaAgendaTest {
     @Test
     void falhaNoTelegramTentaDeNovo() {
         when(telegram.enviar(anyString(), anyString())).thenReturn(false);
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(compromisso(HOJE, null, Alerta.NO_DIA)));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(compromisso(HOJE, null, Alerta.NO_DIA)));
 
         alertas(8, 5).enviarPendentes();
 
@@ -134,7 +161,7 @@ class AlertasDaAgendaTest {
     void compromissoDepoisDaUltimaRodadaDoDiaSaiAMeiaNoite() {
         LocalDate ontem = HOJE.minusDays(1);
         ItemAgenda tarde = compromisso(ontem, LocalTime.of(23, 58), Alerta.NA_HORA);
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(tarde));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(tarde));
 
         alertas(0, 0).enviarPendentes();
 
@@ -147,7 +174,7 @@ class AlertasDaAgendaTest {
                 null, false, null, Alerta.UMA_HORA_ANTES, "https://calendar.google.com");
         ItemAgenda natal = new ItemAgenda("google:n", TipoItem.FERIADO, HOJE, null, "Natal", null, null, null, false, null, null,
                 "https://calendar.google.com");
-        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(1))).thenReturn(List.of(reuniao, natal));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(reuniao, natal));
 
         alertas(14, 0).enviarPendentes();
 
