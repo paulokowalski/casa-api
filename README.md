@@ -161,6 +161,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/crescimento/V8__indices.sql` | Índices das chaves do crescimento sem travar a escrita: `crianca.foto_id`, `foto.familia_id` e `registro.medicao_id`. Roda a qualquer momento, sem deploy |
 | `db/crescimento/V9__retorno_realizado.sql` | `registro.retorno_realizado`: a consulta de retorno marcada como realizada sai do aviso da próxima consulta e da agenda. Sem uso desde a `V10`, que só a lê para não copiar o que já foi feito. Antes do deploy |
 | `db/crescimento/V10__consultas.sql` | `consulta_marcada` (consultas marcadas, com hora, ligadas ao registro do diário quando acontecem) e `pergunta_consulta` (perguntas para levar à consulta). Copia os retornos em aberto do diário, de 60 dias atrás em diante. Antes do deploy |
+| `db/crescimento/V11__marco_sem_data.sql` | `marco_atingido.atingido_em` passa a ser opcional: "Já fazia tudo desta fase" marca os marcos de uma fase passada sem inventar a data. Antes do deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
@@ -416,7 +417,7 @@ Foi feito para **poder virar um produto separado** (com app iOS/Android) sem ree
 | `POST criancas/{id}/registros`, `GET/PUT/DELETE criancas/{id}/registros/{registroId}` | Diário: `PESAGEM`, `MOMENTO` ou `CONSULTA` (profissional, retorno), com fotos e medidas |
 | `GET criancas/{id}/album` | Mêsversários (situação, capa, peso, aviso de mêsversário), primeiras vezes e momentos especiais |
 | `PUT/DELETE criancas/{id}/album/{chave}`, `POST criancas/{id}/album/especiais` | Guardar fotos num lugar do álbum (`nascimento`, `mes-3`, `ano-1`, `primeira-sorriso`...) |
-| `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
+| `GET criancas/{id}/marcos`, `PUT/DELETE criancas/{id}/marcos/{marcoId}`, `POST criancas/{id}/marcos/fases/{faixaId}` | Marcos do desenvolvimento por fase (Caderneta da Criança), com idade corrigida e brincadeiras |
 | `GET criancas/{id}/vacinas`, `PUT/DELETE criancas/{id}/vacinas/{vacinaId}`, `POST criancas/{id}/vacinas/extras` | Carteira de vacinação (calendário do SUS) e vacinas extras |
 | `GET criancas/{id}/agenda` | Vacinas atrasadas (mais de 30 dias da data), as de tomar agora e as dos próximos 60 dias, consultas marcadas de hoje em diante e próximo mêsversário |
 | `GET/POST criancas/{id}/consultas`, `PUT/DELETE criancas/{id}/consultas/{consultaId}` | Consultas marcadas ainda sem registro: marcar, remarcar e desmarcar |
@@ -437,7 +438,9 @@ consulta que ele tinha fechado e apaga o retorno que ele tinha marcado. Script: 
 
 **Marcos e vacinas:** os catálogos ficam no código (`CatalogoMarcos`, `CatalogoVacinas`, com versão); o banco guarda
 só o que foi registrado, pelo id do catálogo, que nunca deve ser reaproveitado com outro sentido. Marcos usam a idade
-corrigida dos prematuros; vacinas, a idade real. Script: `db/crescimento/V3__marcos_e_vacinas.sql`.
+corrigida dos prematuros; vacinas, a idade real. Depois da última fase dos marcos (3 anos) não há fase atual
+(`faixaAtualId` nulo). `POST criancas/{id}/marcos/fases/{faixaId}` marca sem data os que faltam de uma fase que já
+passou. Scripts: `db/crescimento/V3__marcos_e_vacinas.sql` e `db/crescimento/V11__marco_sem_data.sql`.
 
 **Datas das vacinas** (`CalculoDasDoses`): o catálogo segue o calendário do SUS de 2026 até 6 anos, com a idade máxima e o
 intervalo mínimo de cada dose. Dose tomada depois da idade certa empurra a seguinte pelo intervalo (`explicacao` diz o motivo).
@@ -653,6 +656,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.11.0 — 23/12/2026
+
+Os marcos de uma fase do Crescimento que já passou podem ser marcados de uma só vez, sem precisar inventar a data de cada um.
+
+- Endpoint `POST /v1/crescimento/criancas/{criancaId}/marcos/fases/{faixaId}`: marca sem data os marcos que faltam de uma fase que já passou, mantém os já registrados e devolve os marcos atualizados. Só responsáveis; fase atual ou futura é recusada (400) e fase desconhecida dá 404
+- Marcos atingidos podem ficar sem data: nesse caso `atingidoEm` e `idadeAoAtingir` vêm nulos na resposta
+- Corrigida a edição de um marco já registrado sem informar a data: ele mantém a data que tinha (ou continua sem data), em vez de passar para hoje. Marco novo sem data continua usando hoje
+- Corrigida a fase atual depois dos 3 anos: `faixaAtualId` vem nulo e todas as fases contam como passadas, inclusive a última, cujos marcos sem registro entram em `marcosAtencao`
+- Datas no formato brasileiro (dd/mm/aaaa) no alerta de medida que cruzou duas linhas de percentil
+- Migração `db/crescimento/V11__marco_sem_data.sql`: `crescimento.marco_atingido.atingido_em` passa a ser opcional. Aplicar no servidor antes do deploy, com `docker compose run --rm migrar`
 
 ### 12.10.0 — 23/12/2026
 

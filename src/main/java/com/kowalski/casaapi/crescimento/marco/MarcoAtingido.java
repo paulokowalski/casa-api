@@ -25,7 +25,6 @@ public class MarcoAtingido {
     @Column(nullable = false, length = 20)
     private String marcoId;
 
-    @Column(nullable = false)
     private LocalDate atingidoEm;
 
     @Column(length = 500)
@@ -52,5 +51,9 @@ public class MarcoAtingido {
         this.atingidoEm = atingidoEm;
         this.nota = nota;
         this.atualizadoEm = agora;
+    }
+
+    public void marcarSemData(Instant agora) {
+        marcar(null, null, agora);
     }
 }

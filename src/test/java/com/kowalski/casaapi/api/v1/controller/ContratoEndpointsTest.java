@@ -1705,6 +1705,30 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void marcarAFaseInteiraDevolveOsMarcos() throws Exception {
+            mvc.perform(post(crianca + "/marcos/fases/f3")).andExpect(status().isOk());
+            verify(marcoService).marcarFase(any(), eq("f3"));
+        }
+
+        @Test
+        void marcarAFaseQueNaoPassouDa400ComOMotivo() throws Exception {
+            when(marcoService.marcarFase(any(), eq("f4")))
+                    .thenThrow(new com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException("Só dá para marcar de uma vez uma fase que já passou"));
+
+            mvc.perform(post(crianca + "/marcos/fases/f4"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Só dá para marcar de uma vez uma fase que já passou"));
+        }
+
+        @Test
+        void marcarUmaFaseDesconhecidaDa404() throws Exception {
+            when(marcoService.marcarFase(any(), eq("f99")))
+                    .thenThrow(new com.kowalski.casaapi.crescimento.comum.NaoEncontradoException("Fase desconhecida: f99"));
+
+            mvc.perform(post(crianca + "/marcos/fases/f99")).andExpect(status().isNotFound());
+        }
+
+        @Test
         void medicaoComPesoEmGramasDa400SemChamarOServico() throws Exception {
             mvc.perform(post(crianca + "/medicoes").contentType(JSON).content("{\"data\":\"2026-12-01\",\"pesoKg\":7350}"))
                     .andExpect(status().isBadRequest())

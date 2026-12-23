@@ -77,7 +77,7 @@ CREATE TABLE crescimento.marco_atingido (
     id uuid NOT NULL,
     crianca_id uuid NOT NULL,
     marco_id character varying(20) NOT NULL,
-    atingido_em date NOT NULL,
+    atingido_em date,
     nota character varying(500),
     marcado_por bigint,
     criado_em timestamp with time zone DEFAULT now() NOT NULL,

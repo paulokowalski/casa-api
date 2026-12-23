@@ -1,6 +1,8 @@
 package com.kowalski.casaapi.crescimento.marco;
 
 import com.kowalski.casaapi.crescimento.comum.NaoEncontradoException;
+import com.kowalski.casaapi.crescimento.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.crescimento.comum.SemPermissaoException;
 import com.kowalski.casaapi.crescimento.crianca.Crianca;
 import com.kowalski.casaapi.crescimento.crianca.CriancaService;
 import com.kowalski.casaapi.crescimento.familia.AcessoFamilia;
@@ -135,6 +137,50 @@ class MarcoServiceTest {
         assertThat(existente.getMarcadoPor()).isEqualTo(3L);
     }
 
+    private MarcoAtingido existente(LocalDate atingidoEm) {
+        MarcoAtingido existente = new MarcoAtingido();
+        com(existente, "marcoId", "m03d");
+        com(existente, "atingidoEm", atingidoEm);
+        when(repositorio.findByCriancaIdAndMarcoId(criancaId, "m03d")).thenReturn(Optional.of(existente));
+        return existente;
+    }
+
+    @Test
+    void anotarSemDataNumMarcoSemDataContinuaSemData() {
+        prepararGravacao();
+        MarcoAtingido existente = existente(null);
+
+        MarcoResponse r = service.marcar(criancaId, "m03d", new MarcoInput(null, "rolou cedo"));
+
+        assertThat(gravado()).isSameAs(existente);
+        assertThat(existente.getAtingidoEm()).isNull();
+        assertThat(existente.getNota()).isEqualTo("rolou cedo");
+        assertThat(r.atingidoEm()).isNull();
+        assertThat(r.idadeAoAtingir()).isNull();
+    }
+
+    @Test
+    void anotarSemDataNumMarcoComDataMantemAData() {
+        prepararGravacao();
+        MarcoAtingido existente = existente(NASC.plusMonths(5));
+
+        MarcoResponse r = service.marcar(criancaId, "m03d", new MarcoInput(null, "rolou cedo"));
+
+        assertThat(existente.getAtingidoEm()).isEqualTo(NASC.plusMonths(5));
+        assertThat(r.atingidoEm()).isEqualTo(NASC.plusMonths(5));
+        assertThat(r.idadeAoAtingir()).isEqualTo("5 meses");
+    }
+
+    @Test
+    void informarADataNumMarcoSemDataGravaAData() {
+        prepararGravacao();
+        MarcoAtingido existente = existente(null);
+
+        service.marcar(criancaId, "m03d", new MarcoInput(NASC.plusMonths(4), null));
+
+        assertThat(existente.getAtingidoEm()).isEqualTo(NASC.plusMonths(4));
+    }
+
     @Test
     void marcarAntesDoNascimentoEhRecusado() {
         prepararGravacao();
@@ -150,6 +196,175 @@ class MarcoServiceTest {
 
         assertThatThrownBy(() -> service.marcar(criancaId, "nao-existe", null)).isInstanceOf(NaoEncontradoException.class);
         verify(repositorio, never()).save(any());
+    }
+
+    @Test
+    void depoisDos3AnosNaoHaFaseAtualETodasJaPassaram() {
+        LocalDate hoje = LocalDate.of(2026, 11, 16);
+        MarcosResponse r = MarcoService.montar(crianca(hoje.minusYears(4), 39.0), List.of(), hoje);
+
+        assertThat(r.faixaAtualId()).isNull();
+        assertThat(r.faixas()).allMatch(f -> f.situacao() == SituacaoFaixa.PASSADA);
+        assertThat(r.marcosAtencao()).isEqualTo(CatalogoMarcos.MARCOS.size());
+    }
+
+    @Test
+    void naUltimaFaseElaAindaEAAtual() {
+        LocalDate hoje = LocalDate.of(2026, 11, 16);
+        MarcosResponse r = MarcoService.montar(crianca(hoje.minusMonths(35), 39.0), List.of(), hoje);
+
+        assertThat(r.faixaAtualId()).isEqualTo("f10");
+    }
+
+    @Test
+    void marcoSemDataNaoTemIdadeAoAtingir() {
+        LocalDate hoje = LocalDate.of(2026, 11, 16);
+        MarcoAtingido m = new MarcoAtingido();
+        com(m, "marcoId", "m03d");
+
+        MarcosResponse r = MarcoService.montar(crianca(hoje.minusMonths(7), 39.0), List.of(m), hoje);
+
+        MarcoResponse marco = r.faixas().get(3).marcos().stream().filter(x -> x.id().equals("m03d")).findFirst().orElseThrow();
+        assertThat(marco.situacao()).isEqualTo(SituacaoMarco.ATINGIDO);
+        assertThat(marco.atingidoEm()).isNull();
+        assertThat(marco.idadeAoAtingir()).isNull();
+    }
+
+    @Test
+    void marcarAFaseInteiraMarcaSemDataSoOsQueFaltam() {
+        prepararGravacao();
+        MarcoAtingido jaMarcado = new MarcoAtingido();
+        com(jaMarcado, "criancaId", criancaId);
+        com(jaMarcado, "marcoId", "m03d");
+        com(jaMarcado, "atingidoEm", NASC.plusMonths(5));
+        when(repositorio.findByCriancaId(criancaId)).thenReturn(List.of(jaMarcado));
+
+        MarcosResponse r = service.marcarFase(criancaId, "f3");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<MarcoAtingido>> salvos = ArgumentCaptor.forClass(List.class);
+        verify(repositorio).saveAll(salvos.capture());
+        assertThat(salvos.getValue()).hasSize(3).allSatisfy(m -> {
+            assertThat(m.getCriancaId()).isEqualTo(criancaId);
+            assertThat(m.getAtingidoEm()).isNull();
+            assertThat(m.getMarcadoPor()).isEqualTo(7L);
+            assertThat(m.getAtualizadoEm()).isEqualTo(Instant.parse("2026-11-23T15:00:00Z"));
+        });
+        assertThat(salvos.getValue()).extracting(MarcoAtingido::getMarcoId).doesNotContain("m03d");
+        assertThat(jaMarcado.getAtingidoEm()).isEqualTo(NASC.plusMonths(5));
+        FaixaResponse f3 = r.faixas().get(3);
+        assertThat(f3.atingidos()).isEqualTo(4);
+        assertThat(f3.marcos()).allMatch(m -> m.situacao() == SituacaoMarco.ATINGIDO);
+    }
+
+    @Test
+    void marcarDeUmaVezAFaseQueNaoPassouERecusado() {
+        prepararGravacao();
+
+        assertThatThrownBy(() -> service.marcarFase(criancaId, "f4"))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessage("Só dá para marcar de uma vez uma fase que já passou");
+        verify(repositorio, never()).saveAll(any());
+    }
+
+    @Test
+    void faseDesconhecidaNaoMarcaNada() {
+        prepararGravacao();
+
+        assertThatThrownBy(() -> service.marcarFase(criancaId, "f99"))
+                .isInstanceOf(NaoEncontradoException.class)
+                .hasMessage("Fase desconhecida: f99");
+        verify(repositorio, never()).saveAll(any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<MarcoAtingido> salvosNaFase() {
+        ArgumentCaptor<List<MarcoAtingido>> salvos = ArgumentCaptor.forClass(List.class);
+        verify(repositorio).saveAll(salvos.capture());
+        return salvos.getValue();
+    }
+
+    private MarcoAtingido registrado(String marcoId, LocalDate atingidoEm) {
+        MarcoAtingido m = new MarcoAtingido();
+        com(m, "criancaId", criancaId);
+        com(m, "marcoId", marcoId);
+        com(m, "atingidoEm", atingidoEm);
+        return m;
+    }
+
+    @Test
+    void marcarAFaseSemNenhumRegistroGravaOsQuatro() {
+        prepararGravacao();
+        when(repositorio.findByCriancaId(criancaId)).thenReturn(List.of());
+
+        MarcosResponse r = service.marcarFase(criancaId, "f3");
+
+        assertThat(salvosNaFase()).extracting(MarcoAtingido::getMarcoId).containsExactlyInAnyOrder("m03a", "m03b", "m03c", "m03d");
+        assertThat(r.faixas().get(3).atingidos()).isEqualTo(4);
+    }
+
+    @Test
+    void marcarDeNovoAFaseJaMarcadaNaoGravaNemAlteraNada() {
+        prepararGravacao();
+        List<MarcoAtingido> todos = List.of(registrado("m03a", NASC.plusMonths(4)), registrado("m03b", null),
+                registrado("m03c", null), registrado("m03d", NASC.plusMonths(5)));
+        when(repositorio.findByCriancaId(criancaId)).thenReturn(todos);
+
+        service.marcarFase(criancaId, "f3");
+
+        assertThat(salvosNaFase()).isEmpty();
+        assertThat(todos).extracting(MarcoAtingido::getAtingidoEm)
+                .containsExactly(NASC.plusMonths(4), null, null, NASC.plusMonths(5));
+        verify(repositorio, never()).save(any());
+    }
+
+    @Test
+    void depoisDos3AnosDaParaMarcarAUltimaFase() {
+        prepararGravacao();
+        when(criancas.carregar(criancaId, true)).thenReturn(crianca(HOJE.minusYears(4), 39.0));
+        when(repositorio.findByCriancaId(criancaId)).thenReturn(List.of());
+
+        MarcosResponse r = service.marcarFase(criancaId, "f10");
+
+        assertThat(salvosNaFase()).hasSize(4);
+        assertThat(r.faixaAtualId()).isNull();
+        assertThat(r.faixas().getLast().atingidos()).isEqualTo(4);
+    }
+
+    @Test
+    void prematuroNaoMarcaAFaseQueSoPassouPelaIdadeReal() {
+        prepararGravacao();
+        when(criancas.carregar(criancaId, true)).thenReturn(crianca(NASC, 31.0));
+
+        assertThatThrownBy(() -> service.marcarFase(criancaId, "f3"))
+                .isInstanceOf(RegraDeNegocioException.class);
+        verify(repositorio, never()).saveAll(any());
+    }
+
+    @Test
+    void marcarDeUmaVezAProximaFaseOuUmaFuturaERecusado() {
+        prepararGravacao();
+
+        assertThatThrownBy(() -> service.marcarFase(criancaId, "f5")).isInstanceOf(RegraDeNegocioException.class);
+        assertThatThrownBy(() -> service.marcarFase(criancaId, "f7")).isInstanceOf(RegraDeNegocioException.class);
+        verify(repositorio, never()).saveAll(any());
+    }
+
+    @Test
+    void quemNaoPodeEditarNaoMarcaAFase() {
+        when(criancas.carregar(criancaId, true)).thenThrow(new SemPermissaoException("Sem permissão"));
+
+        assertThatThrownBy(() -> service.marcarFase(criancaId, "f3")).isInstanceOf(SemPermissaoException.class);
+        verify(repositorio, never()).saveAll(any());
+        verify(repositorio, never()).findByCriancaId(any());
+    }
+
+    @Test
+    void aFaseAtualAcabaNoDia1095() {
+        LocalDate hoje = LocalDate.of(2026, 11, 16);
+
+        assertThat(MarcoService.montar(crianca(hoje.minusDays(1095), 39.0), List.of(), hoje).faixaAtualId()).isEqualTo("f10");
+        assertThat(MarcoService.montar(crianca(hoje.minusDays(1096), 39.0), List.of(), hoje).faixaAtualId()).isNull();
     }
 
     @Test

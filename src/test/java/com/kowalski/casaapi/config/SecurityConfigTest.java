@@ -59,6 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.veiculo.CuidadoController.class,
         com.kowalski.casaapi.errotela.ErroDaTelaController.class,
         com.kowalski.casaapi.crescimento.exame.ExameController.class,
+        com.kowalski.casaapi.crescimento.marco.MarcoController.class,
         com.kowalski.casaapi.compra.CartaoController.class,
         com.kowalski.casaapi.categoria.CategoriaController.class,
         com.kowalski.casaapi.fatura.FaturaController.class,
@@ -99,6 +100,7 @@ class SecurityConfigTest {
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.veiculo.CuidadoService cuidadoService;
     @MockitoBean com.kowalski.casaapi.crescimento.exame.ExameService exameService;
+    @MockitoBean com.kowalski.casaapi.crescimento.marco.MarcoService marcoService;
 
     @BeforeEach
     void pessoas() {
@@ -442,6 +444,13 @@ class SecurityConfigTest {
             int status = mvc.perform(get(rota)).andReturn().getResponse().getStatus();
             assertThat(status).as(rota).isEqualTo(404);
         }
+    }
+
+    @Test
+    void marcarAFaseInteiraExigeLogin() throws Exception {
+        String rota = "/v1/crescimento/criancas/" + java.util.UUID.randomUUID() + "/marcos/fases/f3";
+        mvc.perform(post(rota)).andExpect(status().isUnauthorized());
+        mvc.perform(post(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
     }
 
     @Test
