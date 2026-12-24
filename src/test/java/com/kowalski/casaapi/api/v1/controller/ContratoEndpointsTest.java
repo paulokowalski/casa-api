@@ -85,6 +85,7 @@ class ContratoEndpointsTest {
     @MockitoBean RendaService rendaService;
     @MockitoBean GeracaoService geracaoService;
     @MockitoBean com.kowalski.casaapi.geracao.TarifaEnergiaService tarifaEnergiaService;
+    @MockitoBean com.kowalski.casaapi.geracao.RetornoDoSolarService retornoDoSolarService;
     @MockitoBean PessoaService pessoaService;
     @MockitoBean ContaService contaService;
     @MockitoBean AuthService authService;
@@ -627,6 +628,95 @@ class ContratoEndpointsTest {
                     .andExpect(jsonPath("$.alertas[0].titulo").value("Título"))
                     .andExpect(jsonPath("$.alertas[0].detalhe").value("Detalhe."))
                     .andExpect(jsonPath("$.ultimaLeitura").value("2026-12-23T10:12:00"));
+        }
+
+        @Test
+        void retornoDevolveAEconomiaEORetornoDoMesEscolhido() throws Exception {
+            when(retornoDoSolarService.retorno(2026, 12)).thenReturn(new com.kowalski.casaapi.geracao.RetornoDoSolar.RetornoSolar(
+                    new java.math.BigDecimal("0.95"), 312.4, 5812.3, 7400.0, 420.0, java.time.YearMonth.of(2025, 11),
+                    new java.math.BigDecimal("296.78"), new java.math.BigDecimal("5521.69"), new java.math.BigDecimal("7030.00"),
+                    new java.math.BigDecimal("25000.00"), 0.2812, 26));
+
+            mvc.perform(get("/v1/geracao-solar/retorno").param("ano", "2026").param("mes", "12"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tarifa").value(0.95))
+                    .andExpect(jsonPath("$.kwhDoMes").value(312.4))
+                    .andExpect(jsonPath("$.kwhDoAno").value(5812.3))
+                    .andExpect(jsonPath("$.kwhDesdeAInstalacao").value(7400.0))
+                    .andExpect(jsonPath("$.kwhDoMesNoAnoPassado").value(420.0))
+                    .andExpect(jsonPath("$.desde").value("2025-11"))
+                    .andExpect(jsonPath("$.economiaDoMes").value(296.78))
+                    .andExpect(jsonPath("$.economiaDoAno").value(5521.69))
+                    .andExpect(jsonPath("$.economiaDesdeAInstalacao").value(7030.0))
+                    .andExpect(jsonPath("$.custo").value(25000.0))
+                    .andExpect(jsonPath("$.devolvido").value(0.2812))
+                    .andExpect(jsonPath("$.mesesParaPagar").value(26));
+        }
+
+        @Test
+        void retornoComMesInvalidoE400() throws Exception {
+            mvc.perform(get("/v1/geracao-solar/retorno").param("ano", "2026").param("mes", "13"))
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        void retornoComMesZeroE400() throws Exception {
+            mvc.perform(get("/v1/geracao-solar/retorno").param("ano", "2026").param("mes", "0"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value(containsString("O mês vai de 1 a 12")));
+        }
+
+        @Test
+        void retornoComOHomeAssistantForaE503() throws Exception {
+            when(retornoDoSolarService.retorno(2026, 12))
+                    .thenThrow(new com.kowalski.casaapi.comum.ServicoIndisponivelException("Histórico do Home Assistant indisponível", null));
+
+            mvc.perform(get("/v1/geracao-solar/retorno").param("ano", "2026").param("mes", "12"))
+                    .andExpect(status().isServiceUnavailable());
+        }
+
+        @Test
+        void gravarOSistemaComDadoRecusadoE400ComAMensagem() throws Exception {
+            when(retornoDoSolarService.salvar(any()))
+                    .thenThrow(new com.kowalski.casaapi.comum.RegraDeNegocioException("A data da instalação não pode ser no futuro"));
+
+            mvc.perform(put("/v1/geracao-solar/sistema").contentType(JSON).content("{\"instaladoEm\":\"2099-01-01\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A data da instalação não pode ser no futuro"));
+        }
+
+        @Test
+        void gravarOSistemaSemCorpoApagaOCadastro() throws Exception {
+            when(retornoDoSolarService.salvar(null))
+                    .thenReturn(new com.kowalski.casaapi.geracao.RetornoDoSolarService.Sistema(null, null));
+
+            mvc.perform(put("/v1/geracao-solar/sistema").contentType(JSON))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.custo").isEmpty());
+            verify(retornoDoSolarService).salvar(null);
+        }
+
+        @Test
+        void sistemaDevolveOCustoEADataDaInstalacao() throws Exception {
+            when(retornoDoSolarService.sistema()).thenReturn(new com.kowalski.casaapi.geracao.RetornoDoSolarService.Sistema(
+                    new java.math.BigDecimal("25000.00"), LocalDate.of(2025, 11, 10)));
+
+            mvc.perform(get("/v1/geracao-solar/sistema"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.custo").value(25000.0))
+                    .andExpect(jsonPath("$.instaladoEm").value("2025-11-10"));
+        }
+
+        @Test
+        void gravarOSistemaRecebeOCustoEAData() throws Exception {
+            var sistema = new com.kowalski.casaapi.geracao.RetornoDoSolarService.Sistema(
+                    new java.math.BigDecimal("25000.00"), LocalDate.of(2025, 11, 10));
+            when(retornoDoSolarService.salvar(sistema)).thenReturn(sistema);
+
+            mvc.perform(put("/v1/geracao-solar/sistema").contentType(JSON)
+                            .content("{\"custo\":25000.00,\"instaladoEm\":\"2025-11-10\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.instaladoEm").value("2025-11-10"));
         }
 
         @Test

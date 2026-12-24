@@ -154,6 +154,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V36__categoria_grupo_orcamento.sql` | Classificação da categoria na regra 50/30/20: acrescenta `categorias.grupo_orcamento` (`ESSENCIAL` ou `ESTILO_DE_VIDA`; vazio = sem classificação). Só acrescenta: **antes** do deploy da API |
 | `V37__cuidados_do_veiculo.sql` | Cuidados e quilometragem dos carros: cria `monitoramento.veiculo_cuidado` (IPVA, licenciamento, seguro, revisão ou outro, com a próxima data e, na revisão, a próxima quilometragem) e `monitoramento.veiculo_quilometragem` (um registro por atualização), apagadas junto com o carro. A quilometragem da ficha vira o primeiro registro, sem data; a coluna `veiculo.quilometragem` fica sem uso. Só acrescenta: **antes** do deploy da API |
 | `V38__gastos_dos_cuidados.sql` | Gastos dos cuidados e manual do carro: cria `monitoramento.veiculo_cuidado_feito` (uma linha por vez em que o cuidado foi feito, com a data e o valor opcional), apagada junto com o cuidado, e copia o `feito_em` de cada cuidado sem valor; a coluna `veiculo_cuidado.feito_em` fica sem uso. Acrescenta `veiculo.manual_url` (link do manual, só http ou https). Só acrescenta: **antes** do deploy da API |
+| `V39__sistema_solar.sql` | Retorno do sistema solar: cria `public.sistema_solar`, uma linha só (`id = 1`) com o custo do sistema (maior que zero) e a data da instalação, os dois opcionais. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -542,6 +543,8 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
 | | `GET /v1/geracao-solar/saude` | Saúde do sistema: situação (`OK`, `ATENCAO`, `PROBLEMA`), alertas e a última leitura. Urgentes: sem leitura de potência há mais de 60 min entre 9h e 16h, ontem abaixo de 0,5 kWh. Atenção: 3 dias completos abaixo de 40% da mediana dos 30 anteriores (com pelo menos 10 dias), os dois medidores com mais de 15% de diferença em 2 dias. Vão pelo Telegram aos admins, uma vez por ocorrência (`AvisoDoSolarNoTelegram`, a cada 15 min, `geracao.aviso-cron`) |
+| | `GET`/`PUT /v1/geracao-solar/sistema` | Custo e data da instalação do sistema, um cadastro só para a casa (`public.sistema_solar`). Vazio apaga; custo maior que zero, com 2 casas; data a partir de 2000 e que não seja no futuro |
+| | `GET /v1/geracao-solar/retorno?ano=&mes=` | Economia do mês, do ano e desde a instalação (kWh × tarifa do usuário; sem tarifa, vazia), a geração do mesmo mês no ano anterior e o retorno: fração do custo já devolvida e meses que faltam pela média dos últimos 12 meses completos (0 = já se pagou; o mês da instalação só entra na média se ela foi no dia 1). Sem data da instalação, conta desde o primeiro mês com geração, sempre sobre os mesmos anos, qualquer que seja o mês escolhido |
 | | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
 | Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica, cuidados, última quilometragem e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro com os cuidados e as quilometragens dele (só `ADMIN`; o histórico da FIPE fica) |
@@ -658,6 +661,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.13.0 — 23/12/2026
+
+A Geração solar passa a informar a economia em reais e quanto do custo do sistema já voltou, com a previsão de meses para se pagar.
+
+- Endpoint GET /v1/geracao-solar/retorno (ano e mês, só ADMIN) com os kWh e a economia do mês, do ano e desde a instalação, pela tarifa do usuário, além da geração do mesmo mês no ano anterior
+- Cálculo da fração do custo já devolvida e dos meses que faltam para o sistema se pagar, pela média dos últimos 12 meses completos; sem tarifa a economia vem vazia e sem custo o retorno vem vazio
+- Endpoints GET e PUT /v1/geracao-solar/sistema (só ADMIN) para consultar e gravar o custo e a data da instalação; enviar vazio apaga o cadastro
+- Validação do cadastro: custo maior que zero e até 9999999999.99, arredondado para 2 casas, e data da instalação a partir de 2000 e não no futuro
+- Início da conta sem data de instalação definido pelo primeiro mês com geração, olhando no máximo 10 anos do histórico
+- Migração de banco V39__sistema_solar.sql, a aplicar no servidor: cria a tabela sistema_solar (linha única) e dá as permissões ao usuário casa_app
+- Testes do cálculo do retorno, do cadastro, do contrato dos endpoints e do acesso só para ADMIN
 
 ### 12.12.0 — 23/12/2026
 
