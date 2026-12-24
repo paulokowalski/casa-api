@@ -186,6 +186,22 @@ class AlertasDaAgendaTest {
     }
 
     @Test
+    void eventoDoGoogleDeVariosDiasAvisaSoNoPrimeiroDia() {
+        ItemAgenda viagem = new ItemAgenda("google:v", TipoItem.GOOGLE, HOJE, LocalTime.of(15, 0), "Viagem", null, null,
+                null, false, null, Alerta.UMA_HORA_ANTES, "https://calendar.google.com", HOJE.plusDays(3));
+        ItemAgenda jaComecou = new ItemAgenda("google:c", TipoItem.GOOGLE, HOJE.minusDays(2), null, "Congresso", null, null,
+                null, false, null, Alerta.NO_DIA, "https://calendar.google.com", HOJE.plusDays(3));
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(viagem, jaComecou));
+
+        alertas(8, 0).enviarPendentes();
+        verify(telegram, never()).enviar(anyString(), anyString());
+
+        alertas(14, 0).enviarPendentes();
+        verify(telegram).enviar("123456", "📆 Daqui a 1 h: Viagem às 15:00");
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+    }
+
+    @Test
     void cuidadoDoCarroSaiPelosAvisosDeleUmaVezSo() {
         String chave = "cuidado:x:2027-01-01:30";
         when(avisosDoCuidado.para(pessoa, HOJE)).thenReturn(List.of(

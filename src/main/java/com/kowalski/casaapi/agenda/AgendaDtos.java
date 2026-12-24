@@ -59,7 +59,7 @@ public final class AgendaDtos {
                              @Schema(description = "Só em COMPROMISSO") UUID compromissoId,
                              @Schema(description = "Só em COMPROMISSO") Alerta alerta,
                              @Schema(description = "Tela onde ver ou resolver") String link,
-                             @Schema(description = "Último dia, se o item dura vários dias (data é o primeiro)") LocalDate dataFim,
+                             @Schema(description = "Último dia, se o item dura vários dias (data é o primeiro, e hora, a do início)") LocalDate dataFim,
                              @Schema(description = "Só em COMPROMISSO: se repete (data é a desta ocorrência)") Repeticao repeticao,
                              @Schema(description = "Só em COMPROMISSO que se repete: a primeira data") LocalDate repeteDesde,
                              @Schema(description = "Só em COMPROMISSO que se repete: a última data, se tiver") LocalDate repetirAte,

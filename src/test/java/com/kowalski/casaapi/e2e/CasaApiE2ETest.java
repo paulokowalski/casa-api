@@ -518,6 +518,30 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void eventoDoGoogleDeVariosDiasApareceEmQualquerConsultaQueToqueNosDias() {
+        String token = token();
+        Long admin = jdbc.queryForObject("SELECT id FROM public.pessoa WHERE email = ?", Long.class, System.getenv("E2E_EMAIL"));
+        jdbc.update("""
+                INSERT INTO public.google_evento (pessoa_id, calendario_id, evento_id, calendario, titulo, data, hora, data_fim)
+                VALUES (?, 'e2e', 'viagem', 'Agenda E2E', 'Viagem E2E', '2031-12-30', '22:00', '2032-01-02'),
+                       (?, 'e2e', 'jantar', 'Agenda E2E', 'Jantar E2E', '2031-12-30', '20:00', NULL)""", admin, admin);
+        try {
+            assertThat(titulosDaAgenda(token, "2031-12-30", "2031-12-30")).contains("Viagem E2E", "Jantar E2E");
+            assertThat(titulosDaAgenda(token, "2032-01-01", "2032-01-01")).contains("Viagem E2E").doesNotContain("Jantar E2E");
+            assertThat(titulosDaAgenda(token, "2032-01-02", "2032-01-31")).contains("Viagem E2E");
+            assertThat(titulosDaAgenda(token, "2032-01-03", "2032-01-31")).doesNotContain("Viagem E2E");
+            assertThat(titulosDaAgenda(token, "2031-12-01", "2031-12-29")).doesNotContain("Viagem E2E", "Jantar E2E");
+        } finally {
+            jdbc.update("DELETE FROM public.google_evento WHERE pessoa_id = ? AND calendario_id = 'e2e'", admin);
+        }
+    }
+
+    private List<Object> titulosDaAgenda(String token, String de, String ate) {
+        return http.get().uri("/v1/agenda?de={de}&ate={ate}", de, ate).header("Authorization", token)
+                .retrieve().toEntity(LISTA).getBody().stream().map(i -> i.get("titulo")).toList();
+    }
+
+    @Test
     void googleAgendaSemCredencialFicaDesligado() {
         String token = token();
         var estado = http.get().uri("/v1/agenda/google").header("Authorization", token).retrieve().toEntity(MAPA);

@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,7 +41,81 @@ class ConversaoGoogleTest {
 
         assertThat(salvo.getHora()).isNull();
         assertThat(salvo.getDataFim()).isEqualTo(LocalDate.of(2026, 12, 26));
-        assertThat(ConversaoGoogle.item(salvo).detalhe()).isEqualTo("até 26/12 · Família");
+        assertThat(ConversaoGoogle.item(salvo).detalhe()).isEqualTo("Família");
+        assertThat(ConversaoGoogle.item(salvo).dataFim()).isEqualTo(LocalDate.of(2026, 12, 26));
+    }
+
+    private static EventoGoogleSalvo comHora(String inicio, String fim) {
+        return ConversaoGoogle.deGoogle(7L, "cal", "Família", false,
+                evento("h", new Momento(null, inicio, null), new Momento(null, fim, null)), FUSO).orElseThrow();
+    }
+
+    @Test
+    void eventoComHoraDeMenosDeUmDiaFicaSoNoPrimeiroDia() {
+        var viraANoite = comHora("2026-12-31T22:00:00-03:00", "2027-01-01T02:00:00-03:00");
+        var terminaAMeiaNoite = comHora("2026-12-10T20:00:00-03:00", "2026-12-11T00:00:00-03:00");
+        var quaseUmDia = comHora("2026-12-10T10:00:00-03:00", "2026-12-11T09:59:00-03:00");
+
+        assertThat(viraANoite.getData()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(viraANoite.getHora()).isEqualTo(LocalTime.of(22, 0));
+        assertThat(List.of(viraANoite, terminaAMeiaNoite, quaseUmDia)).allMatch(e -> e.getDataFim() == null);
+    }
+
+    @Test
+    void eventoComHoraDeUmDiaOuMaisVaiAteOUltimoDiaEGuardaAHoraDoInicio() {
+        var umDiaCerto = comHora("2026-12-10T10:00:00-03:00", "2026-12-11T10:00:00-03:00");
+        var viagem = comHora("2026-12-30T22:00:00-03:00", "2027-01-02T08:00:00-03:00");
+
+        assertThat(umDiaCerto.getDataFim()).isEqualTo(LocalDate.of(2026, 12, 11));
+        assertThat(viagem.getDataFim()).isEqualTo(LocalDate.of(2027, 1, 2));
+        ItemAgenda item = ConversaoGoogle.item(viagem);
+        assertThat(item.dataFim()).isEqualTo(LocalDate.of(2027, 1, 2));
+        assertThat(item.hora()).isEqualTo(LocalTime.of(22, 0));
+        assertThat(item.alerta()).isEqualTo(Alerta.UMA_HORA_ANTES);
+        assertThat(item.detalhe()).isEqualTo("Família");
+    }
+
+    @Test
+    void eventoLongoQueTerminaAMeiaNoiteNaoContaODiaSeguinte() {
+        assertThat(comHora("2026-12-10T10:00:00-03:00", "2026-12-12T00:00:00-03:00").getDataFim())
+                .isEqualTo(LocalDate.of(2026, 12, 11));
+    }
+
+    @Test
+    void deMeiaNoiteAMeiaNoiteEDiaTodo() {
+        var umDia = comHora("2026-12-10T00:00:00-03:00", "2026-12-11T00:00:00-03:00");
+
+        assertThat(umDia.getHora()).isNull();
+        assertThat(umDia.getDataFim()).isNull();
+        assertThat(ConversaoGoogle.item(umDia).alerta()).isEqualTo(Alerta.NO_DIA);
+    }
+
+    @Test
+    void deMeiaNoiteAMeiaNoiteDeVariosDiasTambemEDiaTodo() {
+        var doisDias = comHora("2026-12-10T00:00:00-03:00", "2026-12-12T00:00:00-03:00");
+
+        assertThat(doisDias.getHora()).isNull();
+        assertThat(doisDias.getDataFim()).isEqualTo(LocalDate.of(2026, 12, 11));
+        assertThat(ConversaoGoogle.item(doisDias).alerta()).isEqualTo(Alerta.NO_DIA);
+    }
+
+    @Test
+    void variosDiasComSoUmaPontaAMeiaNoiteGuardaAHora() {
+        assertThat(comHora("2026-12-10T00:00:00-03:00", "2026-12-12T18:00:00-03:00").getHora()).isEqualTo(LocalTime.MIDNIGHT);
+        assertThat(comHora("2026-12-10T10:00:00-03:00", "2026-12-12T00:00:00-03:00").getHora()).isEqualTo(LocalTime.of(10, 0));
+    }
+
+    @Test
+    void fimAntesDoInicioFicaSoNoPrimeiroDia() {
+        assertThat(comHora("2026-12-10T10:00:00-03:00", "2026-12-08T10:00:00-03:00").getDataFim()).isNull();
+    }
+
+    @Test
+    void osDiasDoEventoSaoContadosNoFusoDaCasa() {
+        var emUtc = comHora("2026-12-11T01:00:00Z", "2026-12-13T02:00:00Z");
+
+        assertThat(emUtc.getData()).isEqualTo(LocalDate.of(2026, 12, 10));
+        assertThat(emUtc.getDataFim()).isEqualTo(LocalDate.of(2026, 12, 12));
     }
 
     @Test
