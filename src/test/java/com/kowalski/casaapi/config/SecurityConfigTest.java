@@ -50,7 +50,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {CompraController.class, PessoaController.class, GeracaoController.class, AuthController.class,
+@WebMvcTest(controllers = {CompraController.class, PessoaController.class, GeracaoController.class, com.kowalski.casaapi.geracao.RetornoDoSolarController.class, AuthController.class,
         ServidorController.class, VentilacaoController.class,
         com.kowalski.casaapi.arcondicionado.ArCondicionadoController.class,
         com.kowalski.casaapi.passagens.PassagensController.class,
@@ -86,6 +86,7 @@ class SecurityConfigTest {
     @MockitoBean PessoaService pessoaService;
     @MockitoBean GeracaoService geracaoService;
     @MockitoBean com.kowalski.casaapi.geracao.TarifaEnergiaService tarifaEnergiaService;
+    @MockitoBean com.kowalski.casaapi.geracao.RetornoDoSolarService retornoDoSolarService;
     @MockitoBean com.kowalski.casaapi.errotela.ErroDaTelaService erroDaTelaService;
     @MockitoBean ServidorService servidorService;
     @MockitoBean com.kowalski.casaapi.servidor.ProcessosService processosService;
@@ -190,6 +191,22 @@ class SecurityConfigTest {
                 .andExpect(status().isForbidden());
         mvc.perform(get(GeracaoController.CAMINHO + "/saude").header("Authorization", bearer(3L)))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void soAdminVeEGravaOSistemaEORetornoDaGeracaoSolar() throws Exception {
+        String corpo = "{\"custo\":25000}";
+        for (String rota : new String[]{GeracaoController.CAMINHO + "/sistema", GeracaoController.CAMINHO + "/retorno?ano=2026&mes=12"}) {
+            mvc.perform(get(rota)).andExpect(status().isUnauthorized());
+            mvc.perform(get(rota).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+            mvc.perform(get(rota).header("Authorization", bearer(3L))).andExpect(status().isOk());
+        }
+        mvc.perform(put(GeracaoController.CAMINHO + "/sistema").contentType(MediaType.APPLICATION_JSON).content(corpo))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(put(GeracaoController.CAMINHO + "/sistema").contentType(MediaType.APPLICATION_JSON).content(corpo)
+                .header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        mvc.perform(put(GeracaoController.CAMINHO + "/sistema").contentType(MediaType.APPLICATION_JSON).content(corpo)
+                .header("Authorization", bearer(3L))).andExpect(status().isOk());
     }
 
     @Test
