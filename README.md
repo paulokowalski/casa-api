@@ -155,6 +155,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V37__cuidados_do_veiculo.sql` | Cuidados e quilometragem dos carros: cria `monitoramento.veiculo_cuidado` (IPVA, licenciamento, seguro, revisão ou outro, com a próxima data e, na revisão, a próxima quilometragem) e `monitoramento.veiculo_quilometragem` (um registro por atualização), apagadas junto com o carro. A quilometragem da ficha vira o primeiro registro, sem data; a coluna `veiculo.quilometragem` fica sem uso. Só acrescenta: **antes** do deploy da API |
 | `V38__gastos_dos_cuidados.sql` | Gastos dos cuidados e manual do carro: cria `monitoramento.veiculo_cuidado_feito` (uma linha por vez em que o cuidado foi feito, com a data e o valor opcional), apagada junto com o cuidado, e copia o `feito_em` de cada cuidado sem valor; a coluna `veiculo_cuidado.feito_em` fica sem uso. Acrescenta `veiculo.manual_url` (link do manual, só http ou https). Só acrescenta: **antes** do deploy da API |
 | `V39__sistema_solar.sql` | Retorno do sistema solar: cria `public.sistema_solar`, uma linha só (`id = 1`) com o custo do sistema (maior que zero) e a data da instalação, os dois opcionais. Só acrescenta: **antes** do deploy da API |
+| `V40__compromisso_data_pulada.sql` | Pular uma data do que se repete na Agenda: cria `public.compromisso_data_pulada` (o compromisso e a data pulada), apagada junto com o compromisso. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -345,6 +346,10 @@ ela traz sozinha:
   das famílias de que ele participa no Crescimento;
 - só para `ADMIN`, os **cuidados dos carros** (IPVA, seguro, revisão...) pela próxima data.
 
+**Pular uma data:** no compromisso que se repete, dá para tirar uma data só; ela some da agenda, dos alertas e da agenda
+"Casa" do Google, e as outras continuam. Mudar a primeira data ou a repetição traz as puladas de volta; mudar o título, a
+hora ou o fim, não. Pular a última data que resta exclui o compromisso, e um fim que deixe só datas puladas é recusado.
+
 **Alertas no Telegram:** cada usuário informa o id do próprio chat (e manda `/start` ao bot); com `TELEGRAM_TOKEN`
 configurado, a API procura alertas a cada 5 minutos (`AlertasDaAgenda`). O compromisso avisa conforme o alerta
 escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h; consulta antes das 9h, 1 h antes); vacinas, 7 dias antes e no dia (8h); mêsversários, no dia. Os
@@ -519,6 +524,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/auth/me` | Usuário logado |
 | Agenda | `GET /v1/agenda?de&ate` | Agenda do usuário logado no período (até 400 dias): compromissos marcados, vencimentos das contas, fatura do cartão e consultas, vacinas e mêsversários das crianças das famílias dele; para `ADMIN`, também os cuidados dos carros |
 | | `POST /v1/agenda/compromissos` · `GET/PUT/DELETE /v1/agenda/compromissos/{id}` | Compromissos (título, data, hora, local, observação e alerta: `NENHUM`, `NA_HORA`, `UMA_HORA_ANTES`, `NO_DIA` às 8h ou 1 h antes se o compromisso for antes das 9h, `NA_VESPERA` às 19h) |
+| | `DELETE /v1/agenda/compromissos/{id}/datas/{data}` | Pula uma data do compromisso que se repete (400 se a data não é da repetição); pular a última que resta exclui o compromisso |
 | | `POST/DELETE /v1/agenda/compromissos/{id}/concluido` | Marca ou desfaz o compromisso como feito |
 | | `GET/PUT /v1/agenda/configuracao` · `POST /v1/agenda/configuracao/teste-telegram` | Chat do Telegram do usuário; mensagem de teste |
 | | `GET/DELETE /v1/agenda/google` · `POST /v1/agenda/google/conexao` · `POST /v1/agenda/google/conexao/concluir` · `POST /v1/agenda/google/sincronizacao` | Google Agenda do usuário: estado, desconectar, começar e terminar a conexão, sincronizar agora |
@@ -664,6 +670,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.14.0 — 24/12/2026
+
+Agora dá para pular uma única data de um compromisso que se repete na agenda, sem mexer nas outras.
+
+- Endpoint DELETE /v1/agenda/compromissos/{id}/datas/{data}: tira só essa data da agenda, dos alertas e do Google; as outras continuam. Data que não é da repetição responde 400.
+- Exclusão automática do compromisso quando a última data que resta da repetição é pulada.
+- Datas puladas mantidas ao editar o compromisso, e trazidas de volta quando a primeira data ou o tipo de repetição muda.
+- Validação ao editar: o fim da repetição é recusado se todas as datas até ele já foram puladas.
+- Migração V40__compromisso_data_pulada.sql, a aplicar no banco: cria a tabela compromisso_data_pulada e dá as permissões ao usuário casa_app.
+- Testes de serviço, contrato, segurança e ponta a ponta para pular datas.
 
 ### 12.13.2 — 24/12/2026
 

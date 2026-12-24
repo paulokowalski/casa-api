@@ -32,6 +32,7 @@ import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class MinhaAgendaServiceTest {
@@ -348,5 +349,125 @@ class MinhaAgendaServiceTest {
 
         assertThat(service.atualizar(noPassado.getId(), ferias(HOJE.minusDays(5), HOJE.minusDays(1), null, Alerta.NO_DIA)).concluido()).isTrue();
         assertThat(service.atualizar(igual.getId(), ferias(HOJE.minusDays(5), HOJE.plusDays(2), null, Alerta.NO_DIA)).concluido()).isTrue();
+    }
+
+    private Compromisso aulaSemanal(LocalDate ate) {
+        Compromisso c = existente(7L);
+        c.definir("Aula", HOJE, null, LocalTime.of(19, 0), null, null, Alerta.UMA_HORA_ANTES, Repeticao.SEMANAL, ate);
+        when(compromissos.findById(c.getId())).thenReturn(Optional.of(c));
+        when(compromissos.queTocamOPeriodo(eq(7L), any(), any())).thenReturn(List.of(c));
+        return c;
+    }
+
+    private List<LocalDate> datasEmQuatroSemanas() {
+        return service.itens(HOJE, HOJE.plusDays(27)).stream().map(ItemAgenda::data).toList();
+    }
+
+    @Test
+    void pularUmaDataTiraSoEla() {
+        Compromisso c = aulaSemanal(null);
+
+        service.pularData(c.getId(), HOJE.plusDays(7));
+        service.pularData(c.getId(), HOJE.plusDays(7));
+
+        assertThat(datasEmQuatroSemanas()).containsExactly(HOJE, HOJE.plusDays(14), HOJE.plusDays(21));
+        verify(compromissos, never()).delete(any());
+    }
+
+    @Test
+    void pularNaoMudaQuandoFoiMarcadoPorqueOsAvisosDependemDisso() {
+        Compromisso c = aulaSemanal(null);
+        var antes = c.getAtualizadoEm();
+
+        service.pularData(c.getId(), HOJE.plusDays(7));
+
+        assertThat(c.getAtualizadoEm()).isEqualTo(antes);
+    }
+
+    @Test
+    void soPulaDataDaRepeticao() {
+        Compromisso aula = aulaSemanal(HOJE.plusDays(14));
+        for (LocalDate fora : List.of(HOJE.minusDays(7), HOJE.plusDays(1), HOJE.plusDays(21)))
+            assertThatThrownBy(() -> service.pularData(aula.getId(), fora)).isInstanceOf(RegraDeNegocioException.class)
+                    .hasMessage("Essa data não é da repetição");
+
+        Compromisso dentista = existente(7L);
+        when(compromissos.findById(dentista.getId())).thenReturn(Optional.of(dentista));
+        assertThatThrownBy(() -> service.pularData(dentista.getId(), HOJE)).isInstanceOf(RegraDeNegocioException.class)
+                .hasMessage("Essa data não é da repetição");
+    }
+
+    @Test
+    void naoPulaDataDoCompromissoDeOutraPessoa() {
+        Compromisso alheio = existente(99L);
+        alheio.definir("Aula", HOJE, null, null, null, null, Alerta.NO_DIA, Repeticao.SEMANAL, null);
+        when(compromissos.findById(alheio.getId())).thenReturn(Optional.of(alheio));
+
+        assertThatThrownBy(() -> service.pularData(alheio.getId(), HOJE)).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThat(alheio.ocorrenciasEntre(HOJE, HOJE)).containsExactly(HOJE);
+    }
+
+    @Test
+    void pularAUltimaDataQueRestaExcluiOCompromisso() {
+        Compromisso c = aulaSemanal(HOJE.plusDays(7));
+
+        service.pularData(c.getId(), HOJE);
+        verify(compromissos, never()).delete(any());
+        service.pularData(c.getId(), HOJE.plusDays(7));
+        verify(compromissos).delete(c);
+    }
+
+    @Test
+    void pularNaRepeticaoSemFimNuncaExclui() {
+        Compromisso c = existente(7L);
+        c.definir("Aniversário", HOJE, null, null, null, null, Alerta.NO_DIA, Repeticao.ANUAL, null);
+        when(compromissos.findById(c.getId())).thenReturn(Optional.of(c));
+
+        service.pularData(c.getId(), HOJE);
+        service.pularData(c.getId(), HOJE.plusYears(1));
+
+        verify(compromissos, never()).delete(any());
+        assertThat(c.ocorrenciasEntre(HOJE, HOJE.plusYears(3))).containsExactly(HOJE.plusYears(2), HOJE.plusYears(3));
+    }
+
+    @Test
+    void editarSemMudarADataNemARepeticaoMantemAsPuladas() {
+        Compromisso c = aulaSemanal(null);
+        service.pularData(c.getId(), HOJE);
+
+        service.atualizar(c.getId(), new CompromissoInput("Aula nova", HOJE, LocalTime.of(20, 0), "Sala 2", null, Alerta.NO_DIA,
+                null, Repeticao.SEMANAL, HOJE.plusDays(60)));
+
+        assertThat(datasEmQuatroSemanas()).containsExactly(HOJE.plusDays(7), HOJE.plusDays(14), HOJE.plusDays(21));
+    }
+
+    @Test
+    void mudarAPrimeiraDataTrazDeVoltaAsPuladas() {
+        Compromisso c = aulaSemanal(null);
+        service.pularData(c.getId(), HOJE.plusDays(14));
+
+        service.atualizar(c.getId(), repetindo(HOJE.plusDays(7), Repeticao.SEMANAL, null));
+
+        assertThat(datasEmQuatroSemanas()).containsExactly(HOJE.plusDays(7), HOJE.plusDays(14), HOJE.plusDays(21));
+    }
+
+    @Test
+    void mudarARepeticaoTrazDeVoltaAsPuladas() {
+        Compromisso c = aulaSemanal(null);
+        service.pularData(c.getId(), HOJE);
+
+        service.atualizar(c.getId(), repetindo(HOJE, Repeticao.MENSAL, null));
+
+        assertThat(datasEmQuatroSemanas()).containsExactly(HOJE);
+    }
+
+    @Test
+    void naoDeixaARepeticaoSemNenhumaData() {
+        Compromisso c = aulaSemanal(null);
+        service.pularData(c.getId(), HOJE);
+
+        assertThatThrownBy(() -> service.atualizar(c.getId(), repetindo(HOJE, Repeticao.SEMANAL, HOJE.plusDays(6))))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessage("Todas as datas até esse fim foram puladas: escolha um fim mais longe ou exclua o compromisso");
     }
 }

@@ -37,7 +37,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,6 +66,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         com.kowalski.casaapi.categoria.CategoriaController.class,
         com.kowalski.casaapi.fatura.FaturaController.class,
         com.kowalski.casaapi.pihole.PiholeController.class,
+        com.kowalski.casaapi.agenda.MinhaAgendaController.class,
         com.kowalski.casaapi.geracao.TarifaEnergiaController.class})
 @Import({RelogioConfig.class, SecurityConfig.class, JwtConfig.class, PessoaJwtConverter.class, ApiKeyAuthFilter.class,
         UsuarioLogado.class, ApiExceptionHandler.class, ErroSegurancaJson.class, AuthService.class})
@@ -95,6 +98,7 @@ class SecurityConfigTest {
     @MockitoBean com.kowalski.casaapi.arcondicionado.ControleDoAr controleDoAr;
     @MockitoBean com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr programacaoDoAr;
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
+    @MockitoBean com.kowalski.casaapi.agenda.MinhaAgendaService minhaAgendaService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
     @MockitoBean com.kowalski.casaapi.precos.PrecosService precosService;
@@ -180,6 +184,16 @@ class SecurityConfigTest {
     @Test
     void pessoaDesativadaPerdeOAcessoNaHora() throws Exception {
         mvc.perform(get(COMPRAS_DA_ANA).header("Authorization", bearer(4L))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void soPessoaLogadaPulaDataDaAgenda() throws Exception {
+        UUID aula = UUID.randomUUID();
+        String rota = "/v1/agenda/compromissos/" + aula + "/datas/2026-12-24";
+        mvc.perform(delete(rota)).andExpect(status().isUnauthorized());
+        verify(minhaAgendaService, never()).pularData(any(), any());
+        mvc.perform(delete(rota).header("Authorization", bearer(1L))).andExpect(status().isNoContent());
+        verify(minhaAgendaService).pularData(aula, LocalDate.of(2026, 12, 24));
     }
 
     @Test

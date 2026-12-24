@@ -2045,6 +2045,21 @@ class ContratoEndpointsTest {
         }
 
         @Test
+        void pularUmaDataDa204EMandaAData() throws Exception {
+            UUID aula = UUID.randomUUID();
+            mvc.perform(delete("/v1/agenda/compromissos/" + aula + "/datas/2026-12-24")).andExpect(status().isNoContent());
+            verify(minhaAgendaService).pularData(aula, LocalDate.of(2026, 12, 24));
+        }
+
+        @Test
+        void pularUmaDataInvalidaDa400SemChamarOServico() throws Exception {
+            mvc.perform(delete("/v1/agenda/compromissos/" + UUID.randomUUID() + "/datas/24-12-2026"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Valor inválido para data: 24-12-2026"));
+            verifyNoInteractions(minhaAgendaService);
+        }
+
+        @Test
         void agendaSemPeriodoDa400SemChamarOServico() throws Exception {
             mvc.perform(get("/v1/agenda").param("de", "2026-12-01")).andExpect(status().isBadRequest());
             mvc.perform(get("/v1/agenda").param("ate", "2026-12-31")).andExpect(status().isBadRequest());

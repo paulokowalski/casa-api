@@ -1,13 +1,17 @@
 package com.kowalski.casaapi.agenda;
 
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -53,6 +57,12 @@ public class Compromisso {
     @Column(name = "repetir_ate")
     private LocalDate repetirAte;
 
+    @ElementCollection
+    @CollectionTable(name = "compromisso_data_pulada", joinColumns = @JoinColumn(name = "compromisso_id"))
+    @Column(name = "data", nullable = false)
+    @Getter(AccessLevel.NONE)
+    private Set<LocalDate> datasPuladas = new HashSet<>();
+
     @Column(name = "criado_em", nullable = false)
     private Instant criadoEm;
 
@@ -81,7 +91,9 @@ public class Compromisso {
 
     public void definir(String titulo, LocalDate data, LocalDate dataFim, LocalTime hora, String local, String observacao,
                         Alerta alerta, Repeticao repeticao, LocalDate repetirAte) {
-        this.repeticao = repeticao == null ? Repeticao.NAO : repeticao;
+        Repeticao novaRepeticao = repeticao == null ? Repeticao.NAO : repeticao;
+        if (novaRepeticao != this.repeticao || !data.equals(this.data)) datasPuladas.clear();
+        this.repeticao = novaRepeticao;
         this.repetirAte = this.repeticao.repete() ? repetirAte : null;
         if (this.repeticao.repete()) concluido = false;
         this.titulo = titulo;
@@ -102,9 +114,20 @@ public class Compromisso {
     }
 
     public List<LocalDate> ocorrenciasEntre(LocalDate de, LocalDate ate) {
-        if (repeticao.repete()) return repeticao.ocorrencias(data, repetirAte, de, ate);
+        if (repeticao.repete())
+            return repeticao.ocorrencias(data, repetirAte, de, ate).stream().filter(d -> !datasPuladas.contains(d)).toList();
         LocalDate fim = dataFim == null ? data : dataFim;
         return data.isAfter(ate) || fim.isBefore(de) ? List.of() : List.of(data);
+    }
+
+    public void pular(LocalDate dia) {
+        if (!repeticao.repete() || repeticao.ocorrencias(data, repetirAte, dia, dia).isEmpty())
+            throw new RegraDeNegocioException("Essa data não é da repetição");
+        datasPuladas.add(dia);
+    }
+
+    public boolean todasAsDatasPuladas() {
+        return !datasPuladas.isEmpty() && ocorrenciasEntre(data, data.plusYears(datasPuladas.size())).isEmpty();
     }
 
     public boolean ehDe(Long pessoaId) {

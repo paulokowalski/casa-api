@@ -373,6 +373,43 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void pularUmaDataTiraSoElaDaAgendaEMudarARepeticaoATrazDeVolta() {
+        String token = token();
+        Map<String, Object> semanal = Map.of("titulo", "Aula E2E", "data", "2030-09-02", "repeticao", "SEMANAL");
+        var aula = http.post().uri("/v1/agenda/compromissos").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(semanal).retrieve().toEntity(MAPA);
+        String id = (String) aula.getBody().get("compromissoId");
+
+        assertThat(pular(token, id, "2030-09-09")).isEqualTo(204);
+        assertThat(pular(token, id, "2030-09-09")).isEqualTo(204);
+        assertThat(pular(token, id, "2030-09-10")).isEqualTo(400);
+        assertThat(datasDe(token, "Aula E2E")).containsExactly("2030-09-02", "2030-09-16", "2030-09-23", "2030-09-30");
+
+        http.put().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("titulo", "Aula E2E", "data", "2030-09-02", "repeticao", "MENSAL")).retrieve().toBodilessEntity();
+        http.put().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(semanal).retrieve().toBodilessEntity();
+        assertThat(datasDe(token, "Aula E2E")).contains("2030-09-09");
+
+        assertThat(pular(token, id, "2030-09-02")).isEqualTo(204);
+        assertThat(http.delete().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat(pular(token, id, "2030-09-16")).isEqualTo(404);
+    }
+
+    private int pular(String token, String id, String data) {
+        return http.delete().uri("/v1/agenda/compromissos/{id}/datas/{data}", id, data).header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    private List<Object> datasDe(String token, String titulo) {
+        return http.get().uri("/v1/agenda?de=2030-09-01&ate=2030-09-30").header("Authorization", token)
+                .retrieve().toEntity(LISTA).getBody().stream()
+                .filter(i -> titulo.equals(i.get("titulo"))).map(i -> i.get("data")).toList();
+    }
+
+    @Test
     void periodoDeFeriasApareceEmQualquerConsultaQueToqueNosDias() {
         String token = token();
         var ferias = http.post().uri("/v1/agenda/compromissos").header("Authorization", token)
