@@ -1425,6 +1425,99 @@ class CasaApiE2ETest {
                 .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(404);
     }
 
+    private void precoDePassagem(long origemId, String destino, String ida, int preco, int horasAtras) {
+        jdbc.update("""
+                INSERT INTO passagens.preco (origem_id, rota, origem, destino, ida, preco, cias, escalas, url, consultado_em)
+                VALUES (?, 'E2E PRECO', 'FOR', ?, ?::date, ?, 'CIA E2E', 0, 'https://exemplo.test', now() - make_interval(hours => ?))""",
+                origemId, destino, ida, preco, horasAtras);
+    }
+
+    private Map<String, Object> painelDePassagens(String token, String dias) {
+        var painel = http.get().uri("/v1/passagens?dias=" + dias).header("Authorization", token).retrieve().toEntity(MAPA);
+        assertThat(painel.getStatusCode().value()).isEqualTo(200);
+        return painel.getBody();
+    }
+
+    private static List<Map<String, Object>> seriesDe(Map<String, Object> painel, String rota) {
+        return ((List<Map<String, Object>>) painel.get("historico")).stream().filter(s -> rota.equals(s.get("rota"))).toList();
+    }
+
+    private static Map<String, Object> rotaDe(Map<String, Object> painel, Number id) {
+        return ((List<Map<String, Object>>) painel.get("rotas")).stream()
+                .filter(r -> ((Number) r.get("id")).longValue() == id.longValue()).findFirst().orElseThrow();
+    }
+
+    @Test
+    void precoDePassagemSoContaSeForRecenteDaConfiguracaoAtualDaRota() {
+        String token = token();
+        Number id = (Number) http.post().uri("/v1/passagens/rotas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(rota("E2E PRECO")).retrieve().toEntity(MAPA).getBody().get("id");
+        try {
+            for (int i = 0; i < 10; i++) precoDePassagem(9_000 + i, "GRU", "2099-01-10", 1000 + i, 30 + i);
+            assertThat(seriesDe(painelDePassagens(token, "30"), "E2E PRECO")).as("antes de a rota existir").isEmpty();
+
+            jdbc.update("UPDATE passagens.rota SET precos_desde = NULL WHERE id = ?", id.longValue());
+            precoDePassagem(9_020, "CGH", "2099-01-10", 500, 1);
+            precoDePassagem(9_021, "GRU", "2099-01-11", 500, 1);
+            precoDePassagem(9_022, "GRU", "2099-01-10", 9000, 24 * 31);
+            for (String dias : List.of("30", "0")) {
+                assertThat(seriesDe(painelDePassagens(token, dias), "E2E PRECO")).singleElement().satisfies(s -> {
+                    assertThat(s).containsEntry("recente", false).containsEntry("media", 1005).containsEntry("buscasDaMedia", 10)
+                            .containsEntry("buscas", 11).containsEntry("maximo", 9000);
+                    assertThat((Map<String, Object>) s.get("ultimo")).containsEntry("preco", 1000);
+                    assertThat((List<?>) s.get("pontos")).hasSizeGreaterThanOrEqualTo("30".equals(dias) ? 10 : 2);
+                });
+            }
+
+            precoDePassagem(9_023, "GRU", "2099-01-10", 700, 0);
+            assertThat(seriesDe(painelDePassagens(token, "30"), "E2E PRECO")).singleElement()
+                    .satisfies(s -> assertThat(s).containsEntry("recente", true));
+
+            assertThat(http.put().uri("/v1/passagens/rotas/" + id).header("Authorization", token)
+                    .contentType(MediaType.APPLICATION_JSON).body(rota("E2E PRECO", Map.of("precoAlvo", 800, "quedaPct", 30)))
+                    .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(200);
+            assertThat(seriesDe(painelDePassagens(token, "30"), "E2E PRECO")).as("mudar o alvo não recomeça").hasSize(1);
+            http.put().uri("/v1/passagens/rotas/" + id).header("Authorization", token)
+                    .contentType(MediaType.APPLICATION_JSON).body(rota("E2E PRECO", Map.of("adultos", 2))).retrieve().toBodilessEntity();
+            assertThat(seriesDe(painelDePassagens(token, "30"), "E2E PRECO")).as("mudar os passageiros recomeça").isEmpty();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM passagens.preco WHERE rota = 'E2E PRECO'", Integer.class))
+                    .as("os preços continuam guardados").isEqualTo(14);
+        } finally {
+            http.delete().uri("/v1/passagens/rotas/" + id + "?historico=true").header("Authorization", token).retrieve().toBodilessEntity();
+        }
+    }
+
+    @Test
+    void rotaVencidaPausaMasSoRetomaComDataFutura() {
+        String token = token();
+        Number id = (Number) http.post().uri("/v1/passagens/rotas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(rota("E2E VENCIDA")).retrieve().toEntity(MAPA).getBody().get("id");
+        try {
+            assertThat(rotaDe(painelDePassagens(token, "30"), id)).containsEntry("vencida", false).containsEntry("ativa", true);
+            jdbc.update("UPDATE passagens.rota SET config = jsonb_set(config, '{datas,0,ida}', '\"2020-01-10\"') WHERE id = ?", id.longValue());
+            assertThat(definirAtiva(token, id, false).getStatusCode().value()).isEqualTo(200);
+            assertThat(rotaDe(painelDePassagens(token, "30"), id)).containsEntry("vencida", true).containsEntry("ativa", false);
+            assertThat(jdbc.queryForObject("SELECT ativa FROM passagens.rota WHERE id = ?", Boolean.class, id.longValue())).isFalse();
+
+            var recusada = definirAtiva(token, id, true);
+            assertThat(recusada.getStatusCode().value()).isEqualTo(400);
+            assertThat(recusada.getBody()).containsEntry("mensagem", "Todas as datas desta rota já passaram: edite as datas");
+
+            http.put().uri("/v1/passagens/rotas/" + id).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                    .body(rota("E2E VENCIDA", Map.of("ativa", false, "datas", List.of(Map.of("ida", "2020-01-10"), Map.of("ida", "2099-01-10")))))
+                    .retrieve().toBodilessEntity();
+            assertThat(definirAtiva(token, id, true).getStatusCode().value()).isEqualTo(200);
+            assertThat(rotaDe(painelDePassagens(token, "30"), id)).containsEntry("vencida", false).containsEntry("ativa", true);
+        } finally {
+            http.delete().uri("/v1/passagens/rotas/" + id).header("Authorization", token).retrieve().toBodilessEntity();
+        }
+    }
+
+    private ResponseEntity<Map<String, Object>> definirAtiva(String token, Number id, boolean ativa) {
+        return http.put().uri("/v1/passagens/rotas/" + id + "/ativa").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("ativa", ativa)).retrieve().toEntity(MAPA);
+    }
+
     @Test
     void painelDePrecosTrazResumoDoHistoricoEAlertas() {
         var painel = http.get().uri("/v1/precos?dias=0").header("Authorization", token()).retrieve().toEntity(MAPA);
@@ -1677,6 +1770,12 @@ class CasaApiE2ETest {
                 "numeroParcelas", 3, "nomePessoaCompra", pessoa,
                 "tipoLancamentoId", "00000000-0000-0000-0000-0000000000c1",
                 "categoriaId", "00000000-0000-0000-0000-0000000000a1");
+    }
+
+    private static Map<String, Object> rota(String nome, Map<String, Object> mudancas) {
+        Map<String, Object> rota = new HashMap<>(rota(nome));
+        rota.putAll(mudancas);
+        return rota;
     }
 
     private static Map<String, Object> rota(String nome) {

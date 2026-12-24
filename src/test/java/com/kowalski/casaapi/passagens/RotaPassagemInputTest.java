@@ -64,10 +64,9 @@ class RotaPassagemInputTest {
     }
 
     @Test
-    void idaPrecisaExistirESerDepoisDeHoje() {
+    void idaPrecisaExistir() {
         assertThat(mensagens(comDatas(List.of(new Data(null, null))))).containsExactly("Informe a data de ida");
         assertThat(mensagens(comDatas(Collections.singletonList(null)))).containsExactly("Informe a data de ida");
-        assertThat(mensagens(comDatas(List.of(new Data(HOJE, null))))).containsExactly("A ida precisa ser depois de hoje");
     }
 
     @Test
@@ -77,13 +76,11 @@ class RotaPassagemInputTest {
     }
 
     @Test
-    void janelaPrecisaDeInicioEFimDepoisDeHoje() {
+    void janelaPrecisaDeInicioEFim() {
         assertThat(mensagens(comJanela(janela(null, HOJE.plusDays(5), null, null))))
                 .containsExactly("Informe o início e o fim do período");
         assertThat(mensagens(comJanela(janela(HOJE, null, null, null))))
                 .containsExactly("Informe o início e o fim do período");
-        assertThat(mensagens(comJanela(janela(HOJE.minusDays(5), HOJE, null, null))))
-                .containsExactly("O período precisa terminar depois de hoje");
     }
 
     @Test

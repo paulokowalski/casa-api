@@ -1400,13 +1400,20 @@ class ContratoEndpointsTest {
         }
 
         @Test
-        void rotaComIdaHojeNaAlteracaoDa400SemChamarOServico() throws Exception {
-            String hoje = LocalDate.now(RelogioConfig.FUSO_DA_CASA).toString();
-            mvc.perform(put("/v1/passagens/rotas/7").contentType(JSON)
-                            .content("{\"nome\":\"FOR-GRU\",\"origem\":[\"FOR\"],\"destino\":[\"GRU\"],"
-                                    + "\"datas\":[{\"ida\":\"" + hoje + "\"}]}"))
+        void pausarERetomarARota() throws Exception {
+            when(rotasPassagemService.definirAtiva(7L, false)).thenReturn(Map.of("id", 7, "ativa", false));
+            mvc.perform(put("/v1/passagens/rotas/7/ativa").contentType(JSON).content("{\"ativa\":false}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.ativa").value(false));
+            when(rotasPassagemService.definirAtiva(7L, true)).thenThrow(new RegraDeNegocioException("Todas as datas passaram"));
+            mvc.perform(put("/v1/passagens/rotas/7/ativa").contentType(JSON).content("{\"ativa\":true}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Todas as datas passaram"));
+        }
+
+        @Test
+        void pausarSemDizerASituacaoDa400SemChamarOServico() throws Exception {
+            mvc.perform(put("/v1/passagens/rotas/7/ativa").contentType(JSON).content("{}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.mensagem").value("A ida precisa ser depois de hoje"));
+                    .andExpect(jsonPath("$.mensagem").value("Informe se a rota fica ativa"));
             verifyNoInteractions(rotasPassagemService);
         }
 

@@ -44,6 +44,12 @@ public class PassagensController implements PassagensControllerDoc {
     }
 
     @Override
+    @PutMapping(path = "/rotas/{id}/ativa", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, Object> definirAtiva(@PathVariable long id, @RequestBody RotaAtivaInput input) {
+        return rotas.definirAtiva(id, input.ativa());
+    }
+
+    @Override
     @DeleteMapping("/rotas/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removerRota(@PathVariable long id, @RequestParam(defaultValue = "false") boolean historico) {
