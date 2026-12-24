@@ -102,6 +102,13 @@ public class MinhaAgendaService {
         compromissos.delete(meu(id));
     }
 
+    @Transactional
+    public void pularData(UUID id, LocalDate data) {
+        Compromisso c = meu(id);
+        c.pular(data);
+        if (c.todasAsDatasPuladas()) compromissos.delete(c);
+    }
+
     @Transactional(readOnly = true)
     public ConfiguracaoAgenda configuracao() {
         Pessoa p = pessoas.referencia(usuarioLogado.atual().getPessoaId());
@@ -141,6 +148,9 @@ public class MinhaAgendaService {
         if (c.mudaQuando(d.data(), dataFim, hora) && aindaVaiAcontecer(d.data(), dataFim, hora)) c.marcarConcluido(false);
         c.definir(d.titulo(), d.data(), dataFim, hora, vazioViraNulo(d.local()), vazioViraNulo(d.observacao()), d.alerta(),
                 repeticao, d.repetirAte());
+        if (c.todasAsDatasPuladas())
+            throw new RegraDeNegocioException(
+                    "Todas as datas até esse fim foram puladas: escolha um fim mais longe ou exclua o compromisso");
         c.alteradoEm(relogio.instant());
     }
 

@@ -64,6 +64,13 @@ public class MinhaAgendaController implements MinhaAgendaControllerDoc {
     }
 
     @Override
+    @DeleteMapping("/compromissos/{id}/datas/{data}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pularData(@PathVariable UUID id, @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {
+        service.pularData(id, data);
+    }
+
+    @Override
     @GetMapping("/configuracao")
     public ConfiguracaoAgenda configuracao() {
         return service.configuracao();

@@ -34,6 +34,11 @@ interface MinhaAgendaControllerDoc {
     @Operation(summary = "Excluir compromisso")
     void excluir(UUID id);
 
+    @Operation(summary = "Pular uma data do que se repete", description = "Tira só essa data da agenda, dos alertas e do Google; as "
+            + "outras continuam. Mudar a primeira data ou a repetição traz de volta as datas puladas. Pular a última data que "
+            + "resta exclui o compromisso. Data que não é da repetição: 400.")
+    void pularData(UUID id, LocalDate data);
+
     @Operation(summary = "Minha configuração", description = "Chat do Telegram para os alertas.")
     ConfiguracaoAgenda configuracao();
 
