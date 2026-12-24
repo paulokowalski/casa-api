@@ -5,6 +5,7 @@ import com.kowalski.casaapi.passagens.PassagensRepository.PrecosDoTrecho;
 import com.kowalski.casaapi.passagens.PassagensRepository.Robo;
 import com.kowalski.casaapi.passagens.PassagensRepository.SomaDoTrecho;
 import com.kowalski.casaapi.passagens.PassagensResponse.Alerta;
+import com.kowalski.casaapi.passagens.PassagensResponse.Faixa;
 import com.kowalski.casaapi.passagens.PassagensResponse.Ponto;
 import com.kowalski.casaapi.passagens.PassagensResponse.Serie;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,18 @@ class PainelDasRotasTest {
         return painel(6, monitorada(DOIS_DESTINOS)).series(List.of(precos), List.of(), Map.of());
     }
 
+    private static SomaDoTrecho soma(Trecho trecho, long total, long buscas) {
+        return new SomaDoTrecho(trecho, HOJE, 1, total, buscas);
+    }
+
+    private static SomaDoTrecho doDia(Trecho trecho, LocalDate dia, int menor) {
+        return new SomaDoTrecho(trecho, dia, menor, 99_999, 9);
+    }
+
+    private static Object trintaDias(SomaDoTrecho... somas) {
+        return painel(6, monitorada(DOIS_DESTINOS)).rotas(List.of(somas)).getFirst().get("trintaDias");
+    }
+
     private static Serie comSomas(SomaDoTrecho... somas) {
         return painel(6, monitorada(DOIS_DESTINOS))
                 .series(List.of(visto(para("BBB", IDA), 900, AGORA)), List.of(somas), Map.of()).getFirst();
@@ -75,18 +88,18 @@ class PainelDasRotasTest {
 
     @Test
     void mediaSaiAPartirDeDezBuscas() {
-        Serie comNove = comSomas(new SomaDoTrecho(para("BBB", IDA), 9_000, 9));
+        Serie comNove = comSomas(soma(para("BBB", IDA), 9_000, 9));
         assertThat(comNove.media()).isNull();
         assertThat(comNove.buscasDaMedia()).isEqualTo(9);
-        assertThat(comSomas(new SomaDoTrecho(para("BBB", IDA), 10_006, 10)).media()).isEqualTo(1001);
+        assertThat(comSomas(soma(para("BBB", IDA), 10_006, 10)).media()).isEqualTo(1001);
     }
 
     @Test
     void mediaJuntaAsDatasDaRotaDoMesmoParENaoMisturaAeroportosNemDatasDeFora() {
-        Serie serie = comSomas(new SomaDoTrecho(para("BBB", IDA), 5_000, 5),
-                new SomaDoTrecho(para("BBB", HOJE.minusDays(2)), 10_000, 5),
-                new SomaDoTrecho(para("BBB", IDA.plusDays(1)), 90_000, 5),
-                new SomaDoTrecho(para("CCC", IDA), 90_000, 5));
+        Serie serie = comSomas(soma(para("BBB", IDA), 5_000, 5),
+                soma(para("BBB", HOJE.minusDays(2)), 10_000, 5),
+                soma(para("BBB", IDA.plusDays(1)), 90_000, 5),
+                soma(para("CCC", IDA), 90_000, 5));
         assertThat(serie.media()).isEqualTo(1500);
         assertThat(serie.buscasDaMedia()).isEqualTo(10);
     }
@@ -132,9 +145,43 @@ class PainelDasRotasTest {
 
     @Test
     void cadaRotaDizSeEstaVencidaSemPerderOQueJaTinha() {
-        assertThat(painel(6, monitorada(comIdas(HOJE))).rotas())
-                .containsExactly(Map.of("id", 7, "nome", NOME, "vencida", true));
-        assertThat(painel(6, monitorada(comIdas(IDA))).rotas().getFirst()).containsEntry("vencida", false);
+        assertThat(painel(6, monitorada(comIdas(HOJE))).rotas(List.of()))
+                .singleElement().satisfies(r -> assertThat(r).containsEntry("id", 7).containsEntry("nome", NOME)
+                        .containsEntry("vencida", true).containsEntry("primeiraIda", null).containsEntry("trintaDias", null));
+        assertThat(painel(6, monitorada(comIdas(IDA))).rotas(List.of()).getFirst()).containsEntry("vencida", false);
+    }
+
+    @Test
+    void trintaDiasJuntaOMelhorPrecoDeCadaDiaEntreOsTrechosDaRota() {
+        assertThat(trintaDias(
+                doDia(para("BBB", IDA), HOJE, 900), doDia(para("CCC", IDA), HOJE, 700),
+                doDia(para("BBB", IDA), HOJE.minusDays(1), 1000), doDia(para("CCC", IDA), HOJE.minusDays(1), 1400),
+                doDia(para("BBB", IDA), HOJE.minusDays(2), 801))).isEqualTo(new Faixa(700, 1000, 834, 3));
+    }
+
+    @Test
+    void trintaDiasIgnoraIdaQueJaPassouETrechoForaDaRota() {
+        assertThat(trintaDias(doDia(para("BBB", IDA), HOJE, 900), doDia(para("BBB", HOJE.minusDays(2)), HOJE, 100),
+                doDia(para("DDD", IDA), HOJE, 100), doDia(para("BBB", IDA.plusDays(1)), HOJE, 100)))
+                .isEqualTo(new Faixa(900, 900, 900, 1));
+        assertThat(trintaDias(doDia(para("BBB", HOJE.minusDays(2)), HOJE, 100))).isNull();
+    }
+
+    @Test
+    void cadaRotaTemASuaFaixaEAIdaDeHojeNaoEntra() {
+        RotaConfigurada outra = new RotaConfigurada("Outra", true, List.of("AAA"), List.of("BBB"), comIdas(HOJE, IDA).datas(), null,
+                true, null, 1, 25, 1, 0, 0, 0);
+        var rotas = painel(6, monitorada(DOIS_DESTINOS), monitorada(outra)).rotas(List.of(
+                doDia(para("BBB", IDA), HOJE, 900), doDia(new Trecho("Outra", "AAA", "BBB", IDA, null), HOJE, 500),
+                doDia(new Trecho("Outra", "AAA", "BBB", HOJE, null), HOJE, 100)));
+        assertThat(rotas).extracting(r -> r.get("trintaDias")).containsExactly(new Faixa(900, 900, 900, 1), new Faixa(500, 500, 500, 1));
+    }
+
+    @Test
+    void cadaRotaDizAPrimeiraIdaEPorQuantoTempoOPrecoVale() {
+        assertThat(painel(6, monitorada(comIdas(IDA))).rotas(List.of()).getFirst())
+                .containsEntry("primeiraIda", IDA).containsEntry("validadeMinutos", 1440L);
+        assertThat(painel(18.5, monitorada(comIdas(IDA))).rotas(List.of()).getFirst()).containsEntry("validadeMinutos", 2220L);
     }
 
     @Test

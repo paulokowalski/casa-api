@@ -46,7 +46,7 @@ public class PassagensRepository {
     public record PrecosDoTrecho(Trecho trecho, String url, Ponto ultimo, Ponto minimo, int maximo, long buscas) {
     }
 
-    public record SomaDoTrecho(Trecho trecho, long total, long buscas) {
+    public record SomaDoTrecho(Trecho trecho, LocalDate dia, int menor, long total, long buscas) {
     }
 
     public record AlertaEnviado(Trecho trecho, int preco, OffsetDateTime em) {
@@ -94,10 +94,12 @@ public class PassagensRepository {
 
     public List<SomaDoTrecho> somas(Instant desde) {
         return jdbc.query("""
-                SELECT %1$s, SUM(p.preco) AS total, COUNT(*) AS buscas
-                FROM %2$s WHERE p.consultado_em >= :desde GROUP BY %1$s""".formatted(TRECHO, PRECOS_VALIDOS),
+                SELECT %1$s, (p.consultado_em AT TIME ZONE 'America/Sao_Paulo')::date AS dia, MIN(p.preco) AS menor,
+                       SUM(p.preco) AS total, COUNT(*) AS buscas
+                FROM %2$s WHERE p.consultado_em >= :desde GROUP BY %1$s, dia""".formatted(TRECHO, PRECOS_VALIDOS),
                 Map.of("desde", desde.atOffset(ZoneOffset.UTC)),
-                (rs, _) -> new SomaDoTrecho(trecho(rs), rs.getLong("total"), rs.getLong("buscas")));
+                (rs, _) -> new SomaDoTrecho(trecho(rs), rs.getObject("dia", LocalDate.class), rs.getInt("menor"),
+                        rs.getLong("total"), rs.getLong("buscas")));
     }
 
     public Optional<OffsetDateTime> ultimoPreco() {

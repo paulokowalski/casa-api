@@ -35,6 +35,13 @@ class ViagensDaRotaTest {
     }
 
     @Test
+    void primeiraIdaEAMenorDeAmanhaEmDiante() {
+        assertThat(viagens(comIdas(HOJE.plusDays(9), HOJE, HOJE.plusDays(4))).primeiraIda()).contains(HOJE.plusDays(4));
+        assertThat(viagens(comPeriodo(HOJE.minusDays(1), HOJE.plusDays(9), 3, List.of(5, 7), null)).primeiraIda()).contains(HOJE.plusDays(2));
+        assertThat(viagens(comIdas(HOJE)).primeiraIda()).isEmpty();
+    }
+
+    @Test
     void combinacoesContamSoAsIdasFuturasEmCadaParDeAeroportos() {
         var datas = List.of(new DataDaViagem(HOJE, null), new DataDaViagem(HOJE.plusDays(1), null),
                 new DataDaViagem(HOJE.plusDays(2), null), new DataDaViagem(HOJE.plusDays(2), null));

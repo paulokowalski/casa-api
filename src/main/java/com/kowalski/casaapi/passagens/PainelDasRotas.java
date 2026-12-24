@@ -5,6 +5,7 @@ import com.kowalski.casaapi.passagens.PassagensRepository.PrecosDoTrecho;
 import com.kowalski.casaapi.passagens.PassagensRepository.Robo;
 import com.kowalski.casaapi.passagens.PassagensRepository.SomaDoTrecho;
 import com.kowalski.casaapi.passagens.PassagensResponse.Alerta;
+import com.kowalski.casaapi.passagens.PassagensResponse.Faixa;
 import com.kowalski.casaapi.passagens.PassagensResponse.Ponto;
 import com.kowalski.casaapi.passagens.PassagensResponse.Serie;
 import com.kowalski.casaapi.passagens.Trecho.Par;
@@ -13,7 +14,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.IntSummaryStatistics;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,18 +38,26 @@ final class PainelDasRotas {
 
     private final Map<String, Item> itens = new LinkedHashMap<>();
     private final Robo robo;
+    private final LocalDate hoje;
     private final Instant agora;
 
     PainelDasRotas(List<RotaMonitorada> rotas, Robo robo, LocalDate hoje, Instant agora) {
         rotas.forEach(r -> itens.put(r.configuracao().nome(), new Item(r, new ViagensDaRota(r.configuracao(), hoje))));
         this.robo = robo;
+        this.hoje = hoje;
         this.agora = agora;
     }
 
-    List<Map<String, Object>> rotas() {
-        return itens.values().stream().map(item -> {
+    List<Map<String, Object>> rotas(List<SomaDoTrecho> somas) {
+        Map<String, Map<LocalDate, Integer>> menoresPorRota = menoresDeCadaDia(somas);
+        return itens.entrySet().stream().map(entrada -> {
+            Item item = entrada.getValue();
             Map<String, Object> json = new LinkedHashMap<>(item.rota().json());
             json.put("vencida", item.viagens().vencida());
+            json.put("primeiraIda", item.viagens().primeiraIda().orElse(null));
+            json.put("trintaDias", Optional.ofNullable(menoresPorRota.get(entrada.getKey()))
+                    .map(menores -> faixa(menores.values())).orElse(null));
+            json.put("validadeMinutos", validadeDoPreco(item).toMinutes());
             return json;
         }).toList();
     }
@@ -97,8 +108,24 @@ final class PainelDasRotas {
     }
 
     private boolean recente(String rota, Ponto ultimo) {
-        Duration validade = itens.get(rota).viagens().validadeDoPreco(robo.intervalo(), Robo.BUSCAS_POR_RODADA);
-        return !ultimo.em().toInstant().isBefore(agora.minus(validade));
+        return !ultimo.em().toInstant().isBefore(agora.minus(validadeDoPreco(itens.get(rota))));
+    }
+
+    private Duration validadeDoPreco(Item item) {
+        return item.viagens().validadeDoPreco(robo.intervalo(), Robo.BUSCAS_POR_RODADA);
+    }
+
+    private Map<String, Map<LocalDate, Integer>> menoresDeCadaDia(List<SomaDoTrecho> somas) {
+        Map<String, Map<LocalDate, Integer>> porRota = new HashMap<>();
+        somas.stream().filter(s -> s.trecho().ida().isAfter(hoje) && valeParaARota(s.trecho()))
+                .forEach(s -> porRota.computeIfAbsent(s.trecho().rota(), _ -> new HashMap<>())
+                        .merge(s.dia(), s.menor(), Math::min));
+        return porRota;
+    }
+
+    private static Faixa faixa(Collection<Integer> menores) {
+        IntSummaryStatistics resumo = menores.stream().mapToInt(Integer::intValue).summaryStatistics();
+        return new Faixa(resumo.getMin(), resumo.getMax(), (int) Math.round(resumo.getAverage()), menores.size());
     }
 
     private Map<Par, Soma> somasDosPares(List<SomaDoTrecho> somas) {
