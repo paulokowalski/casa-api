@@ -347,12 +347,14 @@ ela traz sozinha:
 
 **Alertas no Telegram:** cada usuário informa o id do próprio chat (e manda `/start` ao bot); com `TELEGRAM_TOKEN`
 configurado, a API procura alertas a cada 5 minutos (`AlertasDaAgenda`). O compromisso avisa conforme o alerta
-escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h); vacinas, 7 dias antes e no dia (8h); mêsversários, no dia. Os
+escolhido; contas, fatura e consultas avisam na véspera (19h) e no dia (8h; consulta antes das 9h, 1 h antes); vacinas, 7 dias antes e no dia (8h); mêsversários, no dia. Os
 cuidados dos carros avisam os administradores 30 dias antes, 7 dias antes e no dia (8h), e a revisão também quando está
 perto pela quilometragem e quando passa dela (`AvisosDoCuidado`); a placa e a quilometragem não vão. O
-compromisso com hora antes das 9h e alerta "no dia" avisa 1 h antes dele. Cada
+compromisso com hora antes das 9h e alerta "no dia" avisa 1 h antes dele. Se o momento do alerta já tinha passado quando
+o compromisso foi marcado ou alterado, vale o próximo possível: no dia (8h), 1 h antes ou na hora. Cada
 alerta sai uma vez só (`agenda_alerta_enviado`, guardado por 60 dias; os da quilometragem dos carros não são apagados, porque a revisão pode ficar aberta por mais tempo, e só voltam a sair se a quilometragem for corrigida ou a previsão se afastar e a revisão chegar perto de novo); mudar a data ou a hora do compromisso manda de
-novo. Alerta perdido por mais de 6 h (API fora do ar) não é mandado atrasado. As mensagens levam o título, a hora, o
+novo. Compromisso feito volta a abrir quando a data, a hora ou o último dia muda e o novo horário ainda está à frente; ele
+avisa de novo se o alerta ainda estiver por vir. Alerta com mais de 10 min de atraso (API fora do ar) sai com o texto do momento do envio ("Hoje" ou "Já passou ... (aviso atrasado)"); com mais de 6 h, não é mandado. As mensagens levam o título, a hora, o
 local e o valor das contas, e o primeiro nome da criança; a observação do compromisso não vai.
 
 **Google Agenda:** cada usuário conecta a própria conta (engrenagem da Agenda). Como o servidor não é acessível de
@@ -661,6 +663,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.13.1 — 24/12/2026
+
+Os avisos da agenda no Telegram passam a sair na hora certa e com o texto correto mesmo quando atrasam, e compromissos feitos que são remarcados voltam a ficar em aberto.
+
+- Corrigido o aviso de compromisso marcado ou editado depois do horário do alerta escolhido: vale o próximo alerta ainda à frente (no dia, 1 h antes ou na hora) e, se não houver nenhum, nada é enviado
+- Corrigido o texto dos avisos com mais de 10 minutos de atraso: dizem "Hoje" ou "Amanhã" conforme o momento do envio, em vez de "Agora" ou "Daqui a 1 h"
+- Aviso enviado depois do horário do item agora sai como "Já passou: … (aviso atrasado)"
+- Corrigido o aviso do dia das consultas com hora marcada antes das 9h: sai 1 h antes da consulta, e não mais às 8h
+- Compromisso feito volta a ficar em aberto quando a data, o último dia ou a hora muda e ele ainda vai acontecer; se o novo horário já passou, continua feito
+- Compromisso feito que passa a se repetir volta a ficar em aberto
 
 ### 12.13.0 — 23/12/2026
 

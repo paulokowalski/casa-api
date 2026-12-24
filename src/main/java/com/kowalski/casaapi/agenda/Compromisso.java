@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -82,6 +83,7 @@ public class Compromisso {
                         Alerta alerta, Repeticao repeticao, LocalDate repetirAte) {
         this.repeticao = repeticao == null ? Repeticao.NAO : repeticao;
         this.repetirAte = this.repeticao.repete() ? repetirAte : null;
+        if (this.repeticao.repete()) concluido = false;
         this.titulo = titulo;
         this.data = data;
         this.dataFim = dataFim;
@@ -89,6 +91,10 @@ public class Compromisso {
         this.local = local;
         this.observacao = observacao;
         this.alerta = alerta == null ? Alerta.NO_DIA : alerta;
+    }
+
+    public boolean mudaQuando(LocalDate data, LocalDate dataFim, LocalTime hora) {
+        return !Objects.equals(this.data, data) || !Objects.equals(this.dataFim, dataFim) || !Objects.equals(this.hora, hora);
     }
 
     public void marcarConcluido(boolean concluido) {
