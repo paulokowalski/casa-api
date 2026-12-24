@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class HistoricoHomeAssistantE2ETest {
 
     private static final GeracaoProperties SENSORES =
-            new GeracaoProperties("sensor.energia_teste", "sensor.potencia_teste");
+            new GeracaoProperties("sensor.energia_teste", "sensor.potencia_teste", "sensor.conferencia_teste");
     private static final Clock RELOGIO = Clock.fixed(Instant.parse("2026-01-12T15:00:00Z"), RelogioConfig.FUSO_DA_CASA);
 
     private static HikariDataSource banco;

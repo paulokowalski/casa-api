@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 
 @RequiredArgsConstructor
@@ -36,11 +38,33 @@ class FonteGeracaoHomeAssistant {
     }
 
     SortedMap<LocalDate, Double> totaisPorDia(LocalDate inicio, LocalDate fim) {
-        TreeMap<LocalDate, Double> totais = historico
-                .estadosPorHora(sensores.sensorEnergia(), inicioDe(inicio), inicioDe(fim.plusDays(1))).stream()
-                .collect(toMap(this::diaDe, Leitura::valor, (_, depois) -> depois, TreeMap::new));
+        TreeMap<LocalDate, Double> totais = ultimoValorPorDia(sensores.sensorEnergia(), inicio, fim);
         LocalDate hoje = LocalDate.now(relogio);
         if (!hoje.isBefore(inicio) && !hoje.isAfter(fim)) totalDoDia(hoje).ifPresent(total -> totais.put(hoje, total));
+        return totais;
+    }
+
+    SortedMap<LocalDate, Double> totaisDeConferenciaPorDia(LocalDate inicio, LocalDate fim) {
+        return ultimoValorPorDia(sensores.sensorEnergiaConferencia(), inicio, fim);
+    }
+
+    Optional<LocalDateTime> ultimaLeituraDePotencia(Instant desde) {
+        var leituras = historico.estados(sensores.sensorPotencia(), desde, relogio.instant());
+        if (leituras.isEmpty()) return Optional.empty();
+        return Optional.of(LocalDateTime.ofInstant(leituras.getLast().momento(), relogio.getZone()));
+    }
+
+    private TreeMap<LocalDate, Double> ultimoValorPorDia(String sensor, LocalDate inicio, LocalDate fim) {
+        TreeMap<LocalDate, List<Leitura>> leiturasPorDia = historico
+                .estadosPorHora(sensor, inicioDe(inicio), inicioDe(fim.plusDays(1))).stream()
+                .collect(groupingBy(this::diaDe, TreeMap::new, toList()));
+        TreeMap<LocalDate, Double> totais = new TreeMap<>();
+        Optional<Double> vespera = Optional.empty();
+        for (var dia : leiturasPorDia.entrySet()) {
+            var geradas = semSobraDaVespera(dia.getValue(), vespera);
+            totais.put(dia.getKey(), geradas.isEmpty() ? 0.0 : geradas.getLast().valor());
+            vespera = ultimo(dia.getValue());
+        }
         return totais;
     }
 

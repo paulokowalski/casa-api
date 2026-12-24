@@ -613,6 +613,23 @@ class ContratoEndpointsTest {
     class GeracaoSolar {
 
         @Test
+        void saudeDevolveASituacaoOsAlertasEAUltimaLeitura() throws Exception {
+            when(geracaoService.saude()).thenReturn(new com.kowalski.casaapi.geracao.SaudeDoSolar.SaudeSolar(
+                    com.kowalski.casaapi.geracao.SaudeDoSolar.SituacaoSolar.PROBLEMA,
+                    List.of(new com.kowalski.casaapi.geracao.SaudeDoSolar.AlertaSolar(
+                            com.kowalski.casaapi.geracao.SaudeDoSolar.TipoAlertaSolar.SEM_DADOS, "Título", "Detalhe.")),
+                    java.time.LocalDateTime.of(2026, 12, 23, 10, 12)));
+
+            mvc.perform(get("/v1/geracao-solar/saude"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.situacao").value("PROBLEMA"))
+                    .andExpect(jsonPath("$.alertas[0].tipo").value("SEM_DADOS"))
+                    .andExpect(jsonPath("$.alertas[0].titulo").value("Título"))
+                    .andExpect(jsonPath("$.alertas[0].detalhe").value("Detalhe."))
+                    .andExpect(jsonPath("$.ultimaLeitura").value("2026-12-23T10:12:00"));
+        }
+
+        @Test
         void doMesPassaAnoEMesNaOrdem() throws Exception {
             when(geracaoService.doMes(2025, 3)).thenReturn(new GeracaoMensalResponse(List.of(), Year.of(2025), Month.MARCH));
 

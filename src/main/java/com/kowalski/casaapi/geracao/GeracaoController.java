@@ -32,6 +32,12 @@ public class GeracaoController implements GeracaoControllerDoc {
     }
 
     @Override
+    @GetMapping("/saude")
+    public SaudeDoSolar.SaudeSolar saude() {
+        return geracaoService.saude();
+    }
+
+    @Override
     @GetMapping("/{ano}/{mes}")
     public GeracaoMensalResponse doMes(@PathVariable int ano, @PathVariable int mes) {
         return encontrado(geracaoService.doMes(ano, mes));

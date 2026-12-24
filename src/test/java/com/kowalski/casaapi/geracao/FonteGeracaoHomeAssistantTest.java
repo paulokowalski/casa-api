@@ -21,10 +21,11 @@ class FonteGeracaoHomeAssistantTest {
     private static final LocalDate HOJE = LocalDate.now(RELOGIO);
     private static final String ENERGIA = "sensor.energia";
     private static final String POTENCIA = "sensor.potencia";
+    private static final String CONFERENCIA = "sensor.conferencia";
 
     private final HistoricoHomeAssistant historico = mock(HistoricoHomeAssistant.class);
     private final FonteGeracaoHomeAssistant fonte =
-            new FonteGeracaoHomeAssistant(historico, new GeracaoProperties(ENERGIA, POTENCIA), RELOGIO);
+            new FonteGeracaoHomeAssistant(historico, new GeracaoProperties(ENERGIA, POTENCIA, CONFERENCIA), RELOGIO);
 
     private static Instant as(LocalDate dia, int hora) {
         return dia.atTime(hora, 0).atZone(FUSO).toInstant();
@@ -113,6 +114,38 @@ class FonteGeracaoHomeAssistantTest {
     }
 
     @Test
+    void diaPassadoQueSoRepeteOTotalDaVesperaContaZero() {
+        LocalDate anteontem = HOJE.minusDays(2);
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.estadosPorHora(ENERGIA, as(anteontem, 0), as(HOJE, 0))).thenReturn(List.of(
+                leitura(anteontem, 10, 3.0), leitura(anteontem, 23, 14.7),
+                leitura(ontem, 0, 14.7), leitura(ontem, 12, 14.7), leitura(ontem, 23, 14.7)));
+
+        assertThat(fonte.totaisPorDia(anteontem, ontem)).containsExactly(entry(anteontem, 14.7), entry(ontem, 0.0));
+    }
+
+    @Test
+    void diaPassadoQueComecaComASobraDaVesperaFicaComOQueGerou() {
+        LocalDate anteontem = HOJE.minusDays(2);
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.estadosPorHora(ENERGIA, as(anteontem, 0), as(HOJE, 0))).thenReturn(List.of(
+                leitura(anteontem, 23, 14.7), leitura(ontem, 0, 14.7), leitura(ontem, 7, 0.0), leitura(ontem, 18, 12.5)));
+
+        assertThat(fonte.totaisPorDia(anteontem, ontem)).containsExactly(entry(anteontem, 14.7), entry(ontem, 12.5));
+    }
+
+    @Test
+    void conferenciaQueSoRepeteOTotalDaVesperaContaZero() {
+        LocalDate anteontem = HOJE.minusDays(2);
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.estadosPorHora(CONFERENCIA, as(anteontem, 0), as(HOJE, 0)))
+                .thenReturn(List.of(leitura(anteontem, 17, 15.5), leitura(ontem, 0, 15.5), leitura(ontem, 17, 15.5)));
+
+        assertThat(fonte.totaisDeConferenciaPorDia(anteontem, ontem))
+                .containsExactly(entry(anteontem, 15.5), entry(ontem, 0.0));
+    }
+
+    @Test
     void totaisDeOutroPeriodoNaoConsultamOsEstadosDeHoje() {
         fonte.totaisPorDia(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 31));
 
@@ -125,5 +158,30 @@ class FonteGeracaoHomeAssistantTest {
         assertThat(Leitura.de(1.0, null)).isEmpty();
         assertThat(Leitura.de(1.0, "NaN")).isEmpty();
         assertThat(Leitura.de(1_700_000_000.25, " 12.5 ")).contains(new Leitura(Instant.ofEpochMilli(1_700_000_000_250L), 12.5));
+    }
+
+    @Test
+    void conferenciaLeOSegundoMedidorComOUltimoValorDeCadaDia() {
+        LocalDate anteontem = HOJE.minusDays(2);
+        LocalDate ontem = HOJE.minusDays(1);
+        when(historico.estadosPorHora(CONFERENCIA, as(anteontem, 0), as(HOJE, 0)))
+                .thenReturn(List.of(leitura(anteontem, 10, 3.0), leitura(anteontem, 17, 15.5), leitura(ontem, 17, 16.0)));
+
+        assertThat(fonte.totaisDeConferenciaPorDia(anteontem, ontem))
+                .containsExactly(entry(anteontem, 15.5), entry(ontem, 16.0));
+    }
+
+    @Test
+    void ultimaLeituraDePotenciaEAMaisRecenteNoFusoDaCasa() {
+        Instant desde = as(HOJE.minusDays(1), 0);
+        when(historico.estados(POTENCIA, desde, RELOGIO.instant()))
+                .thenReturn(List.of(leitura(HOJE, 10, 900), leitura(HOJE, 11, 1200)));
+
+        assertThat(fonte.ultimaLeituraDePotencia(desde)).contains(HOJE.atTime(11, 0));
+    }
+
+    @Test
+    void semLeituraDePotenciaNaoHaUltimaLeitura() {
+        assertThat(fonte.ultimaLeituraDePotencia(as(HOJE.minusDays(1), 0))).isEmpty();
     }
 }
