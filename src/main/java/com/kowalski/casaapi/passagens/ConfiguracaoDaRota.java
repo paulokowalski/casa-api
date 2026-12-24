@@ -17,9 +17,7 @@ public final class ConfiguracaoDaRota {
     static final int MAX_AEROPORTOS = 5;
     static final int MAX_DIAS_JANELA = 366;
     private static final Pattern IATA = Pattern.compile("[A-Z]{3}");
-    private static final int QUEDA_PADRAO_PCT = 25;
     private static final int MAX_PASSAGEIROS = 9;
-    private static final int PASSO_PADRAO_DIAS = 1;
     private static final int DURACAO_MINIMA_DIAS = 1;
     private static final int DURACAO_MAXIMA_DIAS = 60;
 
@@ -43,8 +41,8 @@ public final class ConfiguracaoDaRota {
         Periodo janela = temDatas ? null : janela(in.janela());
         boolean somenteIda = temDatas ? datas.stream().allMatch(d -> d.volta() == null) : janela.duracao() == null;
         Passageiros p = passageiros(in);
-        return new RotaConfigurada(in.nome(), in.ativa() == null || in.ativa(), origem, destino, datas, janela, somenteIda,
-                in.precoAlvo(), in.maxEscalas(), in.quedaPct() == null ? QUEDA_PADRAO_PCT : in.quedaPct(),
+        return new RotaConfigurada(in.nome(), in.ativa(), origem, destino, datas, janela, somenteIda,
+                in.precoAlvo(), in.maxEscalas(), in.quedaPct(),
                 p.adultos(), p.criancas(), p.bebesAssento(), p.bebesColo());
     }
 
@@ -72,7 +70,7 @@ public final class ConfiguracaoDaRota {
         if (j.inicio().plusDays(MAX_DIAS_JANELA).isBefore(j.fim())) {
             throw new RegraDeNegocioException("O período pode ter no máximo " + MAX_DIAS_JANELA + " dias");
         }
-        return new Periodo(j.inicio(), j.fim(), j.passoDias() == null ? PASSO_PADRAO_DIAS : j.passoDias(),
+        return new Periodo(j.inicio(), j.fim(), j.passoDias(),
                 duracao(j.duracao()).orElse(null), diasSemana(j.diasSemana()).orElse(null));
     }
 

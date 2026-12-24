@@ -3,7 +3,6 @@ package com.kowalski.casaapi.passagens;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -56,13 +55,12 @@ public record RotaPassagemInput(
     }
 
     public record Data(@JsonFormat(pattern = "yyyy-MM-dd")
-                       @NotNull(message = IDA) @Future(message = "A ida precisa ser depois de hoje") LocalDate ida,
+                       @NotNull(message = IDA) LocalDate ida,
                        @JsonFormat(pattern = "yyyy-MM-dd") LocalDate volta) { }
 
     @Schema(description = "Testa uma ida a cada `passoDias` entre `inicio` e `fim`; com `duracao` [mín, máx] em dias, é ida e volta")
     public record Janela(@JsonFormat(pattern = "yyyy-MM-dd") @NotNull(message = PERIODO) LocalDate inicio,
-                         @JsonFormat(pattern = "yyyy-MM-dd") @NotNull(message = PERIODO)
-                         @Future(message = "O período precisa terminar depois de hoje") LocalDate fim,
+                         @JsonFormat(pattern = "yyyy-MM-dd") @NotNull(message = PERIODO) LocalDate fim,
                          @Min(value = 1, message = PASSO) @Max(value = 30, message = PASSO) Integer passoDias,
                          List<Integer> duracao,
                          @Schema(description = "Só estes dias da semana (0 = segunda ... 6 = domingo)")

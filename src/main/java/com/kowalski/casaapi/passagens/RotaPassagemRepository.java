@@ -18,8 +18,8 @@ public class RotaPassagemRepository {
 
     public Long inserir(RotaConfigurada cfg) {
         return jdbc.queryForObject("""
-                INSERT INTO passagens.rota (nome, ordem, ativa, config, atualizado_em)
-                VALUES (:nome, (SELECT COALESCE(MAX(ordem), -1) + 1 FROM passagens.rota), :ativa, CAST(:config AS jsonb), now())
+                INSERT INTO passagens.rota (nome, ordem, ativa, config, atualizado_em, precos_desde)
+                VALUES (:nome, (SELECT COALESCE(MAX(ordem), -1) + 1 FROM passagens.rota), :ativa, CAST(:config AS jsonb), now(), now())
                 RETURNING id""", parametros(cfg), Long.class);
     }
 
@@ -27,6 +27,17 @@ public class RotaPassagemRepository {
         jdbc.update("""
                 UPDATE passagens.rota SET nome = :nome, ativa = :ativa, config = CAST(:config AS jsonb), atualizado_em = now()
                 WHERE id = :id""", parametros(cfg).addValue("id", id));
+    }
+
+    public void definirAtiva(long id, boolean ativa) {
+        jdbc.update("""
+                UPDATE passagens.rota
+                SET ativa = :ativa, config = jsonb_set(config, '{ativa}', to_jsonb(:ativa)), atualizado_em = now()
+                WHERE id = :id""", new MapSqlParameterSource("id", id).addValue("ativa", ativa));
+    }
+
+    public void recomecarPrecos(long id) {
+        jdbc.update("UPDATE passagens.rota SET precos_desde = now() WHERE id = :id", new MapSqlParameterSource("id", id));
     }
 
     public void renomearHistorico(String antigo, String nome) {
@@ -53,9 +64,9 @@ public class RotaPassagemRepository {
         return n != null && n > 0;
     }
 
-    public Optional<String> nome(long id) {
-        return jdbc.queryForList("SELECT nome FROM passagens.rota WHERE id = :id",
-                new MapSqlParameterSource("id", id), String.class).stream().findFirst();
+    public Optional<RotaConfigurada> configurada(long id) {
+        return jdbc.query("SELECT config::text FROM passagens.rota WHERE id = :id", new MapSqlParameterSource("id", id),
+                (rs, _) -> JsonMapper.shared().readValue(rs.getString(1), RotaConfigurada.class)).stream().findFirst();
     }
 
     public Map<String, Object> buscar(Long id) {

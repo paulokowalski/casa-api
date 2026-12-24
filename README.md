@@ -167,6 +167,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/crescimento/V11__marco_sem_data.sql` | `marco_atingido.atingido_em` passa a ser opcional: "Já fazia tudo desta fase" marca os marcos de uma fase passada sem inventar a data. Antes do deploy |
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
+| `db/passagens/V3__preco_confiavel.sql` | `rota.precos_desde`: a partir de quando os preços valem na tela para a configuração atual da rota (vazio = todos). **Antes** do deploy da API |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
 
 ### Aplicar as migrations (Flyway)
@@ -585,6 +586,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `DELETE /v1/servidor/pihole/mensagens/{id}` | Apaga um aviso do Pi-hole. Pi-hole fora do ar, sem configuração ou com a senha recusada responde 503 |
 | Passagens (só `ADMIN`) | `GET /v1/passagens?dias` | Rotas, séries de preço e alertas (padrão: 30 dias; 0 = tudo) |
 | | `POST /v1/passagens/rotas` · `PUT /v1/passagens/rotas/{id}` | Cadastra · edita uma rota (o robô confere a cada 30 s) |
+| | `PUT /v1/passagens/rotas/{id}/ativa` | Pausa (`{"ativa": false}`) ou retoma (`{"ativa": true}`); não retoma rota com todas as datas passadas |
 | | `DELETE /v1/passagens/rotas/{id}?historico` | Remove a rota; `historico=true` apaga também preços e alertas |
 | Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias, pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo) |
 | | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto) |
@@ -670,6 +672,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.15.0 — 24/12/2026
+
+O painel de Passagens passa a mostrar só preços que valem para a configuração atual de cada rota, avisa quando o robô não acha preço novo e permite pausar ou retomar uma rota sem reenviar a configuração.
+
+- Migração `db/passagens/V3__preco_confiavel.sql`, que cria a coluna `passagens.rota.precos_desde`: precisa ser aplicada no servidor com `config/flyway/migrar.sh` antes do deploy da API
+- Novo endpoint PUT `/v1/passagens/rotas/{id}/ativa` para pausar ou retomar uma rota; não retoma quando todas as datas já passaram
+- GET `/v1/passagens` traz só trechos e datas da configuração atual da rota, com viagens de amanhã em diante; histórico de rotas removidas deixa de aparecer
+- Novos campos em GET `/v1/passagens`: `recente` (o último preço ainda vale), `buscasDaMedia`, `vencida` em cada rota, `precoAgora` nos alertas, `buscasPorRodada` e `minimoDaMedia`
+- Novo aviso `semPrecoDesde`: o robô continua enviando, mas não acha preço novo há mais de 24 horas ou quatro intervalos de busca, o que for maior
+- Campo `media` agora considera os últimos 30 dias do par origem e destino e vem nulo com menos de 10 buscas; antes era de todo o histórico do trecho
+- Mudar passageiros ou o máximo de escalas recomeça a conta de preços da rota; os preços anteriores continuam guardados, mas deixam de valer no painel
+- Edição de rota aceita datas passadas que já estavam nela; datas novas continuam precisando ser depois de hoje
 
 ### 12.14.0 — 24/12/2026
 

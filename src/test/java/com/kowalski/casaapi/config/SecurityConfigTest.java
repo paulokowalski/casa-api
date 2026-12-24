@@ -583,6 +583,8 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content(rota)).andExpect(status().is2xxSuccessful());
         mvc.perform(put("/v1/passagens/rotas/1").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(rota)).andExpect(status().is2xxSuccessful());
+        mvc.perform(put("/v1/passagens/rotas/1/ativa").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ativa\":false}")).andExpect(status().is2xxSuccessful());
         mvc.perform(delete("/v1/passagens/rotas/1?historico=true").header("Authorization", bearer(3L)))
                 .andExpect(status().is2xxSuccessful());
 
@@ -593,10 +595,14 @@ class SecurityConfigTest {
                     .contentType(MediaType.APPLICATION_JSON).content(rota)).andExpect(status().isForbidden());
             mvc.perform(put("/v1/passagens/rotas/1").header(cabecalho[0], cabecalho[1])
                     .contentType(MediaType.APPLICATION_JSON).content(rota)).andExpect(status().isForbidden());
+            mvc.perform(put("/v1/passagens/rotas/1/ativa").header(cabecalho[0], cabecalho[1])
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"ativa\":false}")).andExpect(status().isForbidden());
             mvc.perform(delete("/v1/passagens/rotas/1?historico=true").header(cabecalho[0], cabecalho[1]))
                     .andExpect(status().isForbidden());
         }
         mvc.perform(get("/v1/passagens")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/v1/passagens/rotas/1/ativa").contentType(MediaType.APPLICATION_JSON).content("{\"ativa\":false}"))
+                .andExpect(status().isUnauthorized());
         org.mockito.Mockito.verify(rotasPassagemService).remover(1L, true);
         org.mockito.Mockito.verify(rotasPassagemService, org.mockito.Mockito.times(1)).remover(org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyBoolean());

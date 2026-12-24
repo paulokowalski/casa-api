@@ -227,7 +227,8 @@ CREATE TABLE passagens.rota (
     config jsonb NOT NULL,
     atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
     id bigint NOT NULL,
-    criado_em timestamp with time zone DEFAULT now() NOT NULL
+    criado_em timestamp with time zone DEFAULT now() NOT NULL,
+    precos_desde timestamp with time zone
 );
 
 CREATE SEQUENCE passagens.rota_id_seq

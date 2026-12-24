@@ -2,7 +2,6 @@ package com.kowalski.casaapi.passagens;
 
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.passagens.PassagensRepository.Robo;
-import com.kowalski.casaapi.passagens.PassagensResponse.Alerta;
 import com.kowalski.casaapi.passagens.PassagensResponse.Serie;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -11,14 +10,15 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class PassagensService {
     static final int DIAS_POR_BUSCA = 31;
+    static final Duration PERIODO_DA_MEDIA = Duration.ofDays(30);
     static final Duration FOLGA = Duration.ofMinutes(30);
 
     private final PassagensRepository repository;
@@ -35,23 +35,23 @@ public class PassagensService {
     private PassagensResponse montar(int dias) {
         Robo robo = repository.robo()
                 .orElseThrow(() -> new ServicoIndisponivelException("O robô de passagens ainda não enviou dados", null));
-        OffsetDateTime sincronizado = robo.sincronizadoEm();
-        double intervalo = robo.intervaloHoras();
-
-        List<Map<String, Object>> rotas = repository.rotas();
+        Instant agora = Instant.now(relogio);
+        LocalDate hoje = LocalDate.now(relogio);
+        boolean desatualizado = desatualizado(robo.sincronizadoEm(), robo.intervalo(), agora);
         boolean porBusca = dias > 0 && dias <= DIAS_POR_BUSCA;
-        List<Serie> series = repository.series(repository.pontos(dias, porBusca));
-        List<Alerta> alertas = repository.alertas();
 
-        return new PassagensResponse(sincronizado, intervalo, robo.moeda(),
-                desatualizado(sincronizado, intervalo, Instant.now(relogio)), dias, porBusca ? "busca" : "dia",
-                rotas, series, alertas);
+        PainelDasRotas painel = new PainelDasRotas(repository.rotas(), robo, hoje, agora);
+        List<Serie> series = painel.series(repository.precos(hoje), repository.somas(agora.minus(PERIODO_DA_MEDIA)),
+                repository.pontos(dias, porBusca, hoje));
+        OffsetDateTime semPrecoDesde = desatualizado ? null
+                : painel.semPrecoDesde(repository.ultimoPreco().orElse(null)).orElse(null);
+
+        return new PassagensResponse(robo.sincronizadoEm(), robo.intervaloHoras(), robo.moeda(), desatualizado,
+                semPrecoDesde, Robo.BUSCAS_POR_RODADA, Robo.MINIMO_DA_MEDIA, dias, porBusca ? "busca" : "dia",
+                painel.rotas(), series, painel.alertas(repository.alertas(), series));
     }
 
-    static boolean desatualizado(OffsetDateTime sincronizado, double intervaloHoras, Instant agora) {
-        if (sincronizado == null) return true;
-        double horas = intervaloHoras > 0 ? intervaloHoras : 6;
-        Duration validade = Duration.ofMinutes(Math.round(horas * 2 * 60)).plus(FOLGA);
-        return sincronizado.toInstant().isBefore(agora.minus(validade));
+    static boolean desatualizado(OffsetDateTime sincronizado, Duration intervalo, Instant agora) {
+        return sincronizado == null || sincronizado.toInstant().isBefore(agora.minus(intervalo.multipliedBy(2)).minus(FOLGA));
     }
 }
