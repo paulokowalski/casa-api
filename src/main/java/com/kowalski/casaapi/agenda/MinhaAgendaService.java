@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -54,16 +55,17 @@ public class MinhaAgendaService {
         return r;
     }
 
-    static ItemAgenda item(Compromisso c) {
+    private ItemAgenda item(Compromisso c) {
         return item(c, c.getData());
     }
 
-    static ItemAgenda item(Compromisso c, LocalDate ocorrencia) {
+    private ItemAgenda item(Compromisso c, LocalDate ocorrencia) {
         boolean repete = c.getRepeticao().repete();
         String chave = "compromisso:" + c.getId() + (repete ? ":" + ocorrencia : "");
         return new ItemAgenda(chave, TipoItem.COMPROMISSO, ocorrencia, c.getHora(), c.getTitulo(), c.getObservacao(),
                 c.getLocal(), null, !repete && c.isConcluido(), c.getId(), c.getAlerta(), "/agenda", c.getDataFim(),
-                c.getRepeticao(), repete ? c.getData() : null, c.getRepetirAte());
+                c.getRepeticao(), repete ? c.getData() : null, c.getRepetirAte(),
+                LocalDateTime.ofInstant(c.getAtualizadoEm(), relogio.getZone()));
     }
 
     @Transactional(readOnly = true)
@@ -136,9 +138,16 @@ public class MinhaAgendaService {
             throw new RegraDeNegocioException("Um período de vários dias não se repete: marque um dia só");
         if (repeticao.repete() && d.repetirAte() != null && d.repetirAte().isBefore(d.data()))
             throw new RegraDeNegocioException("A repetição termina antes da primeira data");
+        if (c.mudaQuando(d.data(), dataFim, hora) && aindaVaiAcontecer(d.data(), dataFim, hora)) c.marcarConcluido(false);
         c.definir(d.titulo(), d.data(), dataFim, hora, vazioViraNulo(d.local()), vazioViraNulo(d.observacao()), d.alerta(),
                 repeticao, d.repetirAte());
         c.alteradoEm(relogio.instant());
+    }
+
+    private boolean aindaVaiAcontecer(LocalDate data, LocalDate dataFim, LocalTime hora) {
+        if (hora != null) return !data.atTime(hora).isBefore(LocalDateTime.now(relogio));
+        LocalDate ultimoDia = dataFim == null ? data : dataFim;
+        return !ultimoDia.isBefore(LocalDate.now(relogio));
     }
 
     private static Optional<LocalDate> fimDoPeriodo(CompromissoInput d) {

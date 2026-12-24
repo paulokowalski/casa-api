@@ -1,5 +1,6 @@
 package com.kowalski.casaapi.agenda;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -7,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
 
@@ -60,7 +62,8 @@ public final class AgendaDtos {
                              @Schema(description = "Último dia, se o item dura vários dias (data é o primeiro)") LocalDate dataFim,
                              @Schema(description = "Só em COMPROMISSO: se repete (data é a desta ocorrência)") Repeticao repeticao,
                              @Schema(description = "Só em COMPROMISSO que se repete: a primeira data") LocalDate repeteDesde,
-                             @Schema(description = "Só em COMPROMISSO que se repete: a última data, se tiver") LocalDate repetirAte) {
+                             @Schema(description = "Só em COMPROMISSO que se repete: a última data, se tiver") LocalDate repetirAte,
+                             @JsonIgnore LocalDateTime marcadoEm) {
 
         public ItemAgenda(String chave, TipoItem tipo, LocalDate data, LocalTime hora, String titulo, String detalhe, String local,
                           BigDecimal valor, boolean concluido, UUID compromissoId, Alerta alerta, String link) {
@@ -70,7 +73,7 @@ public final class AgendaDtos {
         public ItemAgenda(String chave, TipoItem tipo, LocalDate data, LocalTime hora, String titulo, String detalhe, String local,
                           BigDecimal valor, boolean concluido, UUID compromissoId, Alerta alerta, String link, LocalDate dataFim) {
             this(chave, tipo, data, hora, titulo, detalhe, local, valor, concluido, compromissoId, alerta, link, dataFim,
-                    null, null, null);
+                    null, null, null, null);
         }
     }
 

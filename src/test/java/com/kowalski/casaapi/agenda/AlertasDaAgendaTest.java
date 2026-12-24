@@ -11,6 +11,7 @@ import com.kowalski.casaapi.veiculo.SituacaoDoCuidado;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.*;
 class AlertasDaAgendaTest {
 
     static final LocalDate HOJE = LocalDate.of(2026, 12, 2);
+    static final LocalDateTime AGORA = HOJE.atStartOfDay();
     final PessoaService pessoas = mock(PessoaService.class);
     final MinhaAgendaService agenda = mock(MinhaAgendaService.class);
     final AvisosDoCuidado avisosDoCuidado = mock(AvisosDoCuidado.class);
@@ -87,7 +89,7 @@ class AlertasDaAgendaTest {
         alertas(19, 0).enviarPendentes();
 
         verify(telegram).enviar("123456", "💸 Amanhã vence: Energia, R$ 312,40");
-        assertThat(AlertasDaAgenda.envios(amanha, HOJE)).extracting(AlertasDaAgenda.Envio::momento)
+        assertThat(AlertasDaAgenda.envios(amanha, AGORA)).extracting(AlertasDaAgenda.Envio::momento)
                 .containsExactly(HOJE.atTime(19, 0), HOJE.plusDays(1).atTime(8, 0));
     }
 
@@ -105,15 +107,15 @@ class AlertasDaAgendaTest {
 
         alertas(8, 0).enviarPendentes();
         verify(telegram).enviar("123456", "💉 Em 7 dias: 3 vacinas (09/12/2026)");
-        assertThat(AlertasDaAgenda.envios(vacina, HOJE)).extracting(AlertasDaAgenda.Envio::momento, AlertasDaAgenda.Envio::texto)
+        assertThat(AlertasDaAgenda.envios(vacina, AGORA)).extracting(AlertasDaAgenda.Envio::momento, AlertasDaAgenda.Envio::texto)
                 .containsExactly(tuple(HOJE.atTime(8, 0), "💉 Em 7 dias: 3 vacinas (09/12/2026)"),
                         tuple(HOJE.plusDays(7).atTime(8, 0), "💉 Hoje: 3 vacinas"));
-        assertThat(AlertasDaAgenda.envios(vacina, HOJE)).extracting(AlertasDaAgenda.Envio::chave).doesNotHaveDuplicates();
+        assertThat(AlertasDaAgenda.envios(vacina, AGORA)).extracting(AlertasDaAgenda.Envio::chave).doesNotHaveDuplicates();
     }
 
     @Test
     void mesversarioContinuaAvisandoSoNoDia() {
-        assertThat(AlertasDaAgenda.envios(daCrianca(TipoItem.MESVERSARIO, "6 meses", HOJE), HOJE))
+        assertThat(AlertasDaAgenda.envios(daCrianca(TipoItem.MESVERSARIO, "6 meses", HOJE), AGORA))
                 .extracting(AlertasDaAgenda.Envio::texto).containsExactly("🎂 Hoje: 6 meses");
     }
 
@@ -153,8 +155,8 @@ class AlertasDaAgendaTest {
         ItemAgenda depois = new ItemAgenda(antes.chave(), antes.tipo(), antes.data(), LocalTime.of(11, 0), antes.titulo(),
                 null, null, null, false, antes.compromissoId(), Alerta.NA_HORA, "/agenda");
 
-        assertThat(AlertasDaAgenda.envios(antes, HOJE).getFirst().chave())
-                .isNotEqualTo(AlertasDaAgenda.envios(depois, HOJE).getFirst().chave());
+        assertThat(AlertasDaAgenda.envios(antes, AGORA).getFirst().chave())
+                .isNotEqualTo(AlertasDaAgenda.envios(depois, AGORA).getFirst().chave());
     }
 
     @Test
@@ -179,7 +181,7 @@ class AlertasDaAgendaTest {
         alertas(14, 0).enviarPendentes();
 
         verify(telegram).enviar("123456", "📆 Daqui a 1 h: Reunião às 15:00 · Escola");
-        assertThat(AlertasDaAgenda.envios(natal, HOJE)).isEmpty();
+        assertThat(AlertasDaAgenda.envios(natal, AGORA)).isEmpty();
         verify(telegram, times(1)).enviar(anyString(), anyString());
     }
 
@@ -206,7 +208,7 @@ class AlertasDaAgendaTest {
         ItemAgenda ipva = new ItemAgenda("cuidado:x", TipoItem.CUIDADO, HOJE, null, "IPVA · Carro da família", null, null, null,
                 false, null, null, "/carros");
 
-        assertThat(AlertasDaAgenda.envios(ipva, HOJE)).isEmpty();
+        assertThat(AlertasDaAgenda.envios(ipva, AGORA)).isEmpty();
     }
 
     @ParameterizedTest
@@ -274,10 +276,121 @@ class AlertasDaAgendaTest {
         ItemAgenda comHora = new ItemAgenda("consulta:x", TipoItem.CONSULTA, HOJE.plusDays(1), LocalTime.of(14, 30),
                 "Consulta · Fulana", "Dra. Teste", null, null, false, null, null, "/crescimento");
 
-        assertThat(AlertasDaAgenda.envios(comHora, HOJE)).extracting(AlertasDaAgenda.Envio::momento, AlertasDaAgenda.Envio::texto)
+        assertThat(AlertasDaAgenda.envios(comHora, AGORA)).extracting(AlertasDaAgenda.Envio::momento, AlertasDaAgenda.Envio::texto)
                 .containsExactly(tuple(HOJE.atTime(19, 0), "🩺 Amanhã: Consulta · Fulana às 14:30"),
                         tuple(HOJE.plusDays(1).atTime(8, 0), "🩺 Hoje: Consulta · Fulana às 14:30"));
-        assertThat(AlertasDaAgenda.envios(daCrianca(TipoItem.CONSULTA, "Consulta · Fulana", HOJE), HOJE))
+        assertThat(AlertasDaAgenda.envios(daCrianca(TipoItem.CONSULTA, "Consulta · Fulana", HOJE), AGORA))
                 .extracting(AlertasDaAgenda.Envio::texto).contains("🩺 Hoje: Consulta · Fulana");
+    }
+
+    static ItemAgenda marcado(LocalDateTime em, LocalTime hora, Alerta alerta) {
+        return new ItemAgenda("compromisso:x", TipoItem.COMPROMISSO, HOJE, hora, "Dentista", null, null, null, false,
+                UUID.randomUUID(), alerta, "/agenda", null, Repeticao.NAO, null, null, em);
+    }
+
+    private void naAgenda(ItemAgenda item) {
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(item));
+    }
+
+    @Test
+    void marcadoDepoisDoHorarioDoAlertaAvisaUmaHoraAntes() {
+        naAgenda(marcado(HOJE.atTime(15, 0), LocalTime.of(18, 0), Alerta.NO_DIA));
+
+        alertas(15, 5).enviarPendentes();
+        alertas(16, 55).enviarPendentes();
+        verify(telegram, never()).enviar(anyString(), anyString());
+
+        alertas(17, 0).enviarPendentes();
+        verify(telegram).enviar("123456", "📅 Daqui a 1 h: Dentista às 18:00");
+    }
+
+    @Test
+    void marcadoHojeSemHoraDepoisDasOitoNaoAvisa() {
+        naAgenda(marcado(HOJE.atTime(10, 0), null, Alerta.NO_DIA));
+
+        alertas(10, 5).enviarPendentes();
+
+        verify(telegram, never()).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void editarDepoisDeAvisadoNaoAvisaDeNovo() {
+        guardarOsEnviados();
+        naAgenda(marcado(HOJE.minusDays(3).atTime(10, 0), LocalTime.of(18, 0), Alerta.NO_DIA));
+        alertas(8, 0).enviarPendentes();
+
+        naAgenda(marcado(HOJE.atTime(9, 0), LocalTime.of(18, 0), Alerta.NO_DIA));
+        alertas(17, 0).enviarPendentes();
+
+        verify(telegram, times(1)).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void mudarAHoraDepoisDeAvisadoAvisaDeNovo() {
+        guardarOsEnviados();
+        naAgenda(marcado(HOJE.minusDays(3).atTime(10, 0), LocalTime.of(18, 0), Alerta.NO_DIA));
+        alertas(8, 0).enviarPendentes();
+
+        naAgenda(marcado(HOJE.atTime(9, 0), LocalTime.of(19, 0), Alerta.NO_DIA));
+        alertas(18, 0).enviarPendentes();
+
+        verify(telegram).enviar("123456", "📅 Daqui a 1 h: Dentista às 19:00");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "13:39 | 📅 Daqui a 1 h: Dentista às 14:30 · Clínica",
+            "13:40 | 📅 Daqui a 1 h: Dentista às 14:30 · Clínica",
+            "13:41 | 📅 Hoje: Dentista às 14:30 · Clínica",
+            "14:30 | 📅 Hoje: Dentista às 14:30 · Clínica",
+            "14:31 | 📅 Já passou: Dentista às 14:30 · Clínica (aviso atrasado)",
+            "19:30 | 📅 Já passou: Dentista às 14:30 · Clínica (aviso atrasado)"
+    })
+    void avisoAtrasadoDizAVerdade(LocalTime envio, String texto) {
+        naAgenda(compromisso(HOJE, LocalTime.of(14, 30), Alerta.UMA_HORA_ANTES));
+
+        alertas(envio.getHour(), envio.getMinute()).enviarPendentes();
+
+        verify(telegram).enviar("123456", texto);
+    }
+
+    @Test
+    void atrasadoMaisDeSeisHorasNaoSaiMesmoComHora() {
+        naAgenda(compromisso(HOJE, LocalTime.of(14, 30), Alerta.UMA_HORA_ANTES));
+
+        alertas(19, 31).enviarPendentes();
+
+        verify(telegram, never()).enviar(anyString(), anyString());
+    }
+
+    @Test
+    void vesperaEnviadaDepoisDaMeiaNoiteDizHoje() {
+        when(agenda.itensDa(pessoa, HOJE.minusDays(1), HOJE.plusDays(7))).thenReturn(List.of(
+                compromisso(HOJE, null, Alerta.NA_VESPERA), conta(HOJE, false)));
+
+        alertas(0, 30).enviarPendentes();
+
+        verify(telegram).enviar("123456", "📅 Hoje: Dentista · Clínica");
+        verify(telegram).enviar("123456", "💸 Hoje vence: Energia, R$ 312,40");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"07:30, 06:30", "08:59, 07:59", "09:00, 08:00", "14:30, 08:00"})
+    void consultaCedoAvisaUmaHoraAntesNoDia(LocalTime hora, LocalTime aviso) {
+        ItemAgenda consulta = new ItemAgenda("consulta:x", TipoItem.CONSULTA, HOJE, hora, "Consulta · Fulana", null, null, null,
+                false, null, null, "/crescimento");
+
+        assertThat(AlertasDaAgenda.envios(consulta, AGORA)).extracting(AlertasDaAgenda.Envio::momento)
+                .containsExactly(HOJE.minusDays(1).atTime(19, 0), HOJE.atTime(aviso));
+    }
+
+    @Test
+    void consultaQueJaPassouSaiComoAtrasada() {
+        naAgenda(new ItemAgenda("consulta:x", TipoItem.CONSULTA, HOJE, LocalTime.of(10, 0), "Consulta · Fulana", null, null,
+                null, false, null, null, "/crescimento"));
+
+        alertas(11, 0).enviarPendentes();
+
+        verify(telegram).enviar("123456", "🩺 Já passou: Consulta · Fulana às 10:00 (aviso atrasado)");
     }
 }

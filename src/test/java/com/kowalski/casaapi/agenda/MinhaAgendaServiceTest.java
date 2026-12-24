@@ -15,11 +15,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -34,13 +37,21 @@ import static org.mockito.Mockito.*;
 class MinhaAgendaServiceTest {
 
     static final LocalDate HOJE = LocalDate.of(2026, 12, 2);
+    static final ZoneId FUSO_DA_CASA = ZoneId.of("America/Sao_Paulo");
+    static final LocalDateTime DEZ_DA_NOITE = HOJE.atTime(22, 0);
     final CompromissoRepository compromissos = mock(CompromissoRepository.class);
     final FontesDaAgenda fontes = mock(FontesDaAgenda.class);
     final PessoaService pessoas = mock(PessoaService.class);
     final Telegram telegram = mock(Telegram.class);
-    final MinhaAgendaService service = new MinhaAgendaService(compromissos, fontes, pessoas, new UsuarioLogado(), telegram,
+    final MinhaAgendaService service = servicoComRelogio(
             Clock.fixed(HOJE.atStartOfDay().toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+    final MinhaAgendaService serviceAsDezDaNoite = servicoComRelogio(
+            Clock.fixed(DEZ_DA_NOITE.atZone(FUSO_DA_CASA).toInstant(), FUSO_DA_CASA));
     final Pessoa eu = new Pessoa();
+
+    private MinhaAgendaService servicoComRelogio(Clock relogio) {
+        return new MinhaAgendaService(compromissos, fontes, pessoas, new UsuarioLogado(), telegram, relogio);
+    }
 
     @BeforeEach
     void logar() {
@@ -229,5 +240,113 @@ class MinhaAgendaServiceTest {
 
         assertThatThrownBy(() -> service.marcarConcluido(c.getId(), true)).isInstanceOf(RegraDeNegocioException.class);
         assertThat(c.isConcluido()).isFalse();
+    }
+
+    private Compromisso feito(LocalDate data) {
+        return feito(data, null, null);
+    }
+
+    private Compromisso feito(LocalDate data, LocalDate dataFim, LocalTime hora) {
+        Compromisso c = existente(7L);
+        c.definir("Dentista", data, dataFim, hora, null, null, Alerta.NO_DIA);
+        c.marcarConcluido(true);
+        when(compromissos.findById(c.getId())).thenReturn(Optional.of(c));
+        return c;
+    }
+
+    @Test
+    void feitoQuePassaASeRepetirVoltaAAbrir() {
+        Compromisso c = feito(HOJE);
+
+        assertThat(service.atualizar(c.getId(), repetindo(HOJE, Repeticao.SEMANAL, null)).concluido()).isFalse();
+        service.atualizar(c.getId(), input("Dentista", HOJE, null, Alerta.NO_DIA));
+        assertThat(c.isConcluido()).isFalse();
+    }
+
+    @Test
+    void repeticaoGravadaComoFeitaNaoVemComoFeita() {
+        Compromisso c = existente(7L);
+        c.definir("Aula", HOJE, null, null, null, null, Alerta.NO_DIA, Repeticao.SEMANAL, null);
+        ReflectionTestUtils.setField(c, "concluido", true);
+        when(compromissos.queTocamOPeriodo(7L, HOJE, HOJE.plusDays(7))).thenReturn(List.of(c));
+
+        assertThat(service.itens(HOJE, HOJE.plusDays(7))).hasSize(2).noneMatch(ItemAgenda::concluido);
+    }
+
+    @Test
+    void feitoRemarcadoParaHojeOuDepoisReabre() {
+        Compromisso paraDepois = feito(HOJE.minusDays(1));
+        Compromisso paraHoje = feito(HOJE.minusDays(1));
+
+        assertThat(service.atualizar(paraDepois.getId(), input("Dentista", HOJE.plusDays(1), null, Alerta.NO_DIA)).concluido()).isFalse();
+        assertThat(service.atualizar(paraHoje.getId(), input("Dentista", HOJE, null, Alerta.NO_DIA)).concluido()).isFalse();
+    }
+
+    @Test
+    void feitoComADataCorrigidaParaTrasOuSemMudarADataContinuaFeito() {
+        Compromisso paraTras = feito(HOJE);
+        Compromisso soOTitulo = feito(HOJE.plusDays(1));
+
+        assertThat(service.atualizar(paraTras.getId(), input("Dentista", HOJE.minusDays(1), null, Alerta.NO_DIA)).concluido()).isTrue();
+        assertThat(service.atualizar(soOTitulo.getId(), input("Médico", HOJE.plusDays(1), null, Alerta.NO_DIA)).concluido()).isTrue();
+    }
+
+    @Test
+    void oItemLevaQuandoFoiMarcadoNoFusoDaCasa() {
+        ItemAgenda novo = serviceAsDezDaNoite.criar(input("Dentista", HOJE.plusDays(3), null, Alerta.NO_DIA));
+
+        assertThat(novo.marcadoEm()).isEqualTo(DEZ_DA_NOITE);
+    }
+
+    @Test
+    void quandoFoiMarcadoNaoSaiNaResposta() {
+        ItemAgenda novo = service.criar(input("Dentista", HOJE.plusDays(3), null, Alerta.NO_DIA));
+
+        assertThat(new JsonMapper().writeValueAsString(novo)).contains("Dentista").doesNotContain("marcadoEm");
+    }
+
+    @Test
+    void periodoFeitoQueComecouAntesMasTerminaHojeReabreAoMudarAData() {
+        Compromisso c = feito(HOJE.minusDays(5));
+
+        assertThat(service.atualizar(c.getId(), new CompromissoInput("Viagem", HOJE.minusDays(2), null, null, null,
+                Alerta.NO_DIA, HOJE)).concluido()).isFalse();
+    }
+
+    private boolean continuaFeitoAsDezDaNoite(Compromisso c, LocalDate data, LocalTime hora) {
+        return serviceAsDezDaNoite.atualizar(c.getId(), input("Dentista", data, hora, Alerta.NO_DIA)).concluido();
+    }
+
+    @Test
+    void feitoComAHoraAdiadaNoMesmoDiaReabre() {
+        assertThat(continuaFeitoAsDezDaNoite(feito(HOJE, null, LocalTime.of(10, 0)), HOJE, LocalTime.of(23, 0))).isFalse();
+        assertThat(continuaFeitoAsDezDaNoite(feito(HOJE, null, LocalTime.of(10, 0)), HOJE, LocalTime.of(22, 0))).isFalse();
+    }
+
+    @Test
+    void feitoRemarcadoParaUmHorarioQueJaPassouContinuaFeito() {
+        assertThat(continuaFeitoAsDezDaNoite(feito(HOJE, null, LocalTime.of(10, 0)), HOJE, LocalTime.of(21, 59))).isTrue();
+        assertThat(continuaFeitoAsDezDaNoite(feito(HOJE.minusDays(1), null, LocalTime.of(10, 0)), HOJE, LocalTime.of(11, 0))).isTrue();
+    }
+
+    @Test
+    void feitoComHoraFuturaSemMudarNadaDeQuandoContinuaFeito() {
+        assertThat(continuaFeitoAsDezDaNoite(feito(HOJE, null, LocalTime.of(23, 0)), HOJE, LocalTime.of(23, 0))).isTrue();
+    }
+
+    @Test
+    void periodoFeitoComOFimEstendidoReabre() {
+        Compromisso c = feito(HOJE.minusDays(5), HOJE.minusDays(1), null);
+
+        assertThat(service.atualizar(c.getId(), ferias(HOJE.minusDays(5), HOJE.plusDays(2), null, Alerta.NO_DIA)).concluido()).isFalse();
+    }
+
+    @Test
+    void periodoFeitoComOFimAindaNoPassadoOuIgualContinuaFeito() {
+        Compromisso noPassado = feito(HOJE.minusDays(5), HOJE.minusDays(3), null);
+        Compromisso igual = feito(HOJE.minusDays(5), HOJE.plusDays(2), null);
+
+        assertThat(service.atualizar(noPassado.getId(), ferias(HOJE.minusDays(5), HOJE.minusDays(1), null, Alerta.NO_DIA)).concluido()).isTrue();
+        assertThat(service.atualizar(igual.getId(), ferias(HOJE.minusDays(5), HOJE.plusDays(2), null, Alerta.NO_DIA)).concluido()).isTrue();
     }
 }

@@ -15,9 +15,9 @@ import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 
 @Slf4j
@@ -26,6 +26,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public class AlertasDaAgenda {
 
     static final Duration TOLERANCIA = Duration.ofHours(6);
+    static final Duration ATRASO_QUE_MUDA_O_TEXTO = Duration.ofMinutes(10);
     static final int DIAS_GUARDANDO_ENVIADOS = 60;
     static final int DIAS_ANTES_DA_VACINA = 7;
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
@@ -62,7 +63,7 @@ public class AlertasDaAgenda {
     void enviarDa(Pessoa p, LocalDateTime agora) {
         LocalDate hoje = agora.toLocalDate();
         for (ItemAgenda item : agenda.itensDa(p, hoje.minusDays(1), hoje.plusDays(DIAS_ANTES_DA_VACINA))) {
-            for (Envio e : envios(item, hoje)) enviar(p, e, agora);
+            for (Envio e : envios(item, agora)) enviar(p, e, agora);
         }
         enviados.deleteAllById(avisosDoCuidado.chavesLiberadas(p).stream()
                 .map(chave -> new AlertaEnviado.Id(p.getId(), chave)).toList());
@@ -76,38 +77,57 @@ public class AlertasDaAgenda {
         if (telegram.enviar(p.getTelegramChatId(), e.texto())) enviados.save(new AlertaEnviado(id, Instant.now(relogio)));
     }
 
-    static List<Envio> envios(ItemAgenda item, LocalDate hoje) {
+    static List<Envio> envios(ItemAgenda item, LocalDateTime agora) {
         if (item.concluido()) return List.of();
-        String base = item.chave() + ":" + item.data() + ":" + item.hora();
-        List<Envio> r = new ArrayList<>();
-        switch (item.tipo()) {
-            case COMPROMISSO, GOOGLE -> item.alerta().momento(item.data(), item.hora())
-                    .ifPresent(m -> r.add(new Envio(base + ":" + item.alerta(), m, texto(item, quando(item, hoje, item.alerta())))));
-            case CONTA, FATURA, CONSULTA -> {
-                r.add(new Envio(base + ":" + Alerta.NA_VESPERA, Alerta.NA_VESPERA.momento(item.data(), null).orElseThrow(),
-                        texto(item, "Amanhã")));
-                r.add(new Envio(base + ":" + Alerta.NO_DIA, Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
-            }
-            case FERIADO, CUIDADO -> {
-            }
-            case VACINA -> {
-                r.add(new Envio(base + ":" + DIAS_ANTES_DA_VACINA, item.data().minusDays(DIAS_ANTES_DA_VACINA).atTime(Alerta.MANHA),
-                        texto(item, "Em " + DIAS_ANTES_DA_VACINA + " dias") + " (" + DIA.format(item.data()) + ")"));
-                r.add(new Envio(base + ":" + Alerta.NO_DIA, Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
-            }
-            case MESVERSARIO -> r.add(new Envio(base + ":" + Alerta.NO_DIA,
-                    Alerta.NO_DIA.momento(item.data(), null).orElseThrow(), texto(item, "Hoje")));
-        }
-        return r;
+        return switch (item.tipo()) {
+            case COMPROMISSO, GOOGLE -> alertaVigente(item)
+                    .map(vigente -> envio(item, item.alerta(), vigente, agora)).stream().toList();
+            case CONTA, FATURA, CONSULTA -> List.of(envio(item, Alerta.NA_VESPERA, agora), envio(item, Alerta.NO_DIA, agora));
+            case VACINA -> List.of(
+                    new Envio(chave(item, DIAS_ANTES_DA_VACINA), item.data().minusDays(DIAS_ANTES_DA_VACINA).atTime(Alerta.MANHA),
+                            texto(item, "Em " + DIAS_ANTES_DA_VACINA + " dias") + " (" + DIA.format(item.data()) + ")"),
+                    envio(item, Alerta.NO_DIA, agora));
+            case MESVERSARIO -> List.of(envio(item, Alerta.NO_DIA, agora));
+            case FERIADO, CUIDADO -> List.of();
+        };
     }
 
-    static String quando(ItemAgenda item, LocalDate hoje, Alerta alerta) {
+    private static Optional<Alerta> alertaVigente(ItemAgenda item) {
+        if (item.marcadoEm() != null) return item.alerta().vigente(item.marcadoEm(), item.data(), item.hora());
+        return Optional.of(item.alerta()).filter(alerta -> alerta != Alerta.NENHUM);
+    }
+
+    private static Envio envio(ItemAgenda item, Alerta alerta, LocalDateTime agora) {
+        return envio(item, alerta, alerta, agora);
+    }
+
+    private static Envio envio(ItemAgenda item, Alerta escolhido, Alerta vigente, LocalDateTime agora) {
+        LocalDateTime momento = vigente.momento(item.data(), item.hora()).orElseThrow();
+        LocalDateTime saida = momento.isAfter(agora) ? momento : agora;
+        boolean atrasado = saida.isAfter(momento.plus(ATRASO_QUE_MUDA_O_TEXTO));
+        return new Envio(chave(item, escolhido), momento,
+                atrasado ? textoAtrasado(item, saida) : texto(item, quando(item, vigente, saida)));
+    }
+
+    private static String chave(ItemAgenda item, Object aviso) {
+        return item.chave() + ":" + item.data() + ":" + item.hora() + ":" + aviso;
+    }
+
+    private static String textoAtrasado(ItemAgenda item, LocalDateTime saida) {
+        boolean jaPassou = item.hora() != null && saida.isAfter(item.data().atTime(item.hora()));
+        return jaPassou ? texto(item, "Já passou") + " (aviso atrasado)" : texto(item, dia(item, saida));
+    }
+
+    private static String quando(ItemAgenda item, Alerta alerta, LocalDateTime saida) {
         return switch (alerta) {
             case NA_HORA -> "Agora";
             case UMA_HORA_ANTES -> "Daqui a 1 h";
-            case NA_VESPERA -> "Amanhã";
-            default -> item.data().equals(hoje) ? "Hoje" : "Amanhã";
+            default -> dia(item, saida);
         };
+    }
+
+    private static String dia(ItemAgenda item, LocalDateTime saida) {
+        return item.data().isAfter(saida.toLocalDate()) ? "Amanhã" : "Hoje";
     }
 
     static String texto(ItemAgenda item, String quando) {
