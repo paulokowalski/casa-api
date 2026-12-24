@@ -364,7 +364,8 @@ em `google_conta`. A cada 10 minutos (`SincronizacaoGoogle`), de 31 dias atrás 
 
 - **do Google para a casa:** os eventos das agendas visíveis do usuário (menos a "Casa") e os feriados (a agenda de
   feriados dele ou, se não tiver, "Feriados no Brasil") viram itens `GOOGLE` e `FERIADO`. Só aparecem: se editam no
-  Google. Evento avisa no Telegram 1 h antes (ou no dia às 8h, se for o dia todo); feriado não avisa;
+  Google. Evento de vários dias aparece em todos eles; com hora e menos de 24 h (uma noite que vira o dia), só no
+  primeiro. Evento avisa no Telegram 1 h antes (ou no dia às 8h, se for o dia todo); feriado não avisa;
 - **da casa para o Google:** compromissos, contas, faturas, consultas, vacinas, mêsversários e cuidados dos carros vão para a agenda "Casa",
   criada pela API na conta do usuário (escopo `calendar.app.created`; o resto é só leitura, `calendar.readonly`). Só o
   que mudou é reenviado (hash do evento); o que sumiu da casa é apagado lá. Editar ou apagar um desses eventos direto
@@ -663,6 +664,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.13.2 — 24/12/2026
+
+Eventos do Google Agenda que duram vários dias agora aparecem na Agenda em todos os dias que ocupam, com o último dia correto.
+
+- Corrigida a consulta GET /v1/agenda: evento do Google de vários dias aparece em qualquer período que toque nos seus dias, e não só quando o primeiro dia está no período
+- Último dia dos eventos do Google devolvido no campo `dataFim` do item, no lugar do texto "até dd/MM" no detalhe, que agora traz só o nome do calendário
+- Evento do Google com hora e menos de 24 horas de duração fica só no dia em que começa, mesmo que passe da meia-noite
+- Evento do Google que dura vários dias e termina à meia-noite não conta mais o dia seguinte
+- Evento do Google que vai de meia-noite a meia-noite passa a ser tratado como dia todo, com aviso no dia em vez de uma hora antes
+- Novos testes da duração dos eventos, do fuso horário, do aviso só no primeiro dia e da consulta por período
 
 ### 12.13.1 — 24/12/2026
 

@@ -77,7 +77,7 @@ public class FontesDaAgenda {
     }
 
     List<ItemAgenda> doGoogle(Long pessoaId, LocalDate de, LocalDate ate) {
-        return google.findByIdPessoaIdAndDataBetweenOrderByDataAscHoraAsc(pessoaId, de, ate).stream()
+        return google.queTocamOPeriodo(pessoaId, de, ate).stream()
                 .map(ConversaoGoogle::item).toList();
     }
 

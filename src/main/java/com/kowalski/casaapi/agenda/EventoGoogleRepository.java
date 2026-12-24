@@ -9,7 +9,12 @@ import java.util.List;
 
 public interface EventoGoogleRepository extends JpaRepository<EventoGoogleSalvo, EventoGoogleSalvo.Id> {
 
-    List<EventoGoogleSalvo> findByIdPessoaIdAndDataBetweenOrderByDataAscHoraAsc(Long pessoaId, LocalDate de, LocalDate ate);
+    @Query("""
+            SELECT e FROM EventoGoogleSalvo e
+            WHERE e.id.pessoaId = :pessoaId AND e.data <= :ate AND coalesce(e.dataFim, e.data) >= :de
+            ORDER BY e.data, e.hora
+            """)
+    List<EventoGoogleSalvo> queTocamOPeriodo(Long pessoaId, LocalDate de, LocalDate ate);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from EventoGoogleSalvo e where e.id.pessoaId = :pessoaId")
