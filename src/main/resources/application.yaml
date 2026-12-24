@@ -107,6 +107,7 @@ home-assistant:
 geracao:
     sensor-energia: ${HA_SENSOR_ENERGIA:sensor.yedud82017_energia_hoje}
     sensor-potencia: ${HA_SENSOR_POTENCIA:sensor.yedud82017_potencia_de_saida}
+    sensor-energia-conferencia: ${HA_SENSOR_ENERGIA_CONFERENCIA:sensor.phkowalski_total_energia_hoje}
 
 crescimento:
     fotos-diretorio: ${CRESCIMENTO_FOTOS_DIRETORIO:/dados/crescimento}

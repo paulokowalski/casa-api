@@ -87,6 +87,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `HA_URL` | sim, para os comandos dos ares | vazio | Endereço da API REST do Home Assistant, ex.: `http://host.docker.internal:8123` (o HA roda na rede do host) |
 | `HA_TOKEN` | sim, com a URL | vazio | Token de longa duração do HA (Perfil → Segurança). Vazio (ou sem `HA_URL`), `POST /v1/ar-condicionado/comando` responde 503 e o desligamento programado dos ares falha |
 | `HA_SENSOR_ENERGIA` / `HA_SENSOR_POTENCIA` | não | `sensor.yedud82017_energia_hoje` / `sensor.yedud82017_potencia_de_saida` | Sensores do inversor: energia do dia (kWh) e potência (W) |
+| `HA_SENSOR_ENERGIA_CONFERENCIA` | não | `sensor.phkowalski_total_energia_hoje` | Segundo medidor da energia do dia (kWh), usado só para conferir o primeiro na saúde do sistema solar |
 | `MONITOR_HABILITADO` | não | `true` | `false` desliga a coleta (os endpoints ao vivo continuam funcionando) e o desligamento programado dos ares: programar responde 503, cancelar continua valendo |
 | `MONITOR_COLETA_CRON` | não | `0 * * * * *` | Quando coletar (cron do Spring, com segundos): a cada minuto |
 | `MONITOR_RETENCAO_DIAS` | não | `365` | Amostras mais antigas são apagadas todo dia às 03:15 |
@@ -100,7 +101,7 @@ Todas as opções vêm de variáveis de ambiente (ou do `config/dev-secrets.yaml
 | `MONITOR_DISCOS` | não | `Sistema=/` | Discos a medir, `Nome=caminho` separados por vírgula. No servidor o caminho é o ponto de montagem no host (ex.: `Mídia=/mnt/media`), lido das montagens do `smart.json`; sem esse arquivo, é qualquer arquivo ou pasta dentro do disco, medido localmente |
 | `PIHOLE_URL` | não | vazio | Endereço do Pi-hole (versão 6), sem `/api`. No servidor, `http://host.docker.internal` (o Pi-hole roda no host, na porta 80; o container precisa de `extra_hosts: host.docker.internal:host-gateway`). Vazio desliga a aba Pi-hole (as rotas respondem 503) |
 | `PIHOLE_SENHA` | com a URL | vazio | Senha de aplicativo do Pi-hole (Settings → Web interface / API → Configure app password), no `.env`. A API entra uma vez, reaproveita a sessão e entra de novo quando ela expira; com a senha recusada, espera 1 minuto antes de tentar de novo |
-| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda e os do ar-condicionado (no máximo, não desligou, ligado demais; o mesmo bot do servidor). Vazio desliga os alertas; a agenda continua funcionando |
+| `TELEGRAM_TOKEN` | não | vazio | Token do bot do Telegram que manda os alertas da agenda, os do ar-condicionado (no máximo, não desligou, ligado demais) e os da geração solar (sem dados, sem geração, rendendo pouco, medidores discordam), pelo mesmo bot do servidor. Vazio desliga os alertas; a agenda continua funcionando |
 | `AGENDA_ALERTAS_CRON` | não | `0 */5 * * * *` | A cada quanto a API procura alertas da agenda para mandar |
 | `GOOGLE_CLIENT_ID` · `GOOGLE_CLIENT_SECRET` | não | vazio | Credencial OAuth do tipo **App para computador** de um projeto do Google Cloud com a API do Google Agenda ligada (app publicado em produção, senão o Google corta o acesso a cada 7 dias). Vazias desligam o Google Agenda |
 | `GOOGLE_CHAVE_TOKENS` | com o Google | vazio | Chave que cifra o acesso de cada usuário ao Google no banco: 32 bytes em base64 (`openssl rand -base64 32`). Trocar a chave obriga todos a conectar de novo |
@@ -540,6 +541,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/pessoas` · `PUT` · `DELETE /v1/pessoas/{id}` | Só `ADMIN` |
 | Geração solar | `GET /v1/geracao-solar?data` | Potência ao longo do dia e total do dia (do histórico do Home Assistant). Toda a geração solar é só `ADMIN` |
 | | `GET /v1/geracao-solar/{ano}/{mes}` · `GET /v1/geracao-solar/{ano}` | Geração por dia · por mês (por mês, vale o maior total entre o Home Assistant e o relatório anual importado) |
+| | `GET /v1/geracao-solar/saude` | Saúde do sistema: situação (`OK`, `ATENCAO`, `PROBLEMA`), alertas e a última leitura. Urgentes: sem leitura de potência há mais de 60 min entre 9h e 16h, ontem abaixo de 0,5 kWh. Atenção: 3 dias completos abaixo de 40% da mediana dos 30 anteriores (com pelo menos 10 dias), os dois medidores com mais de 15% de diferença em 2 dias. Vão pelo Telegram aos admins, uma vez por ocorrência (`AvisoDoSolarNoTelegram`, a cada 15 min, `geracao.aviso-cron`) |
 | | `POST /v1/geracao-solar/relatorio-anual` | Importa a produção de cada mês do relatório anual do inversor, em JSON (`{"ano": "2024", "1": "382.60", …, "12": "461.20"}`); meses ausentes ou zerados ficam de fora e reimportar substitui (só `ADMIN`) |
 | Carros | `GET /v1/veiculos` | Carros monitorados com dados da FIPE, ficha técnica, cuidados, última quilometragem e histórico mês a mês (a API grava o valor do mês todo dia às 7h10; `FIPE_COLETA_CRON`) (só `ADMIN`) |
 | | `POST /v1/veiculos` · `PUT /v1/veiculos/{id}` · `DELETE /v1/veiculos/{id}` | Cadastra (confere na FIPE) · altera · exclui um carro com os cuidados e as quilometragens dele (só `ADMIN`; o histórico da FIPE fica) |
@@ -656,6 +658,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.12.0 — 23/12/2026
+
+O sistema passa a conferir a saúde da geração solar e avisa os administradores no Telegram quando há algo errado.
+
+- Endpoint GET /v1/geracao-solar/saude, só para administradores, com a situação (OK, ATENCAO ou PROBLEMA), os alertas e a última leitura do inversor
+- Alertas urgentes quando o inversor fica mais de 60 minutos sem mandar dados entre 9h e 16h ou quando a geração de ontem ficou abaixo de 0,5 kWh
+- Alertas de atenção quando os painéis passam 3 dias abaixo de 40% do normal (mediana dos 30 dias anteriores) ou quando os dois medidores divergem mais de 15% por 2 dias seguidos
+- Aviso no Telegram para os administradores, com verificação a cada 15 minutos (ajustável em geracao.aviso-cron), sem repetir enquanto o mesmo problema continua
+- Nova variável de ambiente opcional HA_SENSOR_ENERGIA_CONFERENCIA, com valor padrão, para escolher o sensor do segundo medidor no Home Assistant
+- Corrigido o total por dia da geração: um dia passado em que o sensor só repetiu o total da véspera agora conta como zero
 
 ### 12.11.0 — 23/12/2026
 

@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.List;
+import java.util.Optional;
 import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,5 +124,24 @@ class GeracaoServiceTest {
 
     private static GeracaoSolarMensal importada(YearMonth mes, String kwh) {
         return GeracaoSolarMensal.nova(mes, new BigDecimal(kwh), Instant.EPOCH);
+    }
+
+    @Test
+    void saudeAvaliaOsDiasCompletosAConferenciaEAUltimaLeitura() {
+        LocalDate ontem = HOJE.minusDays(1);
+        Instant desdeOntem = ontem.atStartOfDay(RelogioConfig.FUSO_DA_CASA).toInstant();
+        var normais = new TreeMap<LocalDate, Double>();
+        for (int i = 1; i <= 33; i++) normais.put(HOJE.minusDays(i), 18.0);
+        when(fonte.totaisPorDia(HOJE.minusDays(33), ontem)).thenReturn(normais);
+        when(fonte.totaisDeConferenciaPorDia(HOJE.minusDays(2), ontem))
+                .thenReturn(totais(HOJE.minusDays(2), 10.0, ontem, 10.0));
+        when(fonte.ultimaLeituraDePotencia(desdeOntem)).thenReturn(Optional.of(HOJE.atTime(11, 55)));
+
+        SaudeDoSolar.SaudeSolar saude = service.saude();
+
+        assertThat(saude.situacao()).isEqualTo(SaudeDoSolar.SituacaoSolar.ATENCAO);
+        assertThat(saude.alertas()).extracting(SaudeDoSolar.AlertaSolar::tipo)
+                .containsExactly(SaudeDoSolar.TipoAlertaSolar.MEDIDORES_DISCORDAM);
+        assertThat(saude.ultimaLeitura()).isEqualTo(HOJE.atTime(11, 55));
     }
 }

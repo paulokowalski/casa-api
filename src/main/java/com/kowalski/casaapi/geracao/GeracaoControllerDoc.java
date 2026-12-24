@@ -19,6 +19,11 @@ interface GeracaoControllerDoc {
     @ApiResponse(responseCode = "503", description = "Histórico do Home Assistant indisponível")
     GeracaoDiariaResponse doDia(@Parameter(description = "Dia (aaaa-mm-dd)", example = "2026-11-15") LocalDate data);
 
+    @Operation(summary = "Saúde do sistema solar", description = "Confere se o inversor manda dados, se ontem houve geração, se os últimos dias renderam o normal para a época e se os dois medidores concordam.")
+    @ApiResponse(responseCode = "200", description = "Situação e alertas")
+    @ApiResponse(responseCode = "503", description = "Histórico do Home Assistant indisponível")
+    SaudeDoSolar.SaudeSolar saude();
+
     @Operation(summary = "Geração por dia no mês", description = "Energia gerada (kWh) em cada dia do mês.")
     @ApiResponse(responseCode = "200", description = "Geração por dia")
     @ApiResponse(responseCode = "404", description = "Sem dados de geração")

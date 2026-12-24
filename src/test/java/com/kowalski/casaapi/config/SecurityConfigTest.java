@@ -182,6 +182,17 @@ class SecurityConfigTest {
     }
 
     @Test
+    void soAdminVeASaudeDaGeracaoSolar() throws Exception {
+        mvc.perform(get(GeracaoController.CAMINHO + "/saude")).andExpect(status().isUnauthorized());
+        mvc.perform(get(GeracaoController.CAMINHO + "/saude").header("X-API-KEY", "chave-integracao"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(GeracaoController.CAMINHO + "/saude").header("Authorization", bearer(1L)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(GeracaoController.CAMINHO + "/saude").header("Authorization", bearer(3L)))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void soAdminImportaORelatorioAnualDaGeracaoSolar() throws Exception {
         String relatorio = "{\"ano\":\"2024\",\"1\":\"100.50\"}";
         mvc.perform(post(GeracaoController.CAMINHO_RELATORIO_ANUAL).contentType(MediaType.APPLICATION_JSON).content(relatorio))

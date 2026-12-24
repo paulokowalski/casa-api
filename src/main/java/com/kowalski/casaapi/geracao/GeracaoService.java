@@ -33,6 +33,15 @@ public class GeracaoService {
         return fonte.potenciaPorHora(de, ate);
     }
 
+    public SaudeDoSolar.SaudeSolar saude() {
+        LocalDateTime agora = LocalDateTime.now(relogio);
+        LocalDate ontem = agora.toLocalDate().minusDays(1);
+        Instant desdeOntem = ontem.atStartOfDay(relogio.getZone()).toInstant();
+        return SaudeDoSolar.avaliar(agora, fonte.ultimaLeituraDePotencia(desdeOntem),
+                fonte.totaisPorDia(ontem.minusDays(SaudeDoSolar.DIAS_DO_HISTORICO - 1L), ontem),
+                fonte.totaisDeConferenciaPorDia(ontem.minusDays(SaudeDoSolar.DIAS_DE_DISCORDANCIA - 1L), ontem));
+    }
+
     public GeracaoMensalResponse doMes(int ano, int mes) {
         YearMonth competencia = YearMonth.of(ano, mes);
         LocalTime agora = LocalTime.now(relogio);
