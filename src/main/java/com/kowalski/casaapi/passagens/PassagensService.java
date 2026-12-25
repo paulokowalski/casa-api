@@ -2,6 +2,7 @@ package com.kowalski.casaapi.passagens;
 
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.passagens.PassagensRepository.Robo;
+import com.kowalski.casaapi.passagens.PassagensRepository.SomaDoTrecho;
 import com.kowalski.casaapi.passagens.PassagensResponse.Serie;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -41,14 +42,14 @@ public class PassagensService {
         boolean porBusca = dias > 0 && dias <= DIAS_POR_BUSCA;
 
         PainelDasRotas painel = new PainelDasRotas(repository.rotas(), robo, hoje, agora);
-        List<Serie> series = painel.series(repository.precos(hoje), repository.somas(agora.minus(PERIODO_DA_MEDIA)),
-                repository.pontos(dias, porBusca, hoje));
+        List<SomaDoTrecho> somas = repository.somas(agora.minus(PERIODO_DA_MEDIA));
+        List<Serie> series = painel.series(repository.precos(hoje), somas, repository.pontos(dias, porBusca, hoje));
         OffsetDateTime semPrecoDesde = desatualizado ? null
                 : painel.semPrecoDesde(repository.ultimoPreco().orElse(null)).orElse(null);
 
         return new PassagensResponse(robo.sincronizadoEm(), robo.intervaloHoras(), robo.moeda(), desatualizado,
                 semPrecoDesde, Robo.BUSCAS_POR_RODADA, Robo.MINIMO_DA_MEDIA, dias, porBusca ? "busca" : "dia",
-                painel.rotas(), series, painel.alertas(repository.alertas(), series));
+                painel.rotas(somas), series, painel.alertas(repository.alertas(), series));
     }
 
     static boolean desatualizado(OffsetDateTime sincronizado, Duration intervalo, Instant agora) {

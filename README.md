@@ -584,7 +584,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET`·`POST /v1/servidor/pihole/dominios` · `PUT`·`DELETE /v1/servidor/pihole/dominios/{id}` | Domínios permitidos e bloqueados (exatos ou regex): lista, adiciona, ativa/desativa e comenta, remove |
 | | `GET`·`POST /v1/servidor/pihole/listas` · `PUT`·`DELETE /v1/servidor/pihole/listas/{id}` | Listas de bloqueio e de permissão (adlists); a lista nova vale depois de atualizar as listas |
 | | `DELETE /v1/servidor/pihole/mensagens/{id}` | Apaga um aviso do Pi-hole. Pi-hole fora do ar, sem configuração ou com a senha recusada responde 503 |
-| Passagens (só `ADMIN`) | `GET /v1/passagens?dias` | Rotas, séries de preço e alertas (padrão: 30 dias; 0 = tudo) |
+| Passagens (só `ADMIN`) | `GET /v1/passagens?dias` | Rotas, séries de preço e alertas (padrão: 30 dias; 0 = tudo). Cada rota traz a primeira ida de amanhã em diante, por quantos minutos um preço vale como preço de agora e a faixa do melhor preço de cada dia nos últimos 30 dias (qualquer que seja o `dias` pedido) |
 | | `POST /v1/passagens/rotas` · `PUT /v1/passagens/rotas/{id}` | Cadastra · edita uma rota (o robô confere a cada 30 s) |
 | | `PUT /v1/passagens/rotas/{id}/ativa` | Pausa (`{"ativa": false}`) ou retoma (`{"ativa": true}`); não retoma rota com todas as datas passadas |
 | | `DELETE /v1/passagens/rotas/{id}?historico` | Remove a rota; `historico=true` apaga também preços e alertas |
@@ -672,6 +672,16 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.16.0 — 24/12/2026
+
+Cada rota do painel de Passagens passa a trazer a faixa de preços dos últimos 30 dias, a primeira ida disponível e por quanto tempo um preço ainda vale.
+
+- Novo campo `trintaDias` em cada rota de GET `/v1/passagens`: `menor`, `maior` e `media` do melhor preço de cada dia nos últimos 30 dias, e `dias` com a quantidade de dias com preço; vem nulo quando não há preço
+- Faixa de 30 dias calculada só com trechos e datas da configuração atual da rota e viagens de amanhã em diante, separando os dias no fuso de São Paulo
+- Novo campo `primeiraIda` em cada rota: a primeira data de ida de amanhã em diante, nula quando a rota está vencida
+- Novo campo `validadeMinutos` em cada rota: por quantos minutos um preço encontrado vale como preço de agora
+- Testes unitários e ponta a ponta para a faixa de 30 dias, a primeira ida, a validade do preço e a separação dos dias no fuso de São Paulo
 
 ### 12.15.0 — 24/12/2026
 

@@ -1469,6 +1469,11 @@ class CasaApiE2ETest {
                 });
             }
 
+            assertThat(rotaDe(painelDePassagens(token, "7"), id)).containsEntry("primeiraIda", "2099-01-10")
+                    .containsEntry("validadeMinutos", 1440)
+                    .hasEntrySatisfying("trintaDias", faixa -> assertThat((Map<String, Object>) faixa)
+                            .containsEntry("menor", 1000).hasEntrySatisfying("dias", dias -> assertThat((Integer) dias).isBetween(1, 2)));
+
             precoDePassagem(9_023, "GRU", "2099-01-10", 700, 0);
             assertThat(seriesDe(painelDePassagens(token, "30"), "E2E PRECO")).singleElement()
                     .satisfies(s -> assertThat(s).containsEntry("recente", true));
@@ -1485,6 +1490,32 @@ class CasaApiE2ETest {
         } finally {
             http.delete().uri("/v1/passagens/rotas/" + id + "?historico=true").header("Authorization", token).retrieve().toBodilessEntity();
         }
+    }
+
+    @Test
+    void faixaDeTrintaDiasSeparaOsDiasNoFusoDaCasa() {
+        String token = token();
+        Number id = (Number) http.post().uri("/v1/passagens/rotas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(rota("E2E PRECO")).retrieve().toEntity(MAPA).getBody().get("id");
+        try {
+            jdbc.update("UPDATE passagens.rota SET precos_desde = NULL WHERE id = ?", id.longValue());
+            precoDePassagemNoDia(9_030, 1300, 3, "12:00");
+            precoDePassagemNoDia(9_031, 900, 3, "23:30");
+            precoDePassagemNoDia(9_032, 1100, 2, "00:30");
+
+            assertThat((Map<String, Object>) rotaDe(painelDePassagens(token, "7"), id).get("trintaDias"))
+                    .containsEntry("menor", 900).containsEntry("maior", 1100).containsEntry("media", 1000).containsEntry("dias", 2);
+        } finally {
+            http.delete().uri("/v1/passagens/rotas/" + id + "?historico=true").header("Authorization", token).retrieve().toBodilessEntity();
+        }
+    }
+
+    private void precoDePassagemNoDia(long origemId, int preco, int diasAtras, String hora) {
+        precoDePassagem(origemId, "GRU", "2099-01-10", preco, 0);
+        jdbc.update("""
+                UPDATE passagens.preco SET consultado_em =
+                    ((now() AT TIME ZONE 'America/Sao_Paulo')::date - ? + ?::time) AT TIME ZONE 'America/Sao_Paulo'
+                WHERE origem_id = ? AND rota = 'E2E PRECO'""", diasAtras, hora, origemId);
     }
 
     @Test

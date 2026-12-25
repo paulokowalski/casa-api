@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -20,20 +21,24 @@ final class ViagensDaRota {
 
     private final RotaConfigurada rota;
     private final Set<DataDaViagem> datas;
-    private final long datasFuturas;
+    private final List<LocalDate> idasFuturas;
 
     ViagensDaRota(RotaConfigurada rota, LocalDate hoje) {
         this.rota = rota;
         this.datas = new HashSet<>(rota.janela() == null ? rota.datas() : doPeriodo(rota.janela()));
-        this.datasFuturas = datas.stream().filter(d -> d.ida().isAfter(hoje)).count();
+        this.idasFuturas = datas.stream().map(DataDaViagem::ida).filter(ida -> ida.isAfter(hoje)).toList();
     }
 
     boolean vencida() {
-        return datasFuturas == 0;
+        return idasFuturas.isEmpty();
+    }
+
+    Optional<LocalDate> primeiraIda() {
+        return idasFuturas.stream().min(LocalDate::compareTo);
     }
 
     long combinacoes() {
-        return datasFuturas * rota.origem().size() * rota.destino().size();
+        return (long) idasFuturas.size() * rota.origem().size() * rota.destino().size();
     }
 
     boolean inclui(Trecho trecho) {
