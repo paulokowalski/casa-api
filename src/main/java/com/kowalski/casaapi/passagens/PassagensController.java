@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -23,6 +24,7 @@ public class PassagensController implements PassagensControllerDoc {
 
     private final PassagensService service;
     private final RotasPassagemService rotas;
+    private final ComprasDePassagemService compras;
 
     @Override
     @GetMapping
@@ -54,5 +56,31 @@ public class PassagensController implements PassagensControllerDoc {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removerRota(@PathVariable long id, @RequestParam(defaultValue = "false") boolean historico) {
         rotas.remover(id, historico);
+    }
+
+    @Override
+    @GetMapping("/compras")
+    public List<CompraDePassagem> listarCompras() {
+        return compras.listar();
+    }
+
+    @Override
+    @PostMapping(path = "/compras", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public CompraGravada registrarCompra(@RequestBody NovaCompraInput input) {
+        return compras.registrar(input);
+    }
+
+    @Override
+    @PutMapping(path = "/compras/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public CompraGravada atualizarCompra(@PathVariable long id, @RequestBody CompraInput input) {
+        return compras.atualizar(id, input);
+    }
+
+    @Override
+    @DeleteMapping("/compras/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void desfazerCompra(@PathVariable long id, @RequestParam(defaultValue = "false") boolean tirarDaAgenda) {
+        compras.desfazer(id, tirarDaAgenda);
     }
 }

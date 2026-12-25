@@ -99,6 +99,7 @@ class ContratoEndpointsTest {
     @MockitoBean com.kowalski.casaapi.pihole.PiholeService piholeService;
     @MockitoBean PassagensService passagensService;
     @MockitoBean RotasPassagemService rotasPassagemService;
+    @MockitoBean ComprasDePassagemService comprasDePassagemService;
     @MockitoBean PrecosService precosService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.veiculo.CuidadoService cuidadoService;
@@ -1433,6 +1434,65 @@ class ContratoEndpointsTest {
                             .content("{\"nome\":\"  FOR   GRU \",\"origem\":[\"FOR\"],\"destino\":[\"GRU\"]}"))
                     .andExpect(status().isCreated());
             verify(rotasPassagemService).criar(argThat(r -> "FOR GRU".equals(r.nome())));
+        }
+
+        private static final String COMPRA =
+                "{\"origem\":\"for\",\"destino\":\"GRU\",\"ida\":\"2027-03-10\",\"volta\":\"2027-03-17\",\"valorPago\":1234.50}";
+
+        private static CompraDePassagem comprada() {
+            return new CompraDePassagem(40, "FOR-GRU", "FOR", "GRU", LocalDate.of(2027, 3, 10), LocalDate.of(2027, 3, 17), null,
+                    new BigDecimal("1234.50"), 1500, java.time.OffsetDateTime.parse("2026-12-24T12:00:00Z"), true,
+                    java.util.UUID.randomUUID(), null);
+        }
+
+        @Test
+        void comprasSemOIdDoCompromisso() throws Exception {
+            when(comprasDePassagemService.listar()).thenReturn(List.of(comprada()));
+            mvc.perform(get("/v1/passagens/compras")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(40)).andExpect(jsonPath("$[0].ida").value("2027-03-10"))
+                    .andExpect(jsonPath("$[0].valorPago").value(1234.5)).andExpect(jsonPath("$[0].mediaDaEpoca").value(1500))
+                    .andExpect(jsonPath("$[0].naMinhaAgenda").value(true)).andExpect(jsonPath("$[0].compromissoId").doesNotExist())
+                    .andExpect(jsonPath("$[0].viagemNaAgenda").doesNotExist());
+
+            when(comprasDePassagemService.listar()).thenThrow(new ServicoIndisponivelException("Compras indisponíveis", null));
+            mvc.perform(get("/v1/passagens/compras")).andExpect(status().isServiceUnavailable());
+        }
+
+        @Test
+        void registrarEditarEDesfazerCompra() throws Exception {
+            when(comprasDePassagemService.registrar(any())).thenReturn(new CompraGravada(comprada(), true));
+            mvc.perform(post("/v1/passagens/compras").contentType(JSON)
+                            .content("{\"rotaId\":7,\"naAgenda\":true,\"compra\":" + COMPRA + "}"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.compra.rota").value("FOR-GRU"))
+                    .andExpect(jsonPath("$.falhouNaAgenda").value(true));
+            verify(comprasDePassagemService).registrar(argThat(n -> n.rotaId() == 7 && n.naAgenda()
+                    && "FOR".equals(n.compra().origem()) && n.compra().volta().equals(LocalDate.of(2027, 3, 17))));
+
+            mvc.perform(put("/v1/passagens/compras/40").contentType(JSON).content(COMPRA)).andExpect(status().isOk());
+            verify(comprasDePassagemService).atualizar(eq(40L), argThat(c -> c.valorPago().compareTo(new BigDecimal("1234.5")) == 0));
+
+            mvc.perform(delete("/v1/passagens/compras/40")).andExpect(status().isNoContent());
+            verify(comprasDePassagemService).desfazer(40L, false);
+            mvc.perform(delete("/v1/passagens/compras/40").param("tirarDaAgenda", "true")).andExpect(status().isNoContent());
+            verify(comprasDePassagemService).desfazer(40L, true);
+
+            doThrow(new RecursoNaoEncontradoException("Compra 9 não encontrada")).when(comprasDePassagemService).desfazer(9L, false);
+            mvc.perform(delete("/v1/passagens/compras/9")).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void compraInvalidaDa400SemChamarOServico() throws Exception {
+            for (var caso : Map.of(
+                    "{\"rotaId\":7}", "Informe a compra",
+                    "{\"compra\":" + COMPRA + "}", "Informe a rota",
+                    "{\"rotaId\":7,\"compra\":" + COMPRA.replace("1234.50", "0") + "}",
+                    "O valor pago deve ficar entre 0,01 e 1.000.000, com até 2 casas").entrySet())
+                mvc.perform(post("/v1/passagens/compras").contentType(JSON).content(caso.getKey()))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value(caso.getValue()));
+            mvc.perform(put("/v1/passagens/compras/40").contentType(JSON).content(COMPRA.replace("for", "fo")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe a origem com 3 letras (ex.: FOR)"));
+            verifyNoInteractions(comprasDePassagemService);
         }
     }
 

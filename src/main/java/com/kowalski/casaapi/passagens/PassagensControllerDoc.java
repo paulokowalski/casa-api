@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
 
 @Tag(name = "Passagens", description = "Rotas monitoradas pelo robô de passagens e o histórico de preços. Só ADMIN.")
@@ -49,4 +50,33 @@ interface PassagensControllerDoc {
     @ApiResponse(responseCode = "404", description = "Rota não encontrada")
     void removerRota(long id,
                      @Parameter(description = "true = apaga também os preços e alertas desta rota") boolean historico);
+
+    @Operation(summary = "Passagens compradas",
+            description = "Da compra mais nova para a mais antiga. `mediaDaEpoca` = média de 30 dias do trecho no dia da compra.")
+    @ApiResponse(responseCode = "200", description = "Compras")
+    @ApiResponse(responseCode = "503", description = "Postgres indisponível")
+    List<CompraDePassagem> listarCompras();
+
+    @Operation(summary = "Comprei",
+            description = "Grava a compra e pausa a rota. Com `naAgenda`, cria um compromisso da ida até a volta na Agenda de quem "
+                    + "está registrando; se só a Agenda falhar, a compra fica gravada e a resposta traz `falhouNaAgenda`.")
+    @ApiResponse(responseCode = "201", description = "Compra gravada e rota pausada")
+    @ApiResponse(responseCode = "400", description = "Dados inválidos")
+    @ApiResponse(responseCode = "404", description = "Rota não encontrada")
+    CompraGravada registrarCompra(@Valid NovaCompraInput input);
+
+    @Operation(summary = "Editar uma compra",
+            description = "Mudar as datas ou o trecho muda também o compromisso na Agenda de quem comprou, se ele existir. Mudar o "
+                    + "trecho refaz a média da época.")
+    @ApiResponse(responseCode = "200", description = "Compra atualizada")
+    @ApiResponse(responseCode = "400", description = "Dados inválidos")
+    @ApiResponse(responseCode = "404", description = "Compra não encontrada")
+    CompraGravada atualizarCompra(long id, @Valid CompraInput input);
+
+    @Operation(summary = "Desfazer uma compra", description = "Não retoma a rota.")
+    @ApiResponse(responseCode = "204", description = "Compra desfeita")
+    @ApiResponse(responseCode = "404", description = "Compra não encontrada")
+    void desfazerCompra(long id,
+                        @Parameter(description = "true = apaga também o compromisso, se for de quem está desfazendo")
+                        boolean tirarDaAgenda);
 }

@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -1541,6 +1542,132 @@ class CasaApiE2ETest {
             assertThat(rotaDe(painelDePassagens(token, "30"), id)).containsEntry("vencida", false).containsEntry("ativa", true);
         } finally {
             http.delete().uri("/v1/passagens/rotas/" + id).header("Authorization", token).retrieve().toBodilessEntity();
+        }
+    }
+
+    private static Map<String, Object> compraDePassagem(String destino, String ida, String volta) {
+        Map<String, Object> compra = new HashMap<>(Map.of("origem", "FOR", "destino", destino, "ida", ida, "valorPago", 1234.5));
+        compra.put("volta", volta);
+        return compra;
+    }
+
+    private Optional<Map<String, Object>> compraDe(String token, Object id) {
+        return http.get().uri("/v1/passagens/compras").header("Authorization", token).retrieve().toEntity(LISTA).getBody()
+                .stream().filter(c -> id.equals(c.get("id"))).findFirst();
+    }
+
+    private Optional<Map<String, Object>> viagemNaAgenda(String token, String titulo) {
+        return http.get().uri("/v1/agenda?de=2028-02-01&ate=2028-05-31").header("Authorization", token).retrieve()
+                .toEntity(LISTA).getBody().stream().filter(i -> titulo.equals(i.get("titulo"))).findFirst();
+    }
+
+    @Test
+    void compraDePassagemPausaARotaVaiParaAAgendaESobreviveARemocaoDaRota() {
+        String token = token();
+        Number rotaId = (Number) http.post().uri("/v1/passagens/rotas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(rota("E2E PRECO")).retrieve().toEntity(MAPA).getBody().get("id");
+        jdbc.update("UPDATE passagens.rota SET precos_desde = NULL WHERE id = ?", rotaId.longValue());
+        for (int i = 0; i < 10; i++) precoDePassagem(9_100 + i, "GRU", "2099-01-10", 1500, 1 + i);
+
+        var gravada = http.post().uri("/v1/passagens/compras").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("rotaId", rotaId, "naAgenda", true,
+                        "compra", compraDePassagem("GRU", "2028-02-28", "2028-03-05"))).retrieve().toEntity(MAPA);
+        assertThat(gravada.getStatusCode().value()).isEqualTo(201);
+        assertThat(gravada.getBody()).containsEntry("falhouNaAgenda", false);
+        Object id = ((Map<String, Object>) gravada.getBody().get("compra")).get("id");
+        assertThat(compraDe(token, id)).hasValueSatisfying(c -> assertThat(c).containsEntry("rota", "E2E PRECO")
+                .containsEntry("valorPago", 1234.5).containsEntry("mediaDaEpoca", 1500).containsEntry("naMinhaAgenda", true));
+        assertThat(rotaDe(painelDePassagens(token, "30"), rotaId)).containsEntry("ativa", false);
+        assertThat(viagemNaAgenda(token, "Viagem FOR → GRU")).hasValueSatisfying(
+                i -> assertThat(i).containsEntry("data", "2028-02-28").containsEntry("dataFim", "2028-03-05"));
+
+        http.put().uri("/v1/passagens/rotas/" + rotaId).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+                .body(rota("E2E ROTA COMPRADA")).retrieve().toBodilessEntity();
+        assertThat(compraDe(token, id)).hasValueSatisfying(c -> assertThat(c).containsEntry("rota", "E2E ROTA COMPRADA"));
+
+        var editada = http.put().uri("/v1/passagens/compras/" + id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(compraDePassagem("CGH", "2028-04-10", null)).retrieve().toEntity(MAPA);
+        assertThat(editada.getBody()).containsEntry("falhouNaAgenda", false);
+        assertThat(viagemNaAgenda(token, "Viagem FOR → GRU")).isEmpty();
+        var viagem = viagemNaAgenda(token, "Viagem FOR → CGH").orElseThrow();
+        assertThat(viagem).containsEntry("data", "2028-04-10").containsEntry("dataFim", null);
+
+        assertThat(http.delete().uri("/v1/passagens/rotas/" + rotaId + "?historico=true").header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        http.delete().uri("/v1/agenda/compromissos/{id}", viagem.get("compromissoId")).header("Authorization", token)
+                .retrieve().toBodilessEntity();
+        assertThat(compraDe(token, id)).as("sem a rota e sem o compromisso").hasValueSatisfying(c -> assertThat(c)
+                .containsEntry("rota", "E2E ROTA COMPRADA").containsEntry("mediaDaEpoca", null).containsEntry("naMinhaAgenda", false));
+
+        assertThat(http.delete().uri("/v1/passagens/compras/" + id + "?tirarDaAgenda=true").header("Authorization", token)
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+        assertThat(compraDe(token, id)).isEmpty();
+    }
+
+    @Test
+    void desfazerACompraTiraDaAgendaSoQuandoPedidoENaoRetomaARota() {
+        String token = token();
+        Number rotaId = (Number) http.post().uri("/v1/passagens/rotas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(rota("E2E DESFAZER")).retrieve().toEntity(MAPA).getBody().get("id");
+        try {
+            for (boolean tirar : List.of(true, false)) {
+                Object id = ((Map<String, Object>) http.post().uri("/v1/passagens/compras").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).body(Map.of("rotaId", rotaId, "naAgenda", true,
+                                "compra", compraDePassagem("REC", "2028-05-10", null)))
+                        .retrieve().toEntity(MAPA).getBody().get("compra")).get("id");
+                assertThat(viagemNaAgenda(token, "Viagem FOR → REC")).isPresent();
+                assertThat(http.delete().uri("/v1/passagens/compras/" + id + "?tirarDaAgenda=" + tirar).header("Authorization", token)
+                        .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+                assertThat(compraDe(token, id)).isEmpty();
+                assertThat(viagemNaAgenda(token, "Viagem FOR → REC").isPresent()).isEqualTo(!tirar);
+            }
+            assertThat(rotaDe(painelDePassagens(token, "30"), rotaId)).containsEntry("ativa", false);
+        } finally {
+            viagemNaAgenda(token, "Viagem FOR → REC").ifPresent(viagem -> http.delete()
+                    .uri("/v1/agenda/compromissos/{id}", viagem.get("compromissoId")).header("Authorization", token)
+                    .retrieve().toBodilessEntity());
+            http.delete().uri("/v1/passagens/rotas/" + rotaId).header("Authorization", token).retrieve().toBodilessEntity();
+        }
+    }
+
+    private Object editarCompra(String token, Object id, Map<String, Object> compra) {
+        return http.put().uri("/v1/passagens/compras/" + id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(compra).retrieve().toEntity(MAPA).getBody().get("falhouNaAgenda");
+    }
+
+    private int mudarCompromisso(String token, Object id, String alerta) {
+        return http.put().uri("/v1/agenda/compromissos/{id}", id).header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("titulo", "Viagem FOR → SSA", "data", "2028-05-20",
+                        "hora", "09:00", "alerta", alerta)).retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    @Test
+    void agendaQueRecusaAEdicaoDaCompraEAtualizadaQuandoSeSalvaDeNovo() {
+        String token = token();
+        Number rotaId = (Number) http.post().uri("/v1/passagens/rotas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(rota("E2E AGENDA RECUSA")).retrieve().toEntity(MAPA).getBody().get("id");
+        Object id = ((Map<String, Object>) http.post().uri("/v1/passagens/compras").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("rotaId", rotaId, "naAgenda", true,
+                        "compra", compraDePassagem("SSA", "2028-05-20", null)))
+                .retrieve().toEntity(MAPA).getBody().get("compra")).get("id");
+        try {
+            Object compromisso = viagemNaAgenda(token, "Viagem FOR → SSA").orElseThrow().get("compromissoId");
+            assertThat(mudarCompromisso(token, compromisso, "NA_HORA")).isEqualTo(200);
+
+            var comVolta = compraDePassagem("SSA", "2028-05-20", "2028-05-25");
+            assertThat(editarCompra(token, id, comVolta)).as("período não aceita alerta na hora").isEqualTo(true);
+            assertThat(compraDe(token, id).orElseThrow()).containsEntry("volta", "2028-05-25");
+            assertThat(viagemNaAgenda(token, "Viagem FOR → SSA").orElseThrow()).containsEntry("dataFim", null);
+            assertThat(editarCompra(token, id, comVolta)).as("ainda recusada").isEqualTo(true);
+
+            assertThat(mudarCompromisso(token, compromisso, "NO_DIA")).isEqualTo(200);
+            assertThat(editarCompra(token, id, compraDePassagem("NAT", "2028-05-20", "2028-05-25"))).isEqualTo(false);
+            assertThat(viagemNaAgenda(token, "Viagem FOR → NAT").orElseThrow()).containsEntry("data", "2028-05-20")
+                    .containsEntry("dataFim", "2028-05-25");
+        } finally {
+            http.delete().uri("/v1/passagens/compras/" + id + "?tirarDaAgenda=true").header("Authorization", token)
+                    .retrieve().toBodilessEntity();
+            http.delete().uri("/v1/passagens/rotas/" + rotaId).header("Authorization", token).retrieve().toBodilessEntity();
         }
     }
 

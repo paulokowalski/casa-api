@@ -73,6 +73,10 @@ final class PainelDasRotas {
         }).toList();
     }
 
+    Optional<Integer> media(Par par, List<SomaDoTrecho> somas) {
+        return Optional.ofNullable(somasDosPares(somas).get(par)).flatMap(this::media);
+    }
+
     List<Alerta> alertas(List<AlertaEnviado> enviados, List<Serie> series) {
         Map<Trecho, Integer> precosDeAgora = new HashMap<>();
         series.stream().filter(Serie::recente).forEach(s -> precosDeAgora.put(
