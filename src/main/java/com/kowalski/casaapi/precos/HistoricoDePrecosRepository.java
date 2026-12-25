@@ -1,6 +1,7 @@
 package com.kowalski.casaapi.precos;
 
 import com.kowalski.casaapi.precos.PrecosDtos.AlertaResponse;
+import com.kowalski.casaapi.precos.PrecosDtos.FaixaDePrecos;
 import com.kowalski.casaapi.precos.PrecosDtos.Oferta;
 import com.kowalski.casaapi.precos.PrecosDtos.Ponto;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -69,6 +71,20 @@ public class HistoricoDePrecosRepository {
                     fontes.getOrDefault(id, List.of())));
         });
         return numeros;
+    }
+
+    public Map<Long, FaixaDePrecos> faixas(ZonedDateTime desde) {
+        Map<Long, FaixaDePrecos> faixas = new HashMap<>();
+        jdbc.query("""
+                WITH dia AS (
+                    SELECT produto_id, MIN(preco) AS preco FROM precos.preco WHERE consultado_em >= :desde
+                    GROUP BY produto_id, (consultado_em AT TIME ZONE 'America/Sao_Paulo')::date)
+                SELECT produto_id, MIN(preco) AS menor, MAX(preco) AS maior, ROUND(AVG(preco), 2) AS media, COUNT(*) AS dias
+                FROM dia GROUP BY produto_id""", Map.of("desde", desde.toOffsetDateTime()), rs -> {
+            faixas.put(rs.getLong("produto_id"), new FaixaDePrecos(rs.getBigDecimal("menor"), rs.getBigDecimal("maior"),
+                    rs.getBigDecimal("media"), rs.getInt("dias")));
+        });
+        return faixas;
     }
 
     private Map<Long, List<Oferta>> fontesDaUltimaRodada() {

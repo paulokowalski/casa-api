@@ -6,6 +6,7 @@ import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.AnuncioGuardado;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Numeros;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Robo;
+import com.kowalski.casaapi.precos.PrecosDtos.FaixaDePrecos;
 import com.kowalski.casaapi.precos.PrecosDtos.Oferta;
 import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
@@ -18,10 +19,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.kowalski.casaapi.comum.RelogioConfig.FUSO_DA_CASA;
 import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -177,18 +180,18 @@ class PrecosServiceTest {
     void ultimoPrecoEhRecenteAteOLimiteExato() {
         Instant limite = AGORA.minus(Duration.ofHours(24));
 
-        assertThat(PrecosService.resumo(numerosHa(Duration.ofHours(24), 8), limite).recente()).isTrue();
-        assertThat(PrecosService.resumo(numerosHa(Duration.ofHours(24).plusSeconds(1), 8), limite).recente()).isFalse();
+        assertThat(PrecosService.resumo(numerosHa(Duration.ofHours(24), 8), limite, null, null).recente()).isTrue();
+        assertThat(PrecosService.resumo(numerosHa(Duration.ofHours(24).plusSeconds(1), 8), limite, null, null).recente()).isFalse();
     }
 
     @Test
     void mediaSoApareceComOitoBuscasEmTrintaDias() {
-        assertThat(PrecosService.resumo(numerosHa(Duration.ZERO, 7), AGORA)).satisfies(r -> {
+        assertThat(PrecosService.resumo(numerosHa(Duration.ZERO, 7), AGORA, null, null)).satisfies(r -> {
             assertThat(r.media30Dias()).isNull();
             assertThat(r.buscasDaMedia()).isEqualTo(7);
             assertThat(r.buscas()).isEqualTo(40);
         });
-        assertThat(PrecosService.resumo(numerosHa(Duration.ZERO, 8), AGORA).media30Dias()).isEqualByComparingTo("950");
+        assertThat(PrecosService.resumo(numerosHa(Duration.ZERO, 8), AGORA, null, null).media30Dias()).isEqualByComparingTo("950");
     }
 
     @Test
@@ -208,6 +211,35 @@ class PrecosServiceTest {
         assertThat(painel.produtos().get(0).resumo().recente()).isTrue();
         assertThat(painel.produtos().get(1).resumo().recente()).isFalse();
         assertThat(painel.produtos().get(2).resumo()).isNull();
+    }
+
+    private static FaixaDePrecos faixa(String menor, int dias) {
+        return new FaixaDePrecos(new BigDecimal(menor), new BigDecimal("990"), new BigDecimal("950.50"), dias);
+    }
+
+    private static ZonedDateTime inicioDoDia(int ano, int mes, int dia) {
+        return ZonedDateTime.of(ano, mes, dia, 0, 0, 0, 0, FUSO_DA_CASA);
+    }
+
+    @Test
+    void cadaProdutoTrazAFaixaDosUltimos30EDos90DiasContandoHojeQualquerQueSejaOPeriodoPedido() {
+        historicoVazio();
+        Instant dezDaNoiteDeTrintaDeNovembro = Instant.parse("2026-12-01T01:00:00Z");
+        var painelDeNoite = new PrecosService(produtos, historico, Clock.fixed(dezDaNoiteDeTrintaDeNovembro, FUSO_DA_CASA));
+        when(produtos.findAllByOrderByAtivoDescNomeAsc()).thenReturn(List.of(
+                com(console(), "id", 1L), com(console(), "id", 2L), com(console(), "id", 3L)));
+        when(historico.numeros()).thenReturn(Map.of(
+                1L, numerosHa(Duration.ZERO, 8), 2L, numerosHa(Duration.ofDays(40), 0)));
+        when(historico.faixas(inicioDoDia(2026, 11, 1))).thenReturn(Map.of(1L, faixa("900", 30)));
+        when(historico.faixas(inicioDoDia(2026, 9, 2))).thenReturn(Map.of(1L, faixa("850", 90), 2L, faixa("870", 5)));
+
+        var lista = painelDeNoite.painel(7).produtos();
+
+        assertThat(lista.get(0).resumo().trintaDias()).isEqualTo(faixa("900", 30));
+        assertThat(lista.get(0).resumo().noventaDias()).isEqualTo(faixa("850", 90));
+        assertThat(lista.get(1).resumo().trintaDias()).isNull();
+        assertThat(lista.get(1).resumo().noventaDias()).isEqualTo(faixa("870", 5));
+        assertThat(lista.get(2).resumo()).isNull();
     }
 
     private static ProdutoInput dadosDoConsole(String nome, String termo) {
