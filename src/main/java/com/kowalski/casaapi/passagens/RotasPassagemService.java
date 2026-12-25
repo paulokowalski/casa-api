@@ -33,7 +33,10 @@ public class RotasPassagemService {
         garantirNomeLivre(nova.nome(), id);
         repository.atualizar(id, nova);
         if (!nova.buscaOMesmoPrecoQue(atual)) repository.recomecarPrecos(id);
-        if (!atual.nome().equals(nova.nome())) repository.renomearHistorico(atual.nome(), nova.nome());
+        if (!atual.nome().equals(nova.nome())) {
+            repository.renomearHistorico(atual.nome(), nova.nome());
+            repository.renomearCompras(id, nova.nome());
+        }
         return repository.buscar(id);
     }
 

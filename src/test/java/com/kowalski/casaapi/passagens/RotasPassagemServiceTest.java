@@ -60,6 +60,7 @@ class RotasPassagemServiceTest {
 
         verify(repository).atualizar(eq(7L), any());
         verify(repository).renomearHistorico("Antiga", "Nova");
+        verify(repository).renomearCompras(7L, "Nova");
     }
 
     @Test
@@ -69,6 +70,7 @@ class RotasPassagemServiceTest {
         service.atualizar(7L, rota("Viagem"));
 
         verify(repository, never()).renomearHistorico(any(), any());
+        verify(repository, never()).renomearCompras(anyLong(), any());
     }
 
     @Test

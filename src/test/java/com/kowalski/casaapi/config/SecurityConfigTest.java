@@ -101,6 +101,7 @@ class SecurityConfigTest {
     @MockitoBean com.kowalski.casaapi.agenda.MinhaAgendaService minhaAgendaService;
     @MockitoBean com.kowalski.casaapi.passagens.PassagensService passagensService;
     @MockitoBean com.kowalski.casaapi.passagens.RotasPassagemService rotasPassagemService;
+    @MockitoBean com.kowalski.casaapi.passagens.ComprasDePassagemService comprasDePassagemService;
     @MockitoBean com.kowalski.casaapi.precos.PrecosService precosService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.veiculo.CuidadoService cuidadoService;
@@ -573,6 +574,28 @@ class SecurityConfigTest {
         }
         mvc.perform(get("/v1/precos")).andExpect(status().isUnauthorized());
         org.mockito.Mockito.verify(precosService, org.mockito.Mockito.times(1)).remover(org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    private static java.util.List<org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder> pedidosDeCompras() {
+        String compra = "{\"origem\":\"FOR\",\"destino\":\"GRU\",\"ida\":\"2027-03-10\",\"valorPago\":10}";
+        String nova = "{\"rotaId\":7,\"compra\":" + compra + "}";
+        return java.util.List.of(get("/v1/passagens/compras"),
+                post("/v1/passagens/compras").contentType(MediaType.APPLICATION_JSON).content(nova),
+                put("/v1/passagens/compras/1").contentType(MediaType.APPLICATION_JSON).content(compra),
+                delete("/v1/passagens/compras/1?tirarDaAgenda=true"));
+    }
+
+    @Test
+    void comprasDePassagemSoParaAdmin() throws Exception {
+        for (var pedido : pedidosDeCompras())
+            mvc.perform(pedido.header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
+        for (var pedido : pedidosDeCompras())
+            mvc.perform(pedido.header("Authorization", bearer(1L))).andExpect(status().isForbidden());
+        for (var pedido : pedidosDeCompras())
+            mvc.perform(pedido.header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());
+        for (var pedido : pedidosDeCompras())
+            mvc.perform(pedido).andExpect(status().isUnauthorized());
+        org.mockito.Mockito.verify(comprasDePassagemService, org.mockito.Mockito.times(1)).desfazer(1L, true);
     }
 
     @Test

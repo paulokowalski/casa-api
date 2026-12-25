@@ -4,6 +4,7 @@ import com.kowalski.casaapi.comum.ServicoIndisponivelException;
 import com.kowalski.casaapi.passagens.PassagensRepository.Robo;
 import com.kowalski.casaapi.passagens.PassagensRepository.SomaDoTrecho;
 import com.kowalski.casaapi.passagens.PassagensResponse.Serie;
+import com.kowalski.casaapi.passagens.Trecho.Par;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +33,14 @@ public class PassagensService {
         } catch (DataAccessException e) {
             throw new ServicoIndisponivelException("Histórico de passagens indisponível (Postgres)", e);
         }
+    }
+
+    Optional<Integer> mediaDoPar(Par par, Instant quando) {
+        LocalDate ultimoDia = quando.atZone(relogio.getZone()).toLocalDate();
+        List<SomaDoTrecho> somas = repository.somas(quando.minus(PERIODO_DA_MEDIA)).stream()
+                .filter(s -> !s.dia().isAfter(ultimoDia)).toList();
+        return repository.robo().flatMap(robo ->
+                new PainelDasRotas(repository.rotas(), robo, LocalDate.now(relogio), Instant.now(relogio)).media(par, somas));
     }
 
     private PassagensResponse montar(int dias) {

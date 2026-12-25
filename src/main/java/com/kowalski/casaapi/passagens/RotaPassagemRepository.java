@@ -47,6 +47,11 @@ public class RotaPassagemRepository {
                 + "WHERE rota = :antigo", p);
     }
 
+    public void renomearCompras(long id, String nome) {
+        jdbc.update("UPDATE passagens.compra SET rota = :nome WHERE rota_id = :id",
+                new MapSqlParameterSource("id", id).addValue("nome", nome));
+    }
+
     public void remover(long id) {
         jdbc.update("DELETE FROM passagens.rota WHERE id = :id", new MapSqlParameterSource("id", id));
     }

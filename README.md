@@ -168,6 +168,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/passagens/V1__estrutura.sql` | Schema `passagens`: estado do robô, preços buscados e alertas (sem ele, `/v1/passagens` responde 503) |
 | `db/passagens/V2__rotas_pelo_casa.sql` | Tabela `passagens.rota`: as rotas passam a ser cadastradas pela aba Passagens (o robô só lê) |
 | `db/passagens/V3__preco_confiavel.sql` | `rota.precos_desde`: a partir de quando os preços valem na tela para a configuração atual da rota (vazio = todos). **Antes** do deploy da API |
+| `db/passagens/V4__compras.sql` | Tabela `passagens.compra`: as passagens compradas ("Comprei"), com o valor pago, a média da época e o compromisso criado na Agenda. Fica guardada mesmo se a rota for removida. **Antes** do deploy da API |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
 
 ### Aplicar as migrations (Flyway)
@@ -588,6 +589,9 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/passagens/rotas` · `PUT /v1/passagens/rotas/{id}` | Cadastra · edita uma rota (o robô confere a cada 30 s) |
 | | `PUT /v1/passagens/rotas/{id}/ativa` | Pausa (`{"ativa": false}`) ou retoma (`{"ativa": true}`); não retoma rota com todas as datas passadas |
 | | `DELETE /v1/passagens/rotas/{id}?historico` | Remove a rota; `historico=true` apaga também preços e alertas |
+| | `GET /v1/passagens/compras` | Passagens compradas, da compra mais nova para a mais antiga, com a média de 30 dias do trecho no dia da compra |
+| | `POST /v1/passagens/compras` · `PUT /v1/passagens/compras/{id}` | Registra a compra, pausa a rota e, com `naAgenda`, cria o compromisso da ida até a volta na Agenda de quem comprou · edita e leva o compromisso junto. Se só a Agenda falhar, a compra fica gravada e a resposta traz `falhouNaAgenda`; salvar a edição de novo tenta a Agenda outra vez |
+| | `DELETE /v1/passagens/compras/{id}?tirarDaAgenda` | Desfaz a compra, sem retomar a rota; `tirarDaAgenda=true` apaga também o compromisso de quem está desfazendo |
 | Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias, pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo) |
 | | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto) |
 | | `DELETE /v1/precos/produtos/{id}` | Exclui o produto com o histórico de preços e alertas |
@@ -672,6 +676,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.17.0 — 25/12/2026
+
+Agora dá para registrar as passagens compradas, com o valor pago comparado à média da época e a viagem marcada na Agenda.
+
+- Endpoint POST /v1/passagens/compras ("Comprei"): grava trecho, datas, companhia e valor pago, e pausa a rota. Com naAgenda, cria na Agenda de quem registra um compromisso da ida até a volta
+- Endpoint GET /v1/passagens/compras: lista as compras da mais nova para a mais antiga, com a média de 30 dias do trecho no dia da compra (mediaDaEpoca, vazia quando houve poucas buscas)
+- Endpoint PUT /v1/passagens/compras/{id}: edita a compra e atualiza o compromisso ligado a ela na Agenda quando o trecho ou as datas mudam. Trocar o trecho também refaz a média da época
+- Endpoint DELETE /v1/passagens/compras/{id}: desfaz a compra sem retomar a rota. Com tirarDaAgenda=true, apaga também o compromisso, se for de quem está desfazendo
+- Falha na Agenda ao registrar ou editar não perde a compra: a resposta traz falhouNaAgenda, e salvar a edição de novo tenta atualizar o compromisso já criado
+- Compras preservadas quando a rota é removida e atualizadas com o novo nome quando ela é renomeada
+- Acesso às compras de passagem restrito a ADMIN, como no restante de /v1/passagens
+- Migração db/passagens/V4__compras.sql, que cria a tabela passagens.compra: precisa ser aplicada no servidor com docker compose run --rm migrar antes do deploy da API
 
 ### 12.16.0 — 24/12/2026
 
