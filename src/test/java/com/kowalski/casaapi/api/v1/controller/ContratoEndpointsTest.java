@@ -19,6 +19,8 @@ import com.kowalski.casaapi.fatura.*;
 import com.kowalski.casaapi.geracao.*;
 import com.kowalski.casaapi.internet.*;
 import com.kowalski.casaapi.passagens.*;
+import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
+import com.kowalski.casaapi.precos.PrecosDtos.PrecosApagados;
 import com.kowalski.casaapi.precos.PrecosService;
 import com.kowalski.casaapi.renda.*;
 import com.kowalski.casaapi.ventilacao.*;
@@ -1522,6 +1524,64 @@ class ContratoEndpointsTest {
 
             mvc.perform(delete("/v1/precos/produtos/7")).andExpect(status().isNoContent());
             verify(precosService).remover(7L);
+        }
+
+        @Test
+        void pausarERetomarTemCaminhoProprio() throws Exception {
+            mvc.perform(put("/v1/precos/produtos/7/ativo").contentType(JSON).content("{\"ativo\":false}"))
+                    .andExpect(status().isOk());
+            verify(precosService).definirAtivo(7L, false);
+            mvc.perform(put("/v1/precos/produtos/7/ativo").contentType(JSON).content("{\"ativo\":true}"))
+                    .andExpect(status().isOk());
+            verify(precosService).definirAtivo(7L, true);
+
+            mvc.perform(put("/v1/precos/produtos/7/ativo").contentType(JSON).content("{}")).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("Informe se o produto fica ativo"));
+
+            when(precosService.definirAtivo(9L, true)).thenThrow(new RecursoNaoEncontradoException("Produto 9 não encontrado"));
+            mvc.perform(put("/v1/precos/produtos/9/ativo").contentType(JSON).content("{\"ativo\":true}"))
+                    .andExpect(status().isNotFound()).andExpect(jsonPath("$.mensagem").value("Produto 9 não encontrado"));
+        }
+
+        @Test
+        void palavrasDoAnuncioErrado() throws Exception {
+            when(precosService.palavrasDoAnuncio(7L, "Console 1TB + Vitrine"))
+                    .thenReturn(List.of(new PalavraDoAnuncio("vitrine", 4, List.of("Console 1TB + Vitrine"))));
+            mvc.perform(get("/v1/precos/produtos/7/palavras-do-anuncio").param("titulo", "Console 1TB + Vitrine"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[0].palavra").value("vitrine"))
+                    .andExpect(jsonPath("$[0].precos").value(4))
+                    .andExpect(jsonPath("$[0].anuncios[0]").value("Console 1TB + Vitrine"));
+
+            mvc.perform(get("/v1/precos/produtos/7/palavras-do-anuncio")).andExpect(status().isBadRequest());
+
+            when(precosService.palavrasDoAnuncio(7L, "x"))
+                    .thenThrow(new RecursoNaoEncontradoException("Anúncio não encontrado neste produto"));
+            mvc.perform(get("/v1/precos/produtos/7/palavras-do-anuncio").param("titulo", "x")).andExpect(status().isNotFound());
+
+            when(precosService.palavrasDoAnuncio(7L, "y"))
+                    .thenThrow(new ServicoIndisponivelException("Histórico de preços indisponível (Postgres)", null));
+            mvc.perform(get("/v1/precos/produtos/7/palavras-do-anuncio").param("titulo", "y"))
+                    .andExpect(status().isServiceUnavailable());
+        }
+
+        @Test
+        void proibirPalavraDoAnuncioErrado() throws Exception {
+            when(precosService.proibirPalavra(7L, "vitrine")).thenReturn(new PrecosApagados(4));
+            mvc.perform(post("/v1/precos/produtos/7/palavras-proibidas").contentType(JSON).content("{\"palavra\":\"vitrine\"}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.precosApagados").value(4));
+
+            for (String vazia : List.of("{}", "{\"palavra\":\"  \"}")) {
+                mvc.perform(post("/v1/precos/produtos/7/palavras-proibidas").contentType(JSON).content(vazia))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.mensagem").value("Escolha a palavra a proibir"));
+            }
+            mvc.perform(post("/v1/precos/produtos/7/palavras-proibidas").contentType(JSON)
+                            .content("{\"palavra\":\"" + "a".repeat(81) + "\"}")).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.mensagem").value("A palavra pode ter até 80 letras"));
+
+            when(precosService.proibirPalavra(7L, "console")).thenThrow(new RegraDeNegocioException("faz parte da busca"));
+            mvc.perform(post("/v1/precos/produtos/7/palavras-proibidas").contentType(JSON).content("{\"palavra\":\"console\"}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("faz parte da busca"));
         }
 
         @Test

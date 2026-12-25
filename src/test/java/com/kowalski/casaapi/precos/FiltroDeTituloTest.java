@@ -49,4 +49,17 @@ class FiltroDeTituloTest {
         assertThatThrownBy(() -> FiltroDeTitulo.termos(List.of("a".repeat(FiltroDeTitulo.MAX_LETRAS_TERMO + 1)), "x"))
                 .hasMessageContaining("até");
     }
+
+    @Test
+    void tituloEhComparadoSemAcentoSemPontuacaoEComOTamanhoJunto() {
+        assertThat(FiltroDeTitulo.normalizarTitulo("  Película p/ Console™ (256 GB) · Edição-Especial "))
+                .isEqualTo("pelicula p consoletm 256gb edicao especial");
+    }
+
+    @Test
+    void palavrasDoTituloNaoRepetemEDescartamLetraSolta() {
+        assertThat(FiltroDeTitulo.palavras("Console S, console 1 TB - Vitrine e usado"))
+                .containsExactly("console", "1tb", "vitrine", "usado");
+        assertThat(FiltroDeTitulo.palavras(" - ")).isEmpty();
+    }
 }

@@ -1695,6 +1695,57 @@ class CasaApiE2ETest {
                 .contains("E2E PRODUTO");
     }
 
+    private Map<String, Object> produtoDoPainel(String nome) {
+        var painel = http.get().uri("/v1/precos?dias=0").header("Authorization", token()).retrieve().toEntity(MAPA);
+        return ((List<Map<String, Object>>) painel.getBody().get("produtos")).stream()
+                .filter(p -> nome.equals(p.get("nome"))).findFirst().orElseThrow();
+    }
+
+    private List<Object> motivosDosAlertasDe(String produto) {
+        var painel = http.get().uri("/v1/precos?dias=0").header("Authorization", token()).retrieve().toEntity(MAPA);
+        return ((List<Map<String, Object>>) painel.getBody().get("alertas")).stream()
+                .filter(a -> produto.equals(a.get("produto"))).map(a -> a.get("motivos")).toList();
+    }
+
+    @Test
+    void produtoQueSumiuDasLojasFicaSemPrecoRecenteEComAMedia() {
+        var sumido = produtoDoPainel("E2E SUMIDO");
+
+        assertThat(sumido).containsEntry("falhasSeguidas", 5);
+        assertThat((Map<String, Object>) sumido.get("resumo")).containsEntry("recente", false)
+                .containsEntry("buscas", 9).containsEntry("buscasDaMedia", 8).containsEntry("media30Dias", 103.5);
+        assertThat((Map<String, Object>) produtoDoPainel("E2E PRODUTO").get("resumo")).containsEntry("recente", true)
+                .containsEntry("buscasDaMedia", 2).containsEntry("media30Dias", null);
+    }
+
+    @Test
+    void anuncioErradoSaiDoHistoricoDosAlertasEFazORoboBuscarDeNovo() {
+        String token = token();
+        var antes = produtoDoPainel("E2E ANUNCIO ERRADO");
+        assertThat(antes).containsEntry("falhasSeguidas", 5);
+        assertThat(motivosDosAlertasDe("E2E ANUNCIO ERRADO")).containsExactlyInAnyOrder("alerta errado", "alerta certo");
+        String caminho = "/v1/precos/produtos/" + antes.get("id");
+
+        var palavras = http.get().uri(caminho + "/palavras-do-anuncio?titulo={titulo}", "Console 1TB Vitríne")
+                .header("Authorization", token).retrieve()
+                .toEntity(new org.springframework.core.ParameterizedTypeReference<List<Map<String, Object>>>() { });
+        assertThat(palavras.getBody()).containsExactly(
+                Map.of("palavra", "1tb", "precos", 4, "anuncios", List.of("Console 1TB", "Console 1TB Vitríne")),
+                Map.of("palavra", "vitrine", "precos", 2, "anuncios", List.of("Console 1TB Vitríne")));
+
+        var apagados = http.post().uri(caminho + "/palavras-proibidas").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("palavra", "Vitrine")).retrieve().toEntity(MAPA);
+        assertThat(apagados.getBody()).containsEntry("precosApagados", 2);
+
+        var depois = produtoDoPainel("E2E ANUNCIO ERRADO");
+        assertThat(depois).containsEntry("naoConter", List.of("vitrine")).containsEntry("falhasSeguidas", 0);
+        var resumo = (Map<String, Object>) depois.get("resumo");
+        assertThat((Map<String, Object>) resumo.get("minimo")).containsEntry("preco", 3752.96)
+                .containsEntry("titulo", "Console 1TB")
+                .containsEntry("cashback", Map.of("precoCheio", 3950.48, "percentual", 5, "valor", 197.52));
+        assertThat(motivosDosAlertasDe("E2E ANUNCIO ERRADO")).containsExactly("alerta certo");
+    }
+
     @Test
     void produtoMonitoradoCriadoPausadoEExcluido() {
         String token = token();
@@ -1712,6 +1763,11 @@ class CasaApiE2ETest {
         var pausado = http.put().uri("/v1/precos/produtos/" + id).header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON).body(produto("E2E CONSOLE", false)).retrieve().toEntity(MAPA);
         assertThat(pausado.getBody()).containsEntry("ativo", false);
+        for (boolean ativo : new boolean[]{true, false}) {
+            assertThat(http.put().uri("/v1/precos/produtos/" + id + "/ativo").header("Authorization", token)
+                    .contentType(MediaType.APPLICATION_JSON).body(Map.of("ativo", ativo)).retrieve().toEntity(MAPA).getBody())
+                    .containsEntry("ativo", ativo).containsEntry("nome", "E2E CONSOLE");
+        }
         var painel = http.get().uri("/v1/precos").header("Authorization", token).retrieve().toEntity(MAPA);
         assertThat((List<Map<String, Object>>) painel.getBody().get("produtos"))
                 .anySatisfy(p -> assertThat(p).containsEntry("nome", "E2E CONSOLE").containsEntry("ativo", false));

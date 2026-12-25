@@ -3,12 +3,12 @@ package com.kowalski.casaapi.precos;
 import com.kowalski.casaapi.precos.PrecosDtos.AlertaResponse;
 import com.kowalski.casaapi.precos.PrecosDtos.Oferta;
 import com.kowalski.casaapi.precos.PrecosDtos.Ponto;
-import com.kowalski.casaapi.precos.PrecosDtos.Resumo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -30,28 +30,45 @@ public class HistoricoDePrecosRepository {
     public record Robo(OffsetDateTime sincronizadoEm, double intervaloHoras) {
     }
 
+    public record Numeros(Oferta ultimo, Oferta minimo, BigDecimal maximo, BigDecimal media30Dias, long buscasDaMedia,
+                          long buscas, List<Oferta> fontes) {
+    }
+
+    public record AnuncioGuardado(String titulo, long precos) {
+
+        String tituloLimpo() {
+            return TituloDoAnuncio.ler(titulo, null).texto();
+        }
+
+        boolean contem(String palavra) {
+            return FiltroDeTitulo.normalizarTitulo(tituloLimpo()).contains(palavra);
+        }
+    }
+
     public Optional<Robo> robo() {
         return jdbc.query("SELECT sincronizado_em, intervalo_horas FROM precos.robo WHERE id = 1", Map.of(),
                 (rs, _) -> new Robo(rs.getObject(1, OffsetDateTime.class), rs.getDouble(2))).stream().findFirst();
     }
 
-    public Map<Long, Resumo> resumos() {
+    public Map<Long, Numeros> numeros() {
         Map<Long, Oferta> ultimos = ofertas("ORDER BY produto_id, consultado_em DESC, preco");
         Map<Long, Oferta> minimos = ofertas("ORDER BY produto_id, preco, consultado_em");
         Map<Long, List<Oferta>> fontes = fontesDaUltimaRodada();
-        Map<Long, Resumo> resumos = new HashMap<>();
+        Map<Long, Numeros> numeros = new HashMap<>();
         jdbc.query("""
                 WITH rodada AS (
                     SELECT produto_id, consultado_em, MIN(preco) AS preco
                     FROM precos.preco GROUP BY produto_id, consultado_em)
                 SELECT produto_id, COUNT(*) AS buscas, MAX(preco) AS maximo,
-                       ROUND(AVG(preco) FILTER (WHERE consultado_em >= now() - interval '30 days'), 2) AS media
+                       ROUND(AVG(preco) FILTER (WHERE consultado_em >= now() - interval '30 days'), 2) AS media,
+                       COUNT(*) FILTER (WHERE consultado_em >= now() - interval '30 days') AS buscas_da_media
                 FROM rodada GROUP BY produto_id""", rs -> {
             long id = rs.getLong("produto_id");
-            resumos.put(id, new Resumo(ultimos.get(id), minimos.get(id), rs.getBigDecimal("maximo"),
-                    rs.getBigDecimal("media"), rs.getLong("buscas"), fontes.getOrDefault(id, List.of())));
+            numeros.put(id, new Numeros(ultimos.get(id), minimos.get(id), rs.getBigDecimal("maximo"),
+                    rs.getBigDecimal("media"), rs.getLong("buscas_da_media"), rs.getLong("buscas"),
+                    fontes.getOrDefault(id, List.of())));
         });
-        return resumos;
+        return numeros;
     }
 
     private Map<Long, List<Oferta>> fontesDaUltimaRodada() {
@@ -107,8 +124,39 @@ public class HistoricoDePrecosRepository {
                 rs.getString("url"), rs.getString("motivos"), rs.getObject("criado_em", OffsetDateTime.class)));
     }
 
+    public Map<Long, Integer> falhasSeguidas() {
+        Map<Long, Integer> falhas = new HashMap<>();
+        jdbc.query("SELECT produto_id, falhas_seguidas FROM precos.estado WHERE falhas_seguidas > 0",
+                rs -> {
+                    falhas.put(rs.getLong("produto_id"), rs.getInt("falhas_seguidas"));
+                });
+        return falhas;
+    }
+
+    public List<AnuncioGuardado> anuncios(long produtoId) {
+        return jdbc.query("""
+                SELECT titulo, COUNT(*) AS precos FROM precos.preco
+                WHERE produto_id = :produto AND titulo IS NOT NULL GROUP BY titulo ORDER BY titulo""",
+                Map.of("produto", produtoId), (rs, _) -> new AnuncioGuardado(rs.getString("titulo"), rs.getLong("precos")));
+    }
+
+    public long apagarAnuncios(long produtoId, List<String> titulos) {
+        var filtro = Map.of("produto", produtoId, "titulos", titulos);
+        jdbc.update("""
+                DELETE FROM precos.alerta a USING precos.preco p
+                WHERE a.produto_id = :produto AND p.produto_id = a.produto_id AND p.consultado_em = a.criado_em
+                  AND p.url IS NOT DISTINCT FROM a.url AND p.titulo IN (:titulos)""", filtro);
+        return jdbc.update("DELETE FROM precos.preco WHERE produto_id = :produto AND titulo IN (:titulos)", filtro);
+    }
+
+    public void esquecerEstado(long produtoId) {
+        jdbc.update("DELETE FROM precos.estado WHERE produto_id = :produto", Map.of("produto", produtoId));
+    }
+
     private static Oferta oferta(ResultSet rs) throws SQLException {
-        return new Oferta(rs.getObject("consultado_em", OffsetDateTime.class), rs.getBigDecimal("preco"),
-                rs.getString("loja"), rs.getString("fonte"), rs.getString("titulo"), rs.getString("url"));
+        BigDecimal preco = rs.getBigDecimal("preco");
+        var titulo = TituloDoAnuncio.ler(rs.getString("titulo"), preco);
+        return new Oferta(rs.getObject("consultado_em", OffsetDateTime.class), preco, rs.getString("loja"),
+                rs.getString("fonte"), titulo.texto(), rs.getString("url"), titulo.cashback());
     }
 }

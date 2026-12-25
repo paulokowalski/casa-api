@@ -17,7 +17,7 @@ public final class PrecosDtos {
     private PrecosDtos() {
     }
 
-    @Schema(description = "Produto monitorado pelo robô de preços (Buscapé, KaBuM! e Eneba)")
+    @Schema(description = "Produto monitorado pelo robô de preços (Buscapé, KaBuM!, Eneba e Inter Shop)")
     public record ProdutoInput(
             @Schema(description = "Nome único do produto", example = "iPhone 17 Pro Max 256GB")
             @NotBlank(message = "Informe o nome do produto")
@@ -48,29 +48,63 @@ public final class PrecosDtos {
             @Schema(description = "Robô sem enviar há mais de duas rodadas") boolean desatualizado,
             @Schema(description = "Dias do período pedido (0 = tudo)", example = "30") int dias,
             @Schema(description = "busca (um ponto por busca) ou dia (menor preço de cada dia)", example = "busca") String agrupamento,
+            @Schema(description = "Quantas buscas em 30 dias são precisas para a média valer", example = "8") int minimoDaMedia,
             List<ProdutoResponse> produtos,
             @Schema(description = "Alertas de preço bom enviados no Telegram, mais recentes primeiro") List<AlertaResponse> alertas) {
     }
 
     public record ProdutoResponse(long id, String nome, boolean ativo, String termoBusca, List<String> deveConter,
                                   List<String> naoConter, BigDecimal precoAlvo, BigDecimal precoMinimo, int quedaPct,
-                                  @Schema(description = "Vazio = ainda sem buscas") Resumo resumo,
+                                  @Schema(description = "Vezes seguidas em que o robô procurou e não achou",
+                                          example = "0") int falhasSeguidas,
+                                  @Schema(description = "Vazio = nenhum preço guardado") Resumo resumo,
                                   @Schema(description = "Pontos do período pedido") List<Ponto> pontos) {
 
-        static ProdutoResponse de(ProdutoMonitorado p, Resumo resumo, List<Ponto> pontos) {
+        static ProdutoResponse semHistorico(ProdutoMonitorado p) {
+            return de(p, 0, null, List.of());
+        }
+
+        static ProdutoResponse de(ProdutoMonitorado p, int falhasSeguidas, Resumo resumo, List<Ponto> pontos) {
             return new ProdutoResponse(p.getId(), p.getNome(), p.isAtivo(), p.getTermoBusca(), p.getDeveConter(),
-                    p.getNaoConter(), p.getPrecoAlvo(), p.getPrecoMinimo(), p.getQuedaPct(), resumo, pontos);
+                    p.getNaoConter(), p.getPrecoAlvo(), p.getPrecoMinimo(), p.getQuedaPct(), falhasSeguidas, resumo, pontos);
         }
     }
 
     @Schema(description = "Último e menor preço, maior e total de buscas de todo o histórico; média dos últimos 30 dias. "
             + "Cada busca (rodada do robô) vale pelo menor preço entre as fontes")
-    public record Resumo(Oferta ultimo, Oferta minimo, BigDecimal maximo, BigDecimal media30Dias, long buscas,
+    public record Resumo(Oferta ultimo, Oferta minimo, BigDecimal maximo,
+                         @Schema(description = "Vazia enquanto não houver buscas suficientes (minimoDaMedia)")
+                         BigDecimal media30Dias,
+                         @Schema(description = "Buscas que achou preço nos últimos 30 dias", example = "56") long buscasDaMedia,
+                         long buscas,
                          @Schema(description = "Melhor oferta de cada fonte na última busca, mais barata primeiro")
-                         List<Oferta> fontes) {
+                         List<Oferta> fontes,
+                         @Schema(description = "O último preço ainda vale como preço de agora: até 24 h ou "
+                                 + "4 intervalos do robô, o que for maior") boolean recente) {
     }
 
-    public record Oferta(OffsetDateTime em, BigDecimal preco, String loja, String fonte, String titulo, String url) {
+    public record Oferta(OffsetDateTime em, BigDecimal preco, String loja, String fonte, String titulo, String url,
+                         @Schema(description = "Vazio = sem cashback") Cashback cashback) {
+    }
+
+    @Schema(description = "Cashback do Inter Shop: paga o preço cheio na hora e recebe o valor de volta depois")
+    public record Cashback(@Schema(example = "3950.48") BigDecimal precoCheio, @Schema(example = "5") BigDecimal percentual,
+                           @Schema(example = "197.52") BigDecimal valor) {
+    }
+
+    @Schema(description = "Palavra de um anúncio errado que pode virar proibida, e o que ela tiraria do histórico")
+    public record PalavraDoAnuncio(@Schema(example = "vitrine") String palavra,
+                                   @Schema(description = "Preços guardados que seriam apagados", example = "12") long precos,
+                                   @Schema(description = "Títulos dos anúncios guardados com a palavra") List<String> anuncios) {
+    }
+
+    public record PalavraProibidaInput(
+            @Schema(description = "Uma palavra do título do anúncio errado", example = "vitrine")
+            @NotBlank(message = "Escolha a palavra a proibir")
+            @Size(max = 80, message = "A palavra pode ter até 80 letras") String palavra) {
+    }
+
+    public record PrecosApagados(@Schema(example = "12") long precosApagados) {
     }
 
     public record Ponto(OffsetDateTime em, BigDecimal preco, String loja) {

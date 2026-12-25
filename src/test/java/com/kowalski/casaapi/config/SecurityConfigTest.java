@@ -558,6 +558,8 @@ class SecurityConfigTest {
     @Test
     void precosSoParaAdmin() throws Exception {
         String produto = "{\"nome\":\"Teste\",\"termoBusca\":\"teste\"}";
+        String ativo = "{\"ativo\":false}";
+        String palavra = "{\"palavra\":\"vitrine\"}";
         mvc.perform(get("/v1/precos").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
         mvc.perform(post("/v1/precos/produtos").header("Authorization", bearer(3L))
                 .contentType(MediaType.APPLICATION_JSON).content(produto)).andExpect(status().is2xxSuccessful());
@@ -565,14 +567,32 @@ class SecurityConfigTest {
                 .contentType(MediaType.APPLICATION_JSON).content(produto)).andExpect(status().is2xxSuccessful());
         mvc.perform(delete("/v1/precos/produtos/1").header("Authorization", bearer(3L))).andExpect(status().is2xxSuccessful());
 
+        mvc.perform(put("/v1/precos/produtos/1/ativo").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(ativo)).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/v1/precos/produtos/1/palavras-do-anuncio").param("titulo", "x").header("Authorization", bearer(3L)))
+                .andExpect(status().is2xxSuccessful());
+        mvc.perform(post("/v1/precos/produtos/1/palavras-proibidas").header("Authorization", bearer(3L))
+                .contentType(MediaType.APPLICATION_JSON).content(palavra)).andExpect(status().is2xxSuccessful());
+
         for (var cabecalho : java.util.List.of(new String[]{"Authorization", bearer(1L)},
                 new String[]{"X-API-KEY", "chave-integracao"})) {
             mvc.perform(get("/v1/precos").header(cabecalho[0], cabecalho[1])).andExpect(status().isForbidden());
             mvc.perform(post("/v1/precos/produtos").header(cabecalho[0], cabecalho[1])
                     .contentType(MediaType.APPLICATION_JSON).content(produto)).andExpect(status().isForbidden());
+            mvc.perform(put("/v1/precos/produtos/1/ativo").header(cabecalho[0], cabecalho[1])
+                    .contentType(MediaType.APPLICATION_JSON).content(ativo)).andExpect(status().isForbidden());
+            mvc.perform(get("/v1/precos/produtos/1/palavras-do-anuncio").param("titulo", "x").header(cabecalho[0], cabecalho[1]))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post("/v1/precos/produtos/1/palavras-proibidas").header(cabecalho[0], cabecalho[1])
+                    .contentType(MediaType.APPLICATION_JSON).content(palavra)).andExpect(status().isForbidden());
             mvc.perform(delete("/v1/precos/produtos/1").header(cabecalho[0], cabecalho[1])).andExpect(status().isForbidden());
         }
         mvc.perform(get("/v1/precos")).andExpect(status().isUnauthorized());
+        mvc.perform(put("/v1/precos/produtos/1/ativo").contentType(MediaType.APPLICATION_JSON).content(ativo))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/v1/precos/produtos/1/palavras-do-anuncio").param("titulo", "x")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/precos/produtos/1/palavras-proibidas").contentType(MediaType.APPLICATION_JSON).content(palavra))
+                .andExpect(status().isUnauthorized());
         org.mockito.Mockito.verify(precosService, org.mockito.Mockito.times(1)).remover(org.mockito.ArgumentMatchers.anyLong());
     }
 

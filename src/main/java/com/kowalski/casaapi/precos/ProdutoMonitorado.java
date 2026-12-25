@@ -17,8 +17,10 @@ import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 @Entity
 @Getter
@@ -27,6 +29,7 @@ import java.util.Objects;
 public class ProdutoMonitorado {
 
     static final int QUEDA_PADRAO = 10;
+    private static final String PALAVRAS_PROIBIDAS = "Palavras proibidas";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -75,12 +78,35 @@ public class ProdutoMonitorado {
         aplicar(dados, agora);
     }
 
+    boolean buscaIgualA(ProdutoInput dados) {
+        var outro = novo(dados, atualizadoEm);
+        return termoBusca.equals(outro.termoBusca) && deveConter.equals(outro.deveConter)
+                && naoConter.equals(outro.naoConter)
+                && Objects.compare(precoMinimo, outro.precoMinimo, Comparator.nullsFirst(Comparator.naturalOrder())) == 0;
+    }
+
+    boolean usaNaBusca(String palavra) {
+        return Stream.concat(Stream.of(termoBusca), deveConter.stream())
+                .anyMatch(termo -> FiltroDeTitulo.normalizarTitulo(termo).contains(palavra));
+    }
+
+    void proibir(String palavra, Instant agora) {
+        naoConter = new ArrayList<>(FiltroDeTitulo.termos(
+                Stream.concat(naoConter.stream(), Stream.of(palavra)).toList(), PALAVRAS_PROIBIDAS));
+        atualizadoEm = agora;
+    }
+
+    void definirAtivo(boolean ativo, Instant agora) {
+        this.ativo = ativo;
+        atualizadoEm = agora;
+    }
+
     private void aplicar(ProdutoInput dados, Instant agora) {
         nome = dados.nome().strip().replaceAll("\\s+", " ");
         ativo = dados.ativo() == null || dados.ativo();
         termoBusca = dados.termoBusca().strip().replaceAll("\\s+", " ");
         deveConter = new ArrayList<>(FiltroDeTitulo.termos(dados.deveConter(), "Palavras obrigatórias"));
-        naoConter = new ArrayList<>(FiltroDeTitulo.termos(dados.naoConter(), "Palavras proibidas"));
+        naoConter = new ArrayList<>(FiltroDeTitulo.termos(dados.naoConter(), PALAVRAS_PROIBIDAS));
         precoAlvo = dados.precoAlvo();
         precoMinimo = dados.precoMinimo();
         quedaPct = (short) Objects.requireNonNullElse(dados.quedaPct(), QUEDA_PADRAO).intValue();
