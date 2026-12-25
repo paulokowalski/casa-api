@@ -592,7 +592,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/passagens/compras` | Passagens compradas, da compra mais nova para a mais antiga, com a média de 30 dias do trecho no dia da compra |
 | | `POST /v1/passagens/compras` · `PUT /v1/passagens/compras/{id}` | Registra a compra, pausa a rota e, com `naAgenda`, cria o compromisso da ida até a volta na Agenda de quem comprou · edita e leva o compromisso junto. Se só a Agenda falhar, a compra fica gravada e a resposta traz `falhouNaAgenda`; salvar a edição de novo tenta a Agenda outra vez |
 | | `DELETE /v1/passagens/compras/{id}?tirarDaAgenda` | Desfaz a compra, sem retomar a rota; `tirarDaAgenda=true` apaga também o compromisso de quem está desfazendo |
-| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias (só a partir de 8 buscas), pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo). Cada produto diz se o último preço ainda vale como preço de agora (até 24 h ou 4 intervalos do robô, o que for maior) e quantas vezes seguidas o robô não achou nada; a oferta do Inter Shop traz o cashback separado (preço cheio, percentual e valor de volta) |
+| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias (só a partir de 8 buscas), pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo). Cada produto diz se o último preço ainda vale como preço de agora (até 24 h ou 4 intervalos do robô, o que for maior) e quantas vezes seguidas o robô não achou nada; a oferta do Inter Shop traz o cashback separado (preço cheio, percentual e valor de volta). Traz também a faixa do menor preço de cada dia (menor, maior, média e dias com preço) nos últimos 30 e nos últimos 90 dias, qualquer que seja o `dias` pedido |
 | | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto). Mudar o termo, as palavras ou o preço mínimo faz o robô buscar de novo |
 | | `PUT /v1/precos/produtos/{id}/ativo` | Pausa (`{"ativo": false}`) ou retoma (`{"ativo": true}`) |
 | | `GET /v1/precos/produtos/{id}/palavras-do-anuncio?titulo` | Palavras de um anúncio errado que podem ser proibidas, com os anúncios e a quantidade de preços que cada uma tiraria |
@@ -679,6 +679,14 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.19.0 — 25/12/2026
+
+O monitor de preços passa a mostrar, para cada produto, o menor, o maior e o preço médio dos últimos 30 e 90 dias.
+
+- Novos campos `trintaDias` e `noventaDias` no resumo de cada produto em GET /v1/precos, com `menor`, `maior`, `media` e `dias` (quantos dias tiveram preço); vêm vazios quando não há preço no período
+- Faixas calculadas com o menor preço de cada dia, no horário de Brasília e com hoje incluído, sem depender do período pedido no painel
+- Testes unitários e e2e dos limites de 30 e 90 dias, da virada do dia em Brasília e de produtos sem preço no período
 
 ### 12.18.0 — 25/12/2026
 

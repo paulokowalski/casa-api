@@ -80,7 +80,17 @@ public final class PrecosDtos {
                          @Schema(description = "Melhor oferta de cada fonte na última busca, mais barata primeiro")
                          List<Oferta> fontes,
                          @Schema(description = "O último preço ainda vale como preço de agora: até 24 h ou "
-                                 + "4 intervalos do robô, o que for maior") boolean recente) {
+                                 + "4 intervalos do robô, o que for maior") boolean recente,
+                         @Schema(description = "Últimos 30 dias, hoje incluído. Vazio = sem preço no período")
+                         FaixaDePrecos trintaDias,
+                         @Schema(description = "Últimos 90 dias, hoje incluído. Vazio = sem preço no período")
+                         FaixaDePrecos noventaDias) {
+    }
+
+    @Schema(description = "O menor preço de cada dia de um período, qualquer que seja o período pedido no painel")
+    public record FaixaDePrecos(@Schema(example = "899.90") BigDecimal menor, @Schema(example = "1099.00") BigDecimal maior,
+                                @Schema(description = "Média dos menores preços de cada dia", example = "985.40") BigDecimal media,
+                                @Schema(description = "Dias com preço", example = "28") int dias) {
     }
 
     public record Oferta(OffsetDateTime em, BigDecimal preco, String loja, String fonte, String titulo, String url,

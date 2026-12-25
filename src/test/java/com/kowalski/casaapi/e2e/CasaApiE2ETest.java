@@ -1719,6 +1719,16 @@ class CasaApiE2ETest {
     }
 
     @Test
+    void faixaDe30EDe90DiasUsaOMenorPrecoDeCadaDiaDeBrasilia() {
+        var resumo = (Map<String, Object>) produtoDoPainel("E2E FAIXAS").get("resumo");
+
+        assertThat(resumo).containsEntry("trintaDias", Map.of("menor", 900.01, "maior", 1100.0, "media", 1000.0, "dias", 3))
+                .containsEntry("noventaDias", Map.of("menor", 700.0, "maior", 1100.0, "media", 900.0, "dias", 5));
+        assertThat((Map<String, Object>) produtoDoPainel("E2E PRODUTO").get("resumo"))
+                .containsEntry("trintaDias", Map.of("menor", 900.0, "maior", 950.5, "media", 925.25, "dias", 2));
+    }
+
+    @Test
     void anuncioErradoSaiDoHistoricoDosAlertasEFazORoboBuscarDeNovo() {
         String token = token();
         var antes = produtoDoPainel("E2E ANUNCIO ERRADO");

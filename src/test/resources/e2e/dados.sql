@@ -42,6 +42,19 @@ FROM precos.produto, generate_series(0, 7) AS n WHERE nome = 'E2E SUMIDO';
 INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultado_em)
 SELECT id, 5000, 'LOJA E2E', 'KaBuM!', 'Sumido', 'https://e2e.local/sumido', now() - interval '31 days'
 FROM precos.produto WHERE nome = 'E2E SUMIDO';
+INSERT INTO precos.produto (nome, ativo, termo_busca) VALUES ('E2E FAIXAS', false, 'faixas');
+INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultado_em)
+SELECT p.id, v.preco, 'LOJA E2E', 'KaBuM!', 'Faixas', 'https://e2e.local/faixas',
+       (date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') - v.dias * interval '1 day' + v.hora) AT TIME ZONE 'America/Sao_Paulo'
+FROM precos.produto p, (VALUES
+    (100.00, 90, interval '23 hours 59 minutes'),
+    (700.00, 89, interval '0'),
+    (800.00, 30, interval '23 hours 59 minutes'),
+    (1000.00, 29, interval '0'),
+    (1200.00, 10, interval '10 hours'),
+    (1100.00, 10, interval '22 hours'),
+    (900.01, 5, interval '12 hours')) AS v (preco, dias, hora)
+WHERE p.nome = 'E2E FAIXAS';
 INSERT INTO precos.alerta (produto_id, preco, loja, url, motivos, criado_em)
 SELECT produto_id, preco, loja, url, CASE preco WHEN 1500.00 THEN 'alerta errado' ELSE 'alerta certo' END, consultado_em
 FROM precos.preco WHERE preco IN (1500.00, 4000.00) AND url IN ('https://e2e.local/errado', 'https://e2e.local/certo');

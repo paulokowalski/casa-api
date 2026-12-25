@@ -7,6 +7,7 @@ import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.AnuncioGuardado;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Numeros;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Robo;
+import com.kowalski.casaapi.precos.PrecosDtos.FaixaDePrecos;
 import com.kowalski.casaapi.precos.PrecosDtos.PainelPrecos;
 import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
 import com.kowalski.casaapi.precos.PrecosDtos.PrecosApagados;
@@ -22,6 +23,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +38,8 @@ public class PrecosService {
     static final int BUSCAS_PARA_A_MEDIA = 8;
     static final Duration VALIDADE_MINIMA = Duration.ofHours(24);
     static final int INTERVALOS_DE_VALIDADE = 4;
+    static final int DIAS_DA_RESPOSTA = 30;
+    static final int DIAS_DA_SUGESTAO_DE_ALVO = 90;
 
     private final ProdutoMonitoradoRepository produtos;
     private final HistoricoDePrecosRepository historico;
@@ -49,10 +53,13 @@ public class PrecosService {
             Instant validoDesde = Instant.now(relogio).minus(validadeDoPreco(robo.orElse(null)));
             Map<Long, Numeros> numeros = historico.numeros();
             Map<Long, Integer> falhas = historico.falhasSeguidas();
+            Map<Long, FaixaDePrecos> trintaDias = faixasDosUltimos(DIAS_DA_RESPOSTA);
+            Map<Long, FaixaDePrecos> noventaDias = faixasDosUltimos(DIAS_DA_SUGESTAO_DE_ALVO);
             var pontos = historico.pontos(dias, porBusca);
             List<ProdutoResponse> lista = produtos.findAllByOrderByAtivoDescNomeAsc().stream()
                     .map(p -> ProdutoResponse.de(p, falhas.getOrDefault(p.getId(), 0),
-                            resumo(numeros.get(p.getId()), validoDesde), pontos.getOrDefault(p.getId(), List.of())))
+                            resumo(numeros.get(p.getId()), validoDesde, trintaDias.get(p.getId()),
+                                    noventaDias.get(p.getId())), pontos.getOrDefault(p.getId(), List.of())))
                     .toList();
             return new PainelPrecos(robo.map(Robo::sincronizadoEm).orElse(null),
                     robo.map(Robo::intervaloHoras).orElse(null),
@@ -128,11 +135,16 @@ public class PrecosService {
                 comAPalavra.stream().map(AnuncioGuardado::tituloLimpo).distinct().sorted().toList());
     }
 
-    static Resumo resumo(Numeros n, Instant validoDesde) {
+    static Resumo resumo(Numeros n, Instant validoDesde, FaixaDePrecos trintaDias, FaixaDePrecos noventaDias) {
         if (n == null) return null;
         BigDecimal media = n.buscasDaMedia() >= BUSCAS_PARA_A_MEDIA ? n.media30Dias() : null;
         boolean recente = !n.ultimo().em().toInstant().isBefore(validoDesde);
-        return new Resumo(n.ultimo(), n.minimo(), n.maximo(), media, n.buscasDaMedia(), n.buscas(), n.fontes(), recente);
+        return new Resumo(n.ultimo(), n.minimo(), n.maximo(), media, n.buscasDaMedia(), n.buscas(), n.fontes(), recente,
+                trintaDias, noventaDias);
+    }
+
+    private Map<Long, FaixaDePrecos> faixasDosUltimos(int dias) {
+        return historico.faixas(LocalDate.now(relogio).minusDays(dias - 1L).atStartOfDay(relogio.getZone()));
     }
 
     static Duration validadeDoPreco(Robo robo) {
