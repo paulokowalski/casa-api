@@ -3,11 +3,18 @@ package com.kowalski.casaapi.precos;
 import com.kowalski.casaapi.comum.RecursoNaoEncontradoException;
 import com.kowalski.casaapi.comum.RegraDeNegocioException;
 import com.kowalski.casaapi.comum.ServicoIndisponivelException;
+import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.AnuncioGuardado;
+import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Numeros;
 import com.kowalski.casaapi.precos.HistoricoDePrecosRepository.Robo;
+import com.kowalski.casaapi.precos.PrecosDtos.Oferta;
+import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
+import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -19,6 +26,8 @@ import static com.kowalski.casaapi.support.Entidades.com;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,7 +43,8 @@ class PrecosServiceTest {
 
     private void historicoVazio() {
         when(historico.robo()).thenReturn(Optional.empty());
-        when(historico.resumos()).thenReturn(Map.of());
+        when(historico.numeros()).thenReturn(Map.of());
+        when(historico.falhasSeguidas()).thenReturn(Map.of());
         when(historico.pontos(any(Integer.class), any(Boolean.class))).thenReturn(Map.of());
         when(historico.alertas()).thenReturn(List.of());
         when(produtos.findAllByOrderByAtivoDescNomeAsc()).thenReturn(List.of());
@@ -145,5 +155,186 @@ class PrecosServiceTest {
     @Test
     void intervaloZeradoUsaOPadrao() {
         assertThat(PrecosService.desatualizado(roboHa(60, 0), AGORA)).isFalse();
+    }
+
+    private static Numeros numerosHa(Duration idade, long buscasDaMedia) {
+        var ultimo = new Oferta(OffsetDateTime.ofInstant(AGORA.minus(idade), ZoneOffset.UTC), new BigDecimal("900"),
+                "LOJA E2E", "Eneba", "Console", "https://e2e.local/1", null);
+        return new Numeros(ultimo, ultimo, new BigDecimal("990"), new BigDecimal("950"), buscasDaMedia, 40, List.of(ultimo));
+    }
+
+    @Test
+    void precoValePorUmDiaOuQuatroIntervalosOQueForMaior() {
+        assertThat(PrecosService.validadeDoPreco(null)).isEqualTo(Duration.ofHours(24));
+        assertThat(PrecosService.validadeDoPreco(roboHa(1, 0))).isEqualTo(Duration.ofHours(24));
+        assertThat(PrecosService.validadeDoPreco(roboHa(1, 3))).isEqualTo(Duration.ofHours(24));
+        assertThat(PrecosService.validadeDoPreco(roboHa(1, 6))).isEqualTo(Duration.ofHours(24));
+        assertThat(PrecosService.validadeDoPreco(roboHa(1, 6.5))).isEqualTo(Duration.ofHours(26));
+        assertThat(PrecosService.validadeDoPreco(roboHa(1, 12))).isEqualTo(Duration.ofHours(48));
+    }
+
+    @Test
+    void ultimoPrecoEhRecenteAteOLimiteExato() {
+        Instant limite = AGORA.minus(Duration.ofHours(24));
+
+        assertThat(PrecosService.resumo(numerosHa(Duration.ofHours(24), 8), limite).recente()).isTrue();
+        assertThat(PrecosService.resumo(numerosHa(Duration.ofHours(24).plusSeconds(1), 8), limite).recente()).isFalse();
+    }
+
+    @Test
+    void mediaSoApareceComOitoBuscasEmTrintaDias() {
+        assertThat(PrecosService.resumo(numerosHa(Duration.ZERO, 7), AGORA)).satisfies(r -> {
+            assertThat(r.media30Dias()).isNull();
+            assertThat(r.buscasDaMedia()).isEqualTo(7);
+            assertThat(r.buscas()).isEqualTo(40);
+        });
+        assertThat(PrecosService.resumo(numerosHa(Duration.ZERO, 8), AGORA).media30Dias()).isEqualByComparingTo("950");
+    }
+
+    @Test
+    void painelJuntaIdadeFalhasEMinimoDaMediaEmCadaProduto() {
+        historicoVazio();
+        when(historico.robo()).thenReturn(Optional.of(roboHa(5, 12)));
+        when(produtos.findAllByOrderByAtivoDescNomeAsc()).thenReturn(List.of(
+                com(console(), "id", 1L), com(console(), "id", 2L), com(console(), "id", 3L)));
+        when(historico.numeros()).thenReturn(Map.of(
+                1L, numerosHa(Duration.ofHours(47), 8), 2L, numerosHa(Duration.ofHours(49), 8)));
+        when(historico.falhasSeguidas()).thenReturn(Map.of(2L, 5));
+
+        var painel = service.painel(30);
+
+        assertThat(painel.minimoDaMedia()).isEqualTo(8);
+        assertThat(painel.produtos()).extracting(p -> p.falhasSeguidas()).containsExactly(0, 5, 0);
+        assertThat(painel.produtos().get(0).resumo().recente()).isTrue();
+        assertThat(painel.produtos().get(1).resumo().recente()).isFalse();
+        assertThat(painel.produtos().get(2).resumo()).isNull();
+    }
+
+    private static ProdutoInput dadosDoConsole(String nome, String termo) {
+        return new ProdutoInput(nome, true, termo, List.of("console", "1tb"), List.of("usado"), null, null, 10);
+    }
+
+    private static ProdutoMonitorado console() {
+        return ProdutoMonitorado.novo(dadosDoConsole("Console", "console x"), AGORA.minusSeconds(60));
+    }
+
+    private ProdutoMonitorado consoleSalvo() {
+        var produto = com(console(), "id", 3L);
+        when(produtos.findById(3L)).thenReturn(Optional.of(produto));
+        return produto;
+    }
+
+    @Test
+    void mudarOFiltroFazORoboBuscarDeNovoEMudarONomeNao() {
+        consoleSalvo();
+
+        service.atualizar(3L, dadosDoConsole("Outro nome", "console x"));
+        verify(historico, never()).esquecerEstado(anyLong());
+
+        service.atualizar(3L, dadosDoConsole("Outro nome", "console y"));
+        verify(historico).esquecerEstado(3L);
+    }
+
+    @Test
+    void pausarERetomarNaoFazemORoboEsquecerOProduto() {
+        var produto = consoleSalvo();
+
+        assertThat(service.definirAtivo(3L, false).ativo()).isFalse();
+        assertThat(produto.getAtualizadoEm()).isEqualTo(AGORA);
+        assertThat(service.definirAtivo(3L, true).ativo()).isTrue();
+        verify(historico, never()).esquecerEstado(anyLong());
+    }
+
+    private void anunciosGuardados() {
+        when(historico.anuncios(3L)).thenReturn(List.of(
+                new AnuncioGuardado("Console 1TB", 30),
+                new AnuncioGuardado("Console 1TB Vitrine Azul", 4),
+                new AnuncioGuardado("Console 1TB Azul · 5% de cashback (R$ 10,00 de volta)", 2),
+                new AnuncioGuardado("Console 1TB Azul · 5% de cashback (R$ 11,00 de volta)", 3)));
+    }
+
+    @Test
+    void cadaPalavraDoAnuncioErradoDizOQueTiraria() {
+        consoleSalvo();
+        anunciosGuardados();
+
+        assertThat(service.palavrasDoAnuncio(3L, "Console 1TB Vitrine Azul")).containsExactly(
+                new PalavraDoAnuncio("vitrine", 4, List.of("Console 1TB Vitrine Azul")),
+                new PalavraDoAnuncio("azul", 9, List.of("Console 1TB Azul", "Console 1TB Vitrine Azul")));
+    }
+
+    @Test
+    void anuncioSoComPalavrasDaBuscaNaoTemOQueProibir() {
+        consoleSalvo();
+        anunciosGuardados();
+
+        assertThat(service.palavrasDoAnuncio(3L, "Console 1TB")).isEmpty();
+    }
+
+    @Test
+    void anuncioQueNaoEstaGuardadoResponde404() {
+        consoleSalvo();
+        anunciosGuardados();
+
+        assertThatThrownBy(() -> service.palavrasDoAnuncio(3L, "Outro"))
+                .isInstanceOf(RecursoNaoEncontradoException.class).hasMessage("Anúncio não encontrado neste produto");
+    }
+
+    @Test
+    void proibirPalavraApagaOsAnunciosEFazORoboBuscarDeNovo() {
+        var produto = consoleSalvo();
+        anunciosGuardados();
+        when(historico.apagarAnuncios(anyLong(), anyList())).thenReturn(9L);
+
+        assertThat(service.proibirPalavra(3L, " AZUL ").precosApagados()).isEqualTo(9);
+
+        assertThat(produto.getNaoConter()).containsExactly("usado", "azul");
+        verify(historico).apagarAnuncios(3L, List.of("Console 1TB Vitrine Azul",
+                "Console 1TB Azul · 5% de cashback (R$ 10,00 de volta)",
+                "Console 1TB Azul · 5% de cashback (R$ 11,00 de volta)"));
+        verify(historico).esquecerEstado(3L);
+    }
+
+    @Test
+    void palavraDoCashbackNaoEhDoAnuncio() {
+        consoleSalvo();
+        anunciosGuardados();
+
+        assertThatThrownBy(() -> service.proibirPalavra(3L, "cashback")).hasMessage("Nenhum anúncio guardado tem \"cashback\"");
+    }
+
+    @Test
+    void palavraQueNaoServeEhRecusadaSemApagarNada() {
+        var produto = consoleSalvo();
+        anunciosGuardados();
+
+        for (var recusa : Map.of("vitrine azul", "Escolha uma palavra só, com pelo menos 2 letras",
+                "a", "Escolha uma palavra só, com pelo menos 2 letras",
+                "---", "Escolha uma palavra só, com pelo menos 2 letras",
+                "1 TB", "\"1tb\" faz parte da busca deste produto e não pode ser proibida",
+                "Console", "\"console\" faz parte da busca deste produto e não pode ser proibida",
+                "rosa", "Nenhum anúncio guardado tem \"rosa\"").entrySet()) {
+            assertThatThrownBy(() -> service.proibirPalavra(3L, recusa.getKey()))
+                    .isInstanceOf(RegraDeNegocioException.class).hasMessage(recusa.getValue());
+        }
+        assertThat(produto.getNaoConter()).containsExactly("usado");
+        verify(historico, never()).apagarAnuncios(anyLong(), anyList());
+        verify(historico, never()).esquecerEstado(anyLong());
+    }
+
+    @Test
+    void rotasDoProdutoQueNaoExisteRespondem404() {
+        when(produtos.findById(9L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.definirAtivo(9L, false)).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.palavrasDoAnuncio(9L, "x")).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.proibirPalavra(9L, "azul")).isInstanceOf(RecursoNaoEncontradoException.class);
+    }
+
+    @Test
+    void bancoForaDoArNasPalavrasViraServicoIndisponivel() {
+        when(produtos.findById(3L)).thenThrow(new DataAccessResourceFailureException("sem conexão"));
+
+        assertThatThrownBy(() -> service.palavrasDoAnuncio(3L, "x")).isInstanceOf(ServicoIndisponivelException.class);
     }
 }

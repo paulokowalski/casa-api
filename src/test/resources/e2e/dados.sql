@@ -27,3 +27,23 @@ INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultad
     ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 990.00, 'Eneba (Global)', 'Eneba', 'E2E 256GB', 'https://e2e.local/3', now());
 INSERT INTO precos.alerta (produto_id, preco, loja, url, motivos) VALUES
     ((SELECT id FROM precos.produto WHERE nome = 'E2E PRODUTO'), 900.00, 'LOJA E2E', 'https://e2e.local/1', 'teste e2e');
+INSERT INTO precos.produto (nome, termo_busca, deve_conter) VALUES
+    ('E2E ANUNCIO ERRADO', 'console', '{console}'), ('E2E SUMIDO', 'sumido', '{}');
+INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultado_em)
+SELECT p.id, v.preco, 'LOJA E2E', v.fonte, v.titulo, v.url, now() - v.dias * interval '1 day' FROM precos.produto p, (VALUES
+    (4000.00, 'KaBuM!', 'Console 1TB', 'https://e2e.local/certo', 2),
+    (1500.00, 'Buscapé', 'Console 1TB Vitríne', 'https://e2e.local/errado', 2),
+    (3752.96, 'Inter Shop', 'Console 1TB · R$ 3.950,48 com 5% de cashback (R$ 197,52 de volta)', 'https://e2e.local/inter', 0),
+    (1600.00, 'Buscapé', 'Console 1TB Vitríne', 'https://e2e.local/errado', 0)) AS v (preco, fonte, titulo, url, dias)
+WHERE p.nome = 'E2E ANUNCIO ERRADO';
+INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultado_em)
+SELECT id, 100 + n, 'LOJA E2E', 'KaBuM!', 'Sumido', 'https://e2e.local/sumido', now() - interval '2 days' - n * interval '3 hours'
+FROM precos.produto, generate_series(0, 7) AS n WHERE nome = 'E2E SUMIDO';
+INSERT INTO precos.preco (produto_id, preco, loja, fonte, titulo, url, consultado_em)
+SELECT id, 5000, 'LOJA E2E', 'KaBuM!', 'Sumido', 'https://e2e.local/sumido', now() - interval '31 days'
+FROM precos.produto WHERE nome = 'E2E SUMIDO';
+INSERT INTO precos.alerta (produto_id, preco, loja, url, motivos, criado_em)
+SELECT produto_id, preco, loja, url, CASE preco WHEN 1500.00 THEN 'alerta errado' ELSE 'alerta certo' END, consultado_em
+FROM precos.preco WHERE preco IN (1500.00, 4000.00) AND url IN ('https://e2e.local/errado', 'https://e2e.local/certo');
+INSERT INTO precos.estado (produto_id, falhas_seguidas)
+SELECT id, 5 FROM precos.produto WHERE nome IN ('E2E ANUNCIO ERRADO', 'E2E SUMIDO');

@@ -1,6 +1,9 @@
 package com.kowalski.casaapi.precos;
 
 import com.kowalski.casaapi.precos.PrecosDtos.PainelPrecos;
+import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
+import com.kowalski.casaapi.precos.PrecosDtos.PalavraProibidaInput;
+import com.kowalski.casaapi.precos.PrecosDtos.PrecosApagados;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoResponse;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -41,6 +46,24 @@ public class PrecosController implements PrecosControllerDoc {
     @PutMapping(path = "/produtos/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ProdutoResponse atualizar(@PathVariable long id, @RequestBody ProdutoInput dados) {
         return service.atualizar(id, dados);
+    }
+
+    @Override
+    @PutMapping(path = "/produtos/{id}/ativo", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ProdutoResponse definirAtivo(@PathVariable long id, @RequestBody ProdutoAtivoInput dados) {
+        return service.definirAtivo(id, dados.ativo());
+    }
+
+    @Override
+    @GetMapping("/produtos/{id}/palavras-do-anuncio")
+    public List<PalavraDoAnuncio> palavrasDoAnuncio(@PathVariable long id, @RequestParam String titulo) {
+        return service.palavrasDoAnuncio(id, titulo);
+    }
+
+    @Override
+    @PostMapping(path = "/produtos/{id}/palavras-proibidas", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public PrecosApagados proibirPalavra(@PathVariable long id, @RequestBody PalavraProibidaInput dados) {
+        return service.proibirPalavra(id, dados.palavra());
     }
 
     @Override

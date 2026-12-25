@@ -592,8 +592,11 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/passagens/compras` | Passagens compradas, da compra mais nova para a mais antiga, com a média de 30 dias do trecho no dia da compra |
 | | `POST /v1/passagens/compras` · `PUT /v1/passagens/compras/{id}` | Registra a compra, pausa a rota e, com `naAgenda`, cria o compromisso da ida até a volta na Agenda de quem comprou · edita e leva o compromisso junto. Se só a Agenda falhar, a compra fica gravada e a resposta traz `falhouNaAgenda`; salvar a edição de novo tenta a Agenda outra vez |
 | | `DELETE /v1/passagens/compras/{id}?tirarDaAgenda` | Desfaz a compra, sem retomar a rota; `tirarDaAgenda=true` apaga também o compromisso de quem está desfazendo |
-| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias, pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo) |
-| | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto) |
+| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias (só a partir de 8 buscas), pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo). Cada produto diz se o último preço ainda vale como preço de agora (até 24 h ou 4 intervalos do robô, o que for maior) e quantas vezes seguidas o robô não achou nada; a oferta do Inter Shop traz o cashback separado (preço cheio, percentual e valor de volta) |
+| | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto). Mudar o termo, as palavras ou o preço mínimo faz o robô buscar de novo |
+| | `PUT /v1/precos/produtos/{id}/ativo` | Pausa (`{"ativo": false}`) ou retoma (`{"ativo": true}`) |
+| | `GET /v1/precos/produtos/{id}/palavras-do-anuncio?titulo` | Palavras de um anúncio errado que podem ser proibidas, com os anúncios e a quantidade de preços que cada uma tiraria |
+| | `POST /v1/precos/produtos/{id}/palavras-proibidas` | Proíbe a palavra (`{"palavra": "vitrine"}`), apaga os preços e alertas dos anúncios que a têm (sem desfazer) e faz o robô buscar de novo |
 | | `DELETE /v1/precos/produtos/{id}` | Exclui o produto com o histórico de preços e alertas |
 
 ## Erros
@@ -676,6 +679,19 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.18.0 — 25/12/2026
+
+O monitor de preços passa a permitir tirar do histórico os anúncios que não são do produto, avisa quando o último preço já não vale como preço de agora e mostra o cashback separado do título.
+
+- Endpoint POST /v1/precos/produtos/{id}/palavras-proibidas ("Não é este produto"): põe a palavra nas proibidas, apaga sem volta os preços e alertas dos anúncios guardados que a têm e faz o robô buscar de novo. Recusa palavra que faz parte da busca ou que não está em nenhum anúncio guardado
+- Endpoint GET /v1/precos/produtos/{id}/palavras-do-anuncio: para cada palavra do título que pode ser proibida, mostra os anúncios que a têm e quantos preços sairiam do histórico, sem apagar nada
+- Endpoint PUT /v1/precos/produtos/{id}/ativo: pausa ou retoma um produto sem reenviar o cadastro
+- Novo campo `recente` no resumo de cada produto em GET /v1/precos: diz se o último preço ainda vale como preço de agora (até 24 h ou 4 intervalos do robô, o que for maior)
+- Novo campo `falhasSeguidas` em cada produto: quantas vezes seguidas o robô procurou e não achou preço
+- Média de 30 dias só aparece com 8 buscas ou mais no período; antes disso `media30Dias` vem vazia. Novos campos `minimoDaMedia` no painel e `buscasDaMedia` no resumo
+- Novo campo `cashback` nas ofertas, com preço cheio, percentual e valor de volta do Inter Shop, que deixam de aparecer no meio do título
+- Edição do termo, das palavras ou do preço mínimo de um produto faz o robô buscar de novo, e um preço bom já avisado pode ser avisado outra vez
 
 ### 12.17.0 — 25/12/2026
 
