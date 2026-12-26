@@ -25,6 +25,8 @@ import static com.kowalski.casaapi.servidor.ConsultasDoServidor.INSERIR;
 import static com.kowalski.casaapi.servidor.ConsultasDoServidor.AGREGADOS;
 import static com.kowalski.casaapi.servidor.ConsultasDoServidor.SERIE;
 import static com.kowalski.casaapi.servidor.ConsultasDoServidor.DISCOS_DO_DIA;
+import static com.kowalski.casaapi.servidor.ConsultasDoServidor.PICO_DOS_DISCOS;
+import static com.kowalski.casaapi.servidor.ConsultasDoServidor.USO_DOS_DISCOS_POR_DIA;
 
 @Repository
 public class ServidorRepository {
@@ -69,8 +71,7 @@ public class ServidorRepository {
         ServidorEstatisticasResponse r = jdbc.queryForObject(
                 "SELECT " + AGREGADOS + " FROM amostra_servidor WHERE coletado_em >= ? AND coletado_em < ?",
                 (rs, _) -> estatisticas(rs), de, ate);
-        return r.comDiscoTemperaturaMax(temperaturaMaxDiscosPorDia(de, ate).values().stream()
-                .max(Double::compare).orElse(null));
+        return r.comPicoDosDiscos(picoDosDiscos(de, ate));
     }
 
     public List<ServidorDiaResponse.Ponto> serie(LocalDateTime de, LocalDateTime ate) {
@@ -104,26 +105,39 @@ public class ServidorRepository {
         return porNome.entrySet().stream().map(e -> new ServidorDiaResponse.SerieDisco(e.getKey(), e.getValue())).toList();
     }
 
-    public Map<LocalDate, Double> temperaturaMaxDiscosPorDia(LocalDateTime de, LocalDateTime ate) {
-        Map<LocalDate, Double> porDia = new LinkedHashMap<>();
-        jdbc.query("SELECT DATE(coletado_em) AS dia, MAX(temperatura) AS t FROM amostra_disco"
-                        + " WHERE coletado_em >= ? AND coletado_em < ? GROUP BY DATE(coletado_em)",
+    private PicoDosDiscos picoDosDiscos(LocalDateTime de, LocalDateTime ate) {
+        return jdbc.queryForObject("SELECT " + PICO_DOS_DISCOS + " FROM amostra_disco WHERE coletado_em >= ? AND coletado_em < ?",
+                (rs, _) -> pico(rs), de, ate);
+    }
+
+    private Map<LocalDate, PicoDosDiscos> picoDosDiscosPorDia(LocalDateTime de, LocalDateTime ate) {
+        Map<LocalDate, PicoDosDiscos> porDia = new LinkedHashMap<>();
+        jdbc.query("SELECT DATE(coletado_em) AS dia, " + PICO_DOS_DISCOS
+                        + " FROM amostra_disco WHERE coletado_em >= ? AND coletado_em < ? GROUP BY DATE(coletado_em)",
                 rs -> {
-                    Double t = ColunasDoMonitor.numero(rs, "t");
-                    if (t != null) porDia.put(rs.getObject("dia", LocalDate.class), t);
+                    porDia.put(rs.getObject("dia", LocalDate.class), pico(rs));
                 }, de, ate);
         return porDia;
     }
 
+    private static PicoDosDiscos pico(ResultSet rs) throws SQLException {
+        return new PicoDosDiscos(ColunasDoMonitor.numero(rs, "pico_todos"), ColunasDoMonitor.numero(rs, "pico_hds"));
+    }
+
+    public List<PrevisaoDosDiscos.Medicao> usoDosDiscosPorDia(LocalDateTime de) {
+        return jdbc.query(USO_DOS_DISCOS_POR_DIA, (rs, _) -> new PrevisaoDosDiscos.Medicao(rs.getString("nome"),
+                rs.getObject("dia", LocalDate.class), rs.getLong("total"), rs.getLong("usado"), rs.getDouble("pct")), de);
+    }
+
     public List<ServidorResumoDiaResponse> porDia(LocalDateTime inicio, LocalDateTime fim,
                                                   Map<LocalDate, ServidorHostDiaResponse.Resumo> hosts) {
-        Map<LocalDate, Double> discos = temperaturaMaxDiscosPorDia(inicio, fim);
+        Map<LocalDate, PicoDosDiscos> discos = picoDosDiscosPorDia(inicio, fim);
         return jdbc.query("SELECT DATE(coletado_em) AS dia, " + AGREGADOS
                         + " FROM amostra_servidor WHERE coletado_em >= ? AND coletado_em < ?"
                         + " GROUP BY DATE(coletado_em) ORDER BY dia DESC",
                 (rs, _) -> {
                     LocalDate dia = rs.getObject("dia", LocalDate.class);
-                    return new ServidorResumoDiaResponse(dia, estatisticas(rs).comDiscoTemperaturaMax(discos.get(dia)),
+                    return new ServidorResumoDiaResponse(dia, estatisticas(rs).comPicoDosDiscos(discos.getOrDefault(dia, PicoDosDiscos.SEM_LEITURA)),
                             hosts.get(dia));
                 }, inicio, fim);
     }
@@ -142,7 +156,7 @@ public class ServidorRepository {
                 new Faixa(ColunasDoMonitor.numero(rs, "load_min"), ColunasDoMonitor.numero(rs, "load_med"), ColunasDoMonitor.numero(rs, "load_max")),
                 ColunasDoMonitor.numero(rs, "swap_max"), ColunasDoMonitor.numero(rs, "iowait_med"),
                 ColunasDoMonitor.inteiro(rs, "rede_rx"), ColunasDoMonitor.inteiro(rs, "rede_tx"), ColunasDoMonitor.inteiro(rs, "disco_lido"), ColunasDoMonitor.inteiro(rs, "disco_escrito"),
-                null,
+                null, null,
                 new Faixa(null, ColunasDoMonitor.numero(rs, "psi_cpu_med"), ColunasDoMonitor.numero(rs, "psi_cpu_max")),
                 new Faixa(null, ColunasDoMonitor.numero(rs, "psi_mem_med"), ColunasDoMonitor.numero(rs, "psi_mem_max")),
                 new Faixa(null, ColunasDoMonitor.numero(rs, "psi_io_med"), ColunasDoMonitor.numero(rs, "psi_io_max")),

@@ -127,6 +127,19 @@ final class ConsultasDoServidor {
              ORDER BY d.id
             """;
 
+    static final String PICO_DOS_DISCOS =
+            "MAX(temperatura) AS pico_todos, MAX(CASE WHEN tipo IN ('nvme', 'ssd') THEN NULL ELSE temperatura END) AS pico_hds";
+
+    static final String USO_DOS_DISCOS_POR_DIA = """
+            SELECT d.nome, DATE(d.coletado_em) AS dia, d.total, d.usado, d.pct
+              FROM amostra_disco d
+              JOIN (SELECT nome, MAX(coletado_em) AS ultima
+                      FROM amostra_disco
+                     WHERE coletado_em >= ?
+                     GROUP BY nome, DATE(coletado_em)) u ON u.nome = d.nome AND u.ultima = d.coletado_em
+             ORDER BY d.nome, d.coletado_em
+            """;
+
     private ConsultasDoServidor() {
     }
 }

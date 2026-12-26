@@ -387,7 +387,7 @@ class SecurityConfigTest {
     @Test
     void soAdminVeOMonitoramentoDoServidor() throws Exception {
         for (String rota : new String[]{"/v1/servidor/agora", "/v1/servidor/dia", "/v1/servidor/dias",
-                "/v1/servidor/processos"}) {
+                "/v1/servidor/processos", "/v1/servidor/discos/previsao"}) {
             mvc.perform(get(rota)).andExpect(status().isUnauthorized());
             mvc.perform(get(rota).header("Authorization", bearer(1L))).andExpect(status().isForbidden());
             mvc.perform(get(rota).header("X-API-KEY", "chave-integracao")).andExpect(status().isForbidden());

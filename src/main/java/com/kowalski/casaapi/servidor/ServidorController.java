@@ -52,6 +52,12 @@ public class ServidorController implements ServidorControllerDoc {
     }
 
     @Override
+    @GetMapping("/discos/previsao")
+    public List<ServidorPrevisaoDiscoResponse> previsaoDosDiscos() {
+        return servidorService.previsaoDosDiscos();
+    }
+
+    @Override
     @GetMapping("/dia")
     public ServidorDiaResponse dia(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data) {

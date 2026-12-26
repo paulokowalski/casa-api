@@ -16,6 +16,7 @@ public record ServidorEstatisticasResponse(
         @Schema(description = "Bytes lidos dos discos no período", example = "2147483648") Long discoLidoBytes,
         @Schema(description = "Bytes escritos nos discos no período", example = "1073741824") Long discoEscritoBytes,
         @Schema(description = "Maior temperatura entre os discos com SMART no período (°C)", example = "58.0") Double discoTemperaturaMax,
+        @Schema(description = "Maior temperatura só entre os HDs no período (°C); disco de tipo desconhecido conta como HD", example = "47.0") Double hdTemperaturaMax,
         @Schema(description = "Pressão de CPU (PSI some, % do tempo com tarefa esperando CPU): média e máximo") Faixa pressaoCpu,
         @Schema(description = "Pressão de memória (PSI some): média e máximo") Faixa pressaoMemoria,
         @Schema(description = "Pressão de I/O (PSI some): média e máximo") Faixa pressaoIo,
@@ -28,15 +29,16 @@ public record ServidorEstatisticasResponse(
 
     public ServidorEstatisticasResponse(long amostras, Faixa cpu, Faixa memoria, Faixa temperatura, Faixa carga,
                                         Double swapMax, Double iowaitMedia, Long redeRecebidaBytes, Long redeEnviadaBytes,
-                                        Long discoLidoBytes, Long discoEscritoBytes, Double discoTemperaturaMax) {
+                                        Long discoLidoBytes, Long discoEscritoBytes, Double discoTemperaturaMax,
+                                        Double hdTemperaturaMax) {
         this(amostras, cpu, memoria, temperatura, carga, swapMax, iowaitMedia, redeRecebidaBytes, redeEnviadaBytes,
-                discoLidoBytes, discoEscritoBytes, discoTemperaturaMax, null, null, null, null, null, null, null, null, null);
+                discoLidoBytes, discoEscritoBytes, discoTemperaturaMax, hdTemperaturaMax, null, null, null, null, null, null, null, null, null);
     }
 
-    public ServidorEstatisticasResponse comDiscoTemperaturaMax(Double valor) {
+    ServidorEstatisticasResponse comPicoDosDiscos(PicoDosDiscos pico) {
         return new ServidorEstatisticasResponse(amostras, cpu, memoria, temperatura, carga, swapMax, iowaitMedia,
-                redeRecebidaBytes, redeEnviadaBytes, discoLidoBytes, discoEscritoBytes, valor, pressaoCpu, pressaoMemoria,
-                pressaoIo, gpu, cpuLimiteMin, minutosCpuLimitada, discoLatencia, discoOcupacaoMax, redeErros);
+                redeRecebidaBytes, redeEnviadaBytes, discoLidoBytes, discoEscritoBytes, pico.todos(), pico.hds(),
+                pressaoCpu, pressaoMemoria, pressaoIo, gpu, cpuLimiteMin, minutosCpuLimitada, discoLatencia, discoOcupacaoMax, redeErros);
     }
 
     @Schema(description = "Mínimo, média e máximo")

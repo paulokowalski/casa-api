@@ -7,7 +7,9 @@ import com.kowalski.casaapi.servidor.LeiturasDoSistema.Trafego;
 import com.kowalski.casaapi.servidor.LeiturasDoSistema.Contadores;
 import com.kowalski.casaapi.servidor.LeiturasDoSistema.Pressao;
 import com.kowalski.casaapi.servidor.LeiturasDoSistema.Temperatura;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.DiscoForaDoAr;
 import com.kowalski.casaapi.servidor.LeiturasDoSistema.EspacoDisco;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema.EstadoDosDiscos;
 import com.kowalski.casaapi.servidor.LeiturasDoSistema.Instantaneo;
 import com.kowalski.casaapi.servidor.LeiturasDoSistema.Identificacao;
 import com.kowalski.casaapi.servidor.LeituraSmart.ArquivoSmart;
@@ -66,13 +68,14 @@ public class LeitorSistema {
         String[] load = ArquivosDoSistema.texto(proc.resolve("loadavg")).split("\\s+");
         String[] uptime = ArquivosDoSistema.texto(proc.resolve("uptime")).split("\\s+");
         int processos = load.length > 3 && load[3].contains("/") ? Integer.parseInt(load[3].split("/")[1]) : 0;
+        EstadoDosDiscos estado = lerDiscos();
         return new Instantaneo(
                 mem.getOrDefault("MemTotal", 0L), mem.getOrDefault("MemAvailable", 0L),
                 mem.getOrDefault("SwapTotal", 0L), mem.getOrDefault("SwapFree", 0L),
                 Double.parseDouble(load[0]), Double.parseDouble(load[1]), Double.parseDouble(load[2]), processos,
                 (long) Double.parseDouble(uptime[0]),
-                lerTemperaturas(), lerDiscos(), FrequenciasDaCpu.porNucleo(sys), lerPressao(), lerGpu().orElse(null),
-                FrequenciasDaCpu.clusters(sys));
+                lerTemperaturas(), estado.medidos(), FrequenciasDaCpu.porNucleo(sys), lerPressao(), lerGpu().orElse(null),
+                FrequenciasDaCpu.clusters(sys), estado.foraDoAr(), estado.conferidos());
     }
 
     public Identificacao identificacao() {
@@ -170,15 +173,21 @@ public class LeitorSistema {
         return temps;
     }
 
-    private List<EspacoDisco> lerDiscos() {
+    private EstadoDosDiscos lerDiscos() {
         ArquivoSmart arquivo = LeituraSmart.lerArquivo(arquivoSmart, OffsetDateTime.now(relogio));
         List<DiscoSmart> smart = arquivo.discos();
+        boolean conferidos = !arquivo.montagens().isEmpty();
         List<EspacoDisco> lista = new ArrayList<>();
+        List<DiscoForaDoAr> foraDoAr = new ArrayList<>();
         Set<String> medidos = new HashSet<>();
         for (DiscoMonitorado d : discos) {
-            Optional<MontagemHost> medida = arquivo.montagens().isEmpty()
-                    ? MontagemDosDiscos.medirLocal(d.caminho()) : MontagemDosDiscos.montagem(arquivo.montagens(), d.caminho());
-            if (medida.isEmpty() || medida.get().total() <= 0) continue;
+            Optional<MontagemHost> medida = (conferidos
+                    ? MontagemDosDiscos.montagem(arquivo.montagens(), d.caminho()) : MontagemDosDiscos.medirLocal(d.caminho()))
+                    .filter(m -> m.total() > 0);
+            if (medida.isEmpty()) {
+                if (conferidos) foraDoAr.add(new DiscoForaDoAr(d.nome(), d.caminho()));
+                continue;
+            }
             MontagemHost m = medida.get();
             long total = m.total(), usado = m.usado(), disponivel = m.disponivel();
             if (!medidos.add(m.dispositivo() != null ? m.dispositivo() : total + ":" + usado + ":" + disponivel)) continue;
@@ -190,7 +199,7 @@ public class LeitorSistema {
                             x.temperatura(), x.estado(), x.saude()))
                     .orElseGet(() -> new EspacoDisco(d.nome(), d.caminho(), total, usado, pct, dispositivo, null, null, null, null, null)));
         }
-        return lista;
+        return new EstadoDosDiscos(lista, foraDoAr, conferidos);
     }
 
 }

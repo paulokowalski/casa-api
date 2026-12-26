@@ -42,6 +42,13 @@ interface ServidorControllerDoc {
     List<ServidorEventoResponse> eventos(@Parameter(description = "Primeiro dia; padrão: 6 dias antes de `ate`", example = "2026-11-09") LocalDate de,
                                          @Parameter(description = "Último dia; padrão: hoje", example = "2026-11-15") LocalDate ate);
 
+    @Operation(summary = "Quando cada disco enche",
+            description = "Crescimento por dia (mediana dos últimos 30 dias) e dias até encher nesse ritmo. Só os discos que estão "
+                    + "crescendo, com 7 dias medidos ou mais e medição de hoje ou de ontem.")
+    @ApiResponse(responseCode = "200", description = "Discos que estão enchendo (vazio se nenhum cresce)")
+    @ApiResponse(responseCode = "503", description = "Banco do monitoramento indisponível")
+    List<ServidorPrevisaoDiscoResponse> previsaoDosDiscos();
+
     @Operation(summary = "Histórico de um dia",
             description = "Mínimo, média e máximo do dia, médias a cada 5 minutos e o espaço dos discos.")
     @ApiResponse(responseCode = "200", description = "Histórico do dia (vazio se não houver amostras)")

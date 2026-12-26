@@ -54,7 +54,9 @@ final class MontagemDoAgora {
                 atual.atividadeDiscos(antes).stream().map(d -> new ServidorAgoraResponse.DiscoAtividade(d.disco(),
                         arredondar(d.ocupacaoPct()), arredondar(d.latenciaMs()))).toList(),
                 arredondar(atual.latenciaDiscosMs(antes)),
-                atual.redeErrosDesde(antes));
+                atual.redeErrosDesde(antes),
+                inst.discosForaDoAr().stream().map(d -> new ServidorAgoraResponse.DiscoForaDoAr(d.nome(), d.caminho())).toList(),
+                inst.discosConferidos());
     }
 
     private static double arredondar(double v) {

@@ -807,7 +807,7 @@ class ContratoEndpointsTest {
 
         private final ServidorEstatisticasResponse.Faixa faixa = new ServidorEstatisticasResponse.Faixa(1.0, 2.0, 3.0);
         private final ServidorEstatisticasResponse resumo =
-                new ServidorEstatisticasResponse(1440, faixa, faixa, faixa, faixa, 5.0, 0.2, 10L, 20L, 30L, 40L, 58.0);
+                new ServidorEstatisticasResponse(1440, faixa, faixa, faixa, faixa, 5.0, 0.2, 10L, 20L, 30L, 40L, 58.0, 47.0);
 
         @Test
         void agora() throws Exception {
@@ -815,7 +815,8 @@ class ContratoEndpointsTest {
                     new ServidorAgoraResponse.Cpu(12.5, 0.1, List.of()), new ServidorAgoraResponse.Carga(1, 1, 1, 100),
                     new ServidorAgoraResponse.Memoria(100, 50, 50, 0, 0, 0), List.of(), null, List.of(), List.of(),
                     new ServidorAgoraResponse.DiscoIo(0, 0),
-                    new ServidorAgoraResponse.Pressao(1.5, 0.0, 0.0, 0.4, 0.2), 3.0, List.of(), 100.0, List.of(), 1.2, 0));
+                    new ServidorAgoraResponse.Pressao(1.5, 0.0, 0.0, 0.4, 0.2), 3.0, List.of(), 100.0, List.of(), 1.2, 0,
+                    List.of(new ServidorAgoraResponse.DiscoForaDoAr("Mídia", "/mnt/teste")), true));
 
             mvc.perform(get("/v1/servidor/agora"))
                     .andExpect(status().isOk())
@@ -824,7 +825,28 @@ class ContratoEndpointsTest {
                     .andExpect(jsonPath("$.memoria.pct").value(50.0))
                     .andExpect(jsonPath("$.containers").doesNotExist())
                     .andExpect(jsonPath("$.pressao.cpu").value(1.5))
-                    .andExpect(jsonPath("$.cpuLimitePct").value(100.0));
+                    .andExpect(jsonPath("$.cpuLimitePct").value(100.0))
+                    .andExpect(jsonPath("$.discosForaDoAr[0].nome").value("Mídia"))
+                    .andExpect(jsonPath("$.discosForaDoAr[0].caminho").value("/mnt/teste"))
+                    .andExpect(jsonPath("$.discosConferidos").value(true));
+        }
+
+        @Test
+        void previsaoDosDiscos() throws Exception {
+            when(servidorService.previsaoDosDiscos()).thenReturn(List.of(new ServidorPrevisaoDiscoResponse("Mídia", 2048, 45)));
+
+            mvc.perform(get("/v1/servidor/discos/previsao")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].nome").value("Mídia"))
+                    .andExpect(jsonPath("$[0].crescimentoPorDia").value(2048))
+                    .andExpect(jsonPath("$[0].diasParaEncher").value(45));
+        }
+
+        @Test
+        void previsaoComOBancoForaDoArDa503() throws Exception {
+            when(servidorService.previsaoDosDiscos()).thenThrow(new ServicoIndisponivelException("Banco indisponível", null));
+
+            mvc.perform(get("/v1/servidor/discos/previsao")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.mensagem").value("Banco indisponível"));
         }
 
         @Test
@@ -834,7 +856,8 @@ class ContratoEndpointsTest {
             mvc.perform(get("/v1/servidor/dia")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data").value(LocalDate.now(RelogioConfig.FUSO_DA_CASA).toString()))
                     .andExpect(jsonPath("$.resumo.cpu.max").value(3.0))
-                    .andExpect(jsonPath("$.resumo.discoTemperaturaMax").value(58.0));
+                    .andExpect(jsonPath("$.resumo.discoTemperaturaMax").value(58.0))
+                    .andExpect(jsonPath("$.resumo.hdTemperaturaMax").value(47.0));
             mvc.perform(get("/v1/servidor/dia").param("data", "2026-11-01")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data").value("2026-11-01"));
             mvc.perform(get("/v1/servidor/dia").param("data", "01/11/2026")).andExpect(status().isBadRequest());

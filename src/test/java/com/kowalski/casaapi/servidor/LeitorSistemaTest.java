@@ -262,6 +262,65 @@ class LeitorSistemaTest {
                 .montagens()).hasSize(2);
     }
 
+    private void escreverMontagens(java.time.OffsetDateTime lidoEm, String montagens) throws IOException {
+        escrever(raiz.resolve("smart.json"), "{\"lidoEm\":\"%s\",\"discos\":[],\"montagens\":[%s]}".formatted(lidoEm, montagens));
+    }
+
+    private static String montagem(String ponto, String dispositivo, long total) {
+        return "{\"ponto\":\"%s\",\"dispositivo\":\"%s\",\"total\":%d,\"usado\":0,\"disponivel\":%d}"
+                .formatted(ponto, dispositivo, total, total);
+    }
+
+    @Test
+    void discoQueNaoEstaNasMontagensDoHostSaiComoForaDoAr() throws IOException {
+        escreverMontagens(java.time.OffsetDateTime.now(), montagem(raiz.toString(), "8:17", 4000));
+
+        LeiturasDoSistema.Instantaneo i = leitor().instantaneo();
+
+        assertThat(i.discosConferidos()).isTrue();
+        assertThat(i.discos()).extracting(LeiturasDoSistema.EspacoDisco::nome).containsExactly("Raiz");
+        assertThat(i.discosForaDoAr()).containsExactly(
+                new LeiturasDoSistema.DiscoForaDoAr("Inexistente", "/caminho/que/nao/existe"),
+                new LeiturasDoSistema.DiscoForaDoAr("Desmontado", raiz.resolve("proc").toString()));
+    }
+
+    @Test
+    void discoMontadoSemTamanhoSaiComoForaDoAr() throws IOException {
+        escreverMontagens(java.time.OffsetDateTime.now(), String.join(",", montagem(raiz.toString(), "8:17", 4000),
+                montagem("/caminho/que/nao/existe", "8:33", 0),
+                montagem(raiz.resolve("proc").toString(), "8:49", 1000)));
+
+        assertThat(leitor().instantaneo().discosForaDoAr()).extracting(LeiturasDoSistema.DiscoForaDoAr::nome)
+                .containsExactly("Inexistente");
+    }
+
+    @Test
+    void doisCaminhosDoMesmoDispositivoNaoContamComoForaDoAr() throws IOException {
+        escreverMontagens(java.time.OffsetDateTime.now(), String.join(",", montagem(raiz.toString(), "8:17", 4000),
+                montagem("/caminho/que/nao/existe", "8:17", 4000),
+                montagem(raiz.resolve("proc").toString(), "8:49", 1000)));
+
+        LeiturasDoSistema.Instantaneo i = leitor().instantaneo();
+
+        assertThat(i.discos()).extracting(LeiturasDoSistema.EspacoDisco::nome).containsExactly("Raiz", "Desmontado");
+        assertThat(i.discosForaDoAr()).isEmpty();
+    }
+
+    @Test
+    void semAsMontagensDoHostNaoAfirmaQueUmDiscoCaiu() throws IOException {
+        LeiturasDoSistema.Instantaneo semArquivo = leitor().instantaneo();
+        escreverMontagens(java.time.OffsetDateTime.now().minusMinutes(6), montagem(raiz.toString(), "8:17", 4000));
+        LeiturasDoSistema.Instantaneo velho = leitor().instantaneo();
+        escreverMontagens(java.time.OffsetDateTime.now(), "");
+        LeiturasDoSistema.Instantaneo semMontagens = leitor().instantaneo();
+
+        assertThat(List.of(semArquivo, velho, semMontagens)).allSatisfy(i -> {
+            assertThat(i.discosConferidos()).isFalse();
+            assertThat(i.discosForaDoAr()).isEmpty();
+            assertThat(i.discos()).extracting(LeiturasDoSistema.EspacoDisco::nome).containsExactly("Raiz");
+        });
+    }
+
     @Test
     void smartVelhoInvalidoOuAusenteEhIgnorado() throws IOException {
         Path arquivo = raiz.resolve("smart.json");
