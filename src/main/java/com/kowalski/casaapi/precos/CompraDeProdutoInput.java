@@ -17,7 +17,7 @@ public record CompraDeProdutoInput(
         @Digits(integer = 7, fraction = 2, message = VALOR) BigDecimal valorPago,
         @Schema(description = "Opcional", example = "Loja Exemplo")
         @Size(max = 120, message = "A loja pode ter até {max} caracteres") String loja,
-        @Schema(description = "Dia da compra: até hoje e de no máximo 1 ano atrás", example = "2026-12-20")
+        @Schema(description = "Dia da compra: até hoje e de no máximo 1 ano atrás (na edição, só se o dia mudar)", example = "2026-12-20")
         @NotNull(message = "Informe a data da compra") LocalDate compradoEm) {
 
     static final String VALOR = "O valor pago deve ficar entre 0,01 e 1.000.000, com até 2 casas";

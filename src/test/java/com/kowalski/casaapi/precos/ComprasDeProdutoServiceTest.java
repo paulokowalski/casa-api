@@ -177,6 +177,26 @@ class ComprasDeProdutoServiceTest {
     }
 
     @Test
+    void compraComMaisDeUmAnoPodeSerCorrigidaSemMudarODia() {
+        LocalDate dia = HOJE.minusDays(400);
+        gravada(7L, dia, null);
+        var corrigida = new CompraDeProdutoInput(new BigDecimal("999.90"), "Outra Loja", dia);
+
+        service.atualizar(40L, corrigida);
+
+        verify(compras).atualizar(40L, corrigida, MEDIA, null);
+    }
+
+    @Test
+    void compraComMaisDeUmAnoNaoMudaParaOutroDiaAntigo() {
+        gravada(7L, HOJE.minusDays(400), null);
+
+        assertThatThrownBy(() -> service.atualizar(40L, dados(HOJE.minusDays(401))))
+                .isInstanceOf(RegraDeNegocioException.class).hasMessage("Confira o ano da compra");
+        verify(compras, never()).atualizar(anyLong(), any(), any(), any());
+    }
+
+    @Test
     void produtoExcluidoMantemAMediaAteODiaMudar() {
         gravada(null, HOJE, null);
 
