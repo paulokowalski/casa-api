@@ -64,7 +64,7 @@ public class SincronizacaoGoogle {
 
     void sincronizar(Long pessoaId) {
         ContaGoogle conta = contas.findById(pessoaId).orElse(null);
-        if (conta == null) return;
+        if (conta == null || !pessoas.estaAtiva(pessoaId)) return;
         try {
             String acesso = google.acesso(cofre.decifrar(conta.getRefreshTokenCifrado()));
             ZoneId fuso = relogio.getZone();

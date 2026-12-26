@@ -116,6 +116,11 @@ public class PessoaService {
         return pessoaRepository.findById(id);
     }
 
+    @Transactional(readOnly = true)
+    public boolean estaAtiva(Long id) {
+        return pessoaRepository.findById(id).map(Pessoa::isAtivo).orElse(false);
+    }
+
     @Transactional
     public Optional<Pessoa> paraAlterar(Long id) {
         return pessoaRepository.buscarParaAlterar(id);

@@ -54,6 +54,7 @@ class SincronizacaoGoogleTest {
         when(cofre.decifrar("cifrado")).thenReturn("refresh");
         when(google.acesso("refresh")).thenReturn("acesso");
         when(pessoas.referencia(7L)).thenReturn(pessoa);
+        when(pessoas.estaAtiva(7L)).thenReturn(true);
         when(enviados.findByIdPessoaId(7L)).thenReturn(jaEnviados);
         when(google.calendarios("acesso")).thenReturn(List.of(
                 new Calendario("eu@gmail.com", "Eu", true, true, "owner"),
@@ -136,6 +137,33 @@ class SincronizacaoGoogleTest {
         verify(enviados).apagarDaPessoa(7L);
         assertThat(conta.getCalendarioCasaId()).isEqualTo("casa-id");
         verify(google).criarEvento(eq("acesso"), eq("casa-id"), any());
+    }
+
+    @Test
+    void sincronizacaoAgendadaPulaQuemEstaBloqueadoESegueComAsOutrasPessoas() {
+        ContaGoogle daBloqueada = new ContaGoogle(8L, "cifrado-8", "bloqueada@gmail.com", Instant.EPOCH);
+        when(contas.findById(8L)).thenReturn(Optional.of(daBloqueada));
+        when(contas.findAll()).thenReturn(List.of(daBloqueada, conta));
+        when(pessoas.estaAtiva(8L)).thenReturn(false);
+
+        sync.sincronizarTodas();
+
+        verify(cofre, never()).decifrar("cifrado-8");
+        verify(eventos, never()).apagarDaPessoa(8L);
+        assertThat(daBloqueada.getErro()).isNull();
+        verify(eventos).apagarDaPessoa(7L);
+    }
+
+    @Test
+    void quemEDesbloqueadoVoltaASincronizar() {
+        when(pessoas.estaAtiva(7L)).thenReturn(false, true);
+
+        sync.sincronizar(7L);
+        verifyNoInteractions(google);
+
+        sync.sincronizar(7L);
+        verify(eventos).apagarDaPessoa(7L);
+        assertThat(conta.getErro()).isNull();
     }
 
     @Test
