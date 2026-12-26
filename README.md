@@ -170,6 +170,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `db/passagens/V3__preco_confiavel.sql` | `rota.precos_desde`: a partir de quando os preços valem na tela para a configuração atual da rota (vazio = todos). **Antes** do deploy da API |
 | `db/passagens/V4__compras.sql` | Tabela `passagens.compra`: as passagens compradas ("Comprei"), com o valor pago, a média da época e o compromisso criado na Agenda. Fica guardada mesmo se a rota for removida. **Antes** do deploy da API |
 | `db/precos/V1__estrutura.sql` | Schema `precos` do robô de preços: produtos cadastrados pela aba Preços (o robô só lê), preços buscados, alertas, estado do robô (último alerta e falhas por produto) e a última rodada. Cria o usuário `robo_precos` (só o que o robô usa) e dá ao `casa_app` leitura e gravação no schema. **Antes** do deploy da API com a aba Preços e do robo-precos lendo do Postgres; a senha do `robo_precos` é definida à parte |
+| `db/precos/V2__compras.sql` | Tabela `precos.compra`: os produtos comprados ("Comprei"), com o valor pago, a média da época e o último dia da vigia. Fica guardada mesmo se o produto for excluído. **Antes** do deploy da API |
 
 ### Aplicar as migrations (Flyway)
 
@@ -592,12 +593,15 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `GET /v1/passagens/compras` | Passagens compradas, da compra mais nova para a mais antiga, com a média de 30 dias do trecho no dia da compra |
 | | `POST /v1/passagens/compras` · `PUT /v1/passagens/compras/{id}` | Registra a compra, pausa a rota e, com `naAgenda`, cria o compromisso da ida até a volta na Agenda de quem comprou · edita e leva o compromisso junto. Se só a Agenda falhar, a compra fica gravada e a resposta traz `falhouNaAgenda`; salvar a edição de novo tenta a Agenda outra vez |
 | | `DELETE /v1/passagens/compras/{id}?tirarDaAgenda` | Desfaz a compra, sem retomar a rota; `tirarDaAgenda=true` apaga também o compromisso de quem está desfazendo |
-| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias (só a partir de 8 buscas), pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo). Cada produto diz se o último preço ainda vale como preço de agora (até 24 h ou 4 intervalos do robô, o que for maior) e quantas vezes seguidas o robô não achou nada; a oferta do Inter Shop traz o cashback separado (preço cheio, percentual e valor de volta). Traz também a faixa do menor preço de cada dia (menor, maior, média e dias com preço) nos últimos 30 e nos últimos 90 dias, qualquer que seja o `dias` pedido |
+| Preços (só `ADMIN`) | `GET /v1/precos?dias` | Produtos do robô de preços com último/menor preço, média de 30 dias (só a partir de 8 buscas), pontos do gráfico e alertas (padrão: 30 dias; 0 = tudo). Cada produto diz se o último preço ainda vale como preço de agora (até 24 h ou 4 intervalos do robô, o que for maior) e quantas vezes seguidas o robô não achou nada; a oferta do Inter Shop traz o cashback separado (preço cheio, percentual e valor de volta). Traz também a faixa do menor preço de cada dia (menor, maior, média e dias com preço) nos últimos 30 e nos últimos 90 dias, qualquer que seja o `dias` pedido. Produto comprado que continua vigiado traz `vigia`, com o valor pago e o último dia |
 | | `POST /v1/precos/produtos` · `PUT /v1/precos/produtos/{id}` | Cadastra · edita ou pausa (`ativo: false`) um produto (o robô confere a cada minuto). Mudar o termo, as palavras ou o preço mínimo faz o robô buscar de novo |
 | | `PUT /v1/precos/produtos/{id}/ativo` | Pausa (`{"ativo": false}`) ou retoma (`{"ativo": true}`) |
 | | `GET /v1/precos/produtos/{id}/palavras-do-anuncio?titulo` | Palavras de um anúncio errado que podem ser proibidas, com os anúncios e a quantidade de preços que cada uma tiraria |
 | | `POST /v1/precos/produtos/{id}/palavras-proibidas` | Proíbe a palavra (`{"palavra": "vitrine"}`), apaga os preços e alertas dos anúncios que a têm (sem desfazer) e faz o robô buscar de novo |
 | | `DELETE /v1/precos/produtos/{id}` | Exclui o produto com o histórico de preços e alertas |
+| | `GET /v1/precos/compras` | Produtos comprados, da compra mais nova para a mais antiga, com a média dos 30 dias até o dia da compra (só a partir de 8 buscas) |
+| | `POST /v1/precos/compras` · `PUT /v1/precos/compras/{id}` | Registra a compra (dia de hoje ou de até 1 ano atrás) e pausa o produto; com `vigiar`, ele fica ativo até 7 dias depois da compra e a API pausa no fim do prazo (confere de hora em hora) · edita; mudar o dia refaz a média e o prazo da vigia. Pausar ou excluir o produto também encerra a vigia |
+| | `DELETE /v1/precos/compras/{id}` | Desfaz a compra e encerra a vigia, sem retomar nem pausar o produto |
 
 ## Erros
 
@@ -679,6 +683,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.20.0 — 26/12/2026
+
+Esta versão traz o "Comprei" para o monitor de preços: registra a compra de um produto, compara com a média da época e, se você quiser, continua vigiando o preço por 7 dias.
+
+- Endpoint POST /v1/precos/compras registra a compra (valor pago, loja opcional e data de até 1 ano atrás) e pausa o produto. Com vigiar=true, ele continua ativo por 7 dias, contados da compra
+- Endpoint GET /v1/precos/compras lista os produtos comprados, da compra mais nova para a mais antiga, com a média de 30 dias no dia da compra (vazia quando houve poucas buscas)
+- Endpoint PUT /v1/precos/compras/{id} edita a compra. Mudar o dia refaz a média da época e o prazo da vigia, e o produto é pausado na hora se o prazo novo já passou
+- Endpoint DELETE /v1/precos/compras/{id} desfaz a compra e encerra a vigia, sem mudar a situação do produto (pausado continua pausado)
+- Novo campo vigia em cada produto do painel de preços, com o valor pago e o último dia da vigia
+- Nova tarefa de hora em hora pausa os produtos com a vigia vencida. Pausar ou excluir o produto também encerra a vigia, e as compras continuam guardadas depois da exclusão
+- Migração db/precos/V2__compras.sql, que cria a tabela precos.compra: precisa ser aplicada no servidor com docker compose run --rm migrar antes do deploy da API
 
 ### 12.19.0 — 25/12/2026
 

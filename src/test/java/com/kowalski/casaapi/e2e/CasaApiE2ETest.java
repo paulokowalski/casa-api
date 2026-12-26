@@ -6,6 +6,7 @@ import com.kowalski.casaapi.agenda.AlertasDaAgenda;
 import com.kowalski.casaapi.arcondicionado.Programacao;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoArRepository;
+import com.kowalski.casaapi.precos.ComprasDeProdutoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -95,6 +96,9 @@ class CasaApiE2ETest {
 
     @Autowired
     AlertasDaAgenda alertasDaAgenda;
+
+    @Autowired
+    ComprasDeProdutoService comprasDeProduto;
 
     @Autowired
     AlertaEnviadoRepository alertasEnviados;
@@ -1786,6 +1790,97 @@ class CasaApiE2ETest {
                 .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(204);
         assertThat(http.delete().uri("/v1/precos/produtos/" + id).header("Authorization", token)
                 .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(404);
+    }
+
+    private Number produtoParaComprar(String nome) {
+        return (Number) http.post().uri("/v1/precos/produtos").header("Authorization", token())
+                .contentType(MediaType.APPLICATION_JSON).body(produto(nome, true)).retrieve().toEntity(MAPA).getBody().get("id");
+    }
+
+    private ResponseEntity<Map<String, Object>> comprar(Number produtoId, boolean vigiar, LocalDate dia) {
+        return http.post().uri("/v1/precos/compras").header("Authorization", token()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("produtoId", produtoId, "vigiar", vigiar, "compra", compraDeProduto(dia))).retrieve().toEntity(MAPA);
+    }
+
+    private static Map<String, Object> compraDeProduto(LocalDate dia) {
+        return Map.of("valorPago", 1234.5, "loja", "LOJA E2E", "compradoEm", dia.toString());
+    }
+
+    private void guardarPreco(Number produtoId, int preco, java.time.ZonedDateTime em) {
+        jdbc.update("INSERT INTO precos.preco (produto_id, preco, fonte, consultado_em) VALUES (?, ?, 'KaBuM!', ?)",
+                produtoId.longValue(), preco, em.toOffsetDateTime());
+    }
+
+    @Test
+    void compraDeProdutoGuardaAMediaDaEpocaEContinuaDepoisDeExcluirOProduto() {
+        LocalDate hoje = LocalDate.now(FUSO_DA_CASA);
+        LocalDate ontem = hoje.minusDays(1);
+        Number id = produtoParaComprar("E2E COMPRADO");
+        guardarPreco(id, 9000, ontem.minusDays(29).atStartOfDay(FUSO_DA_CASA).minusMinutes(1));
+        guardarPreco(id, 1000, ontem.minusDays(29).atStartOfDay(FUSO_DA_CASA));
+        for (int busca = 1; busca <= 6; busca++) guardarPreco(id, 1000, ontem.atTime(busca, 0).atZone(FUSO_DA_CASA));
+        guardarPreco(id, 1080, hoje.atStartOfDay(FUSO_DA_CASA).minusMinutes(1));
+        guardarPreco(id, 5000, hoje.atStartOfDay(FUSO_DA_CASA).minusMinutes(1));
+        guardarPreco(id, 1900, hoje.atStartOfDay(FUSO_DA_CASA));
+
+        var compra = comprar(id, false, ontem);
+
+        assertThat(compra.getStatusCode().value()).isEqualTo(201);
+        assertThat(compra.getBody()).containsEntry("produto", "E2E COMPRADO").containsEntry("mediaDaEpoca", 1010.0)
+                .containsEntry("valorPago", 1234.5).containsEntry("compradoEm", ontem.toString()).containsEntry("vigiarAte", null);
+        assertThat(produtoDoPainel("E2E COMPRADO")).containsEntry("ativo", false).containsEntry("vigia", null);
+
+        String caminho = "/v1/precos/compras/" + compra.getBody().get("id");
+        var editada = http.put().uri(caminho).header("Authorization", token()).contentType(MediaType.APPLICATION_JSON)
+                .body(compraDeProduto(ontem.minusDays(1))).retrieve().toEntity(MAPA);
+        assertThat(editada.getBody()).containsEntry("mediaDaEpoca", null)
+                .containsEntry("compradoEm", ontem.minusDays(1).toString());
+
+        http.delete().uri("/v1/precos/produtos/" + id).header("Authorization", token()).retrieve().toBodilessEntity();
+        assertThat(http.get().uri("/v1/precos/compras").header("Authorization", token()).retrieve().toEntity(LISTA).getBody())
+                .anySatisfy(c -> assertThat(c).containsEntry("id", compra.getBody().get("id")).containsEntry("produtoId", null)
+                        .containsEntry("produto", "E2E COMPRADO"));
+        for (int resposta : new int[]{204, 404})
+            assertThat(http.delete().uri(caminho).header("Authorization", token()).retrieve().toBodilessEntity()
+                    .getStatusCode().value()).isEqualTo(resposta);
+    }
+
+    @Test
+    void vigiaRetomaOProdutoValeAteOUltimoDiaEDepoisAApiPausaUmaVezSo() {
+        LocalDate hoje = LocalDate.now(FUSO_DA_CASA);
+        Number id = produtoParaComprar("E2E VIGIADO");
+        String ativo = "/v1/precos/produtos/" + id + "/ativo";
+        assertThat(comprar(id, false, hoje).getBody()).containsEntry("vigiarAte", null);
+        comprar(id, true, hoje.minusDays(1));
+        assertThat(comprar(id, true, hoje.minusDays(7)).getBody()).containsEntry("vigiarAte", hoje.toString());
+
+        comprasDeProduto.pausarVigiasVencidas();
+        assertThat(produtoDoPainel("E2E VIGIADO")).containsEntry("ativo", true)
+                .containsEntry("vigia", Map.of("valorPago", 1234.5, "ate", hoje.toString()));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM precos.compra WHERE produto_id = ? AND vigiar_ate IS NOT NULL",
+                Integer.class, id.longValue())).isEqualTo(1);
+
+        jdbc.update("UPDATE precos.compra SET vigiar_ate = ? WHERE produto_id = ? AND vigiar_ate IS NOT NULL",
+                hoje.minusDays(1), id.longValue());
+        assertThat(produtoDoPainel("E2E VIGIADO")).containsEntry("vigia", null);
+        comprasDeProduto.pausarVigiasVencidas();
+        assertThat(produtoDoPainel("E2E VIGIADO")).containsEntry("ativo", false);
+
+        http.put().uri(ativo).header("Authorization", token()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("ativo", true)).retrieve().toEntity(MAPA);
+        comprasDeProduto.pausarVigiasVencidas();
+        assertThat(produtoDoPainel("E2E VIGIADO")).containsEntry("ativo", true);
+
+        comprar(id, true, hoje);
+        http.put().uri(ativo).header("Authorization", token()).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("ativo", false)).retrieve().toEntity(MAPA);
+        assertThat(produtoDoPainel("E2E VIGIADO")).containsEntry("vigia", null);
+
+        comprar(id, true, hoje);
+        http.delete().uri("/v1/precos/produtos/" + id).header("Authorization", token()).retrieve().toBodilessEntity();
+        assertThat(http.get().uri("/v1/precos/compras").header("Authorization", token()).retrieve().toEntity(LISTA).getBody())
+                .filteredOn(c -> "E2E VIGIADO".equals(c.get("produto"))).hasSize(5)
+                .allSatisfy(c -> assertThat(c).containsEntry("vigiarAte", null));
     }
 
     private static Map<String, Object> produto(String nome, boolean ativo) {

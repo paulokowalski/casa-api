@@ -87,6 +87,16 @@ public class HistoricoDePrecosRepository {
         return faixas;
     }
 
+    public Optional<BigDecimal> media(long produtoId, ZonedDateTime desde, ZonedDateTime antesDe, int minimoDeBuscas) {
+        return jdbc.queryForList("""
+                SELECT ROUND(AVG(preco), 2) FROM (
+                    SELECT MIN(preco) AS preco FROM precos.preco
+                    WHERE produto_id = :produto AND consultado_em >= :desde AND consultado_em < :antesDe
+                    GROUP BY consultado_em) rodada
+                HAVING COUNT(*) >= :minimo""", Map.of("produto", produtoId, "desde", desde.toOffsetDateTime(),
+                "antesDe", antesDe.toOffsetDateTime(), "minimo", minimoDeBuscas), BigDecimal.class).stream().findFirst();
+    }
+
     private Map<Long, List<Oferta>> fontesDaUltimaRodada() {
         Map<Long, List<Oferta>> r = new HashMap<>();
         jdbc.query("""

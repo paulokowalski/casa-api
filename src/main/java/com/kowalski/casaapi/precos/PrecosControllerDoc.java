@@ -20,7 +20,7 @@ interface PrecosControllerDoc {
     @Operation(summary = "Produtos e histórico de preços",
             description = "Produtos (ativos e pausados) com o último e o menor preço, se o último ainda vale como preço "
                     + "de agora (`recente`), a média de 30 dias (só com `minimoDaMedia` buscas ou mais), quantas vezes "
-                    + "seguidas o robô não achou nada (`falhasSeguidas`), os pontos do "
+                    + "seguidas o robô não achou nada (`falhasSeguidas`), a vigia depois da compra (`vigia`), os pontos do "
                     + "gráfico no período pedido (até 31 dias, um por busca; acima disso ou 0 = tudo, o menor de cada dia) "
                     + "e os alertas enviados.")
     @ApiResponse(responseCode = "200", description = "Produtos e histórico")
@@ -32,7 +32,8 @@ interface PrecosControllerDoc {
     @ApiResponse(responseCode = "400", description = "Dados inválidos ou nome repetido")
     ProdutoResponse criar(@Valid ProdutoInput dados);
 
-    @Operation(summary = "Editar ou pausar um produto", description = "Substitui o cadastro (use `ativo: false` para pausar). "
+    @Operation(summary = "Editar ou pausar um produto", description = "Substitui o cadastro (use `ativo: false` para pausar, o que "
+            + "encerra a vigia de um produto comprado). "
             + "Mudar o termo, as palavras ou o preço mínimo faz o robô buscar de novo em até 1 minuto, e um preço bom já "
             + "avisado pode ser avisado outra vez.")
     @ApiResponse(responseCode = "200", description = "Produto atualizado")
@@ -40,7 +41,8 @@ interface PrecosControllerDoc {
     @ApiResponse(responseCode = "404", description = "Produto não encontrado")
     ProdutoResponse atualizar(long id, @Valid ProdutoInput dados);
 
-    @Operation(summary = "Pausar ou retomar um produto", description = "Só mexe na pausa; o resto do cadastro fica como está.")
+    @Operation(summary = "Pausar ou retomar um produto", description = "Só mexe na pausa; o resto do cadastro fica como está. "
+            + "Pausar encerra a vigia de um produto comprado.")
     @ApiResponse(responseCode = "200", description = "Produto pausado ou retomado")
     @ApiResponse(responseCode = "400", description = "Faltou dizer se o produto fica ativo")
     @ApiResponse(responseCode = "404", description = "Produto não encontrado")
@@ -65,8 +67,36 @@ interface PrecosControllerDoc {
     @ApiResponse(responseCode = "404", description = "Produto não encontrado")
     PrecosApagados proibirPalavra(long id, @Valid PalavraProibidaInput dados);
 
-    @Operation(summary = "Excluir um produto", description = "O robô para de buscar e o histórico de preços e alertas é apagado.")
+    @Operation(summary = "Excluir um produto", description = "O robô para de buscar e o histórico de preços e alertas "
+            + "é apagado. As compras registradas continuam, sem vigia.")
     @ApiResponse(responseCode = "204", description = "Produto excluído")
     @ApiResponse(responseCode = "404", description = "Produto não encontrado")
     void remover(long id);
+
+    @Operation(summary = "Produtos comprados", description = "Da compra mais nova para a mais antiga, com a média de 30 dias "
+            + "no dia da compra. A compra continua aqui se o produto for excluído.")
+    @ApiResponse(responseCode = "200", description = "Compras (vazio = nenhuma)")
+    @ApiResponse(responseCode = "503", description = "Postgres indisponível")
+    List<CompraDeProduto> compras();
+
+    @Operation(summary = "Comprei: registrar a compra de um produto",
+            description = "Pausa o produto. Com `vigiar`, ele continua ativo (ou volta a ficar) por 7 dias, contados da compra, "
+                    + "e no fim do prazo a API pausa. Cada produto tem no máximo uma vigia: a da última compra registrada.")
+    @ApiResponse(responseCode = "201", description = "Compra registrada")
+    @ApiResponse(responseCode = "400", description = "Valor ou data inválidos, ou vigia de uma compra de mais de 7 dias")
+    @ApiResponse(responseCode = "404", description = "Produto não encontrado")
+    CompraDeProduto registrarCompra(@Valid NovaCompraDeProdutoInput dados);
+
+    @Operation(summary = "Editar uma compra", description = "Mudar o dia refaz a média da época e o prazo da vigia; se o prazo "
+            + "novo já passou, o produto é pausado na hora.")
+    @ApiResponse(responseCode = "200", description = "Compra atualizada")
+    @ApiResponse(responseCode = "400", description = "Valor ou data inválidos")
+    @ApiResponse(responseCode = "404", description = "Compra não encontrada")
+    CompraDeProduto atualizarCompra(long id, @Valid CompraDeProdutoInput dados);
+
+    @Operation(summary = "Desfazer uma compra", description = "Apaga o registro e encerra a vigia. O produto fica como está: "
+            + "pausado continua pausado.")
+    @ApiResponse(responseCode = "204", description = "Compra desfeita")
+    @ApiResponse(responseCode = "404", description = "Compra não encontrada")
+    void desfazerCompra(long id);
 }
