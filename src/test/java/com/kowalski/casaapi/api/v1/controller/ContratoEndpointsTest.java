@@ -21,6 +21,8 @@ import com.kowalski.casaapi.internet.*;
 import com.kowalski.casaapi.passagens.*;
 import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
 import com.kowalski.casaapi.precos.PrecosDtos.PrecosApagados;
+import com.kowalski.casaapi.precos.CompraDeProduto;
+import com.kowalski.casaapi.precos.ComprasDeProdutoService;
 import com.kowalski.casaapi.precos.PrecosService;
 import com.kowalski.casaapi.renda.*;
 import com.kowalski.casaapi.ventilacao.*;
@@ -103,6 +105,7 @@ class ContratoEndpointsTest {
     @MockitoBean RotasPassagemService rotasPassagemService;
     @MockitoBean ComprasDePassagemService comprasDePassagemService;
     @MockitoBean PrecosService precosService;
+    @MockitoBean ComprasDeProdutoService comprasDeProdutoService;
     @MockitoBean com.kowalski.casaapi.veiculo.VeiculoService veiculoService;
     @MockitoBean com.kowalski.casaapi.veiculo.CuidadoService cuidadoService;
     @MockitoBean com.kowalski.casaapi.crescimento.familia.FamiliaService familiaService;
@@ -1582,6 +1585,68 @@ class ContratoEndpointsTest {
             when(precosService.proibirPalavra(7L, "console")).thenThrow(new RegraDeNegocioException("faz parte da busca"));
             mvc.perform(post("/v1/precos/produtos/7/palavras-proibidas").contentType(JSON).content("{\"palavra\":\"console\"}"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("faz parte da busca"));
+        }
+
+        private static final String COMPRA = """
+                {"valorPago":1234.50,"loja":"Loja Teste","compradoEm":"2026-12-20"}""";
+
+        private static CompraDeProduto comprado() {
+            return new CompraDeProduto(40, 7L, "Produto Teste", "Loja Teste", new BigDecimal("1234.5"), new BigDecimal("1500.25"),
+                    LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 27));
+        }
+
+        @Test
+        void comprasTrazemAMediaDaEpocaEOPrazoDaVigia() throws Exception {
+            when(comprasDeProdutoService.listar()).thenReturn(List.of(comprado()));
+            mvc.perform(get("/v1/precos/compras")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].id").value(40)).andExpect(jsonPath("$[0].produtoId").value(7))
+                    .andExpect(jsonPath("$[0].produto").value("Produto Teste")).andExpect(jsonPath("$[0].loja").value("Loja Teste"))
+                    .andExpect(jsonPath("$[0].valorPago").value(1234.5)).andExpect(jsonPath("$[0].mediaDaEpoca").value(1500.25))
+                    .andExpect(jsonPath("$[0].compradoEm").value("2026-12-20"))
+                    .andExpect(jsonPath("$[0].vigiarAte").value("2026-12-27"));
+
+            when(comprasDeProdutoService.listar()).thenThrow(new ServicoIndisponivelException("Compras indisponíveis", null));
+            mvc.perform(get("/v1/precos/compras")).andExpect(status().isServiceUnavailable());
+        }
+
+        @Test
+        void registrarEditarEDesfazerCompra() throws Exception {
+            when(comprasDeProdutoService.registrar(any())).thenReturn(comprado());
+            mvc.perform(post("/v1/precos/compras").contentType(JSON)
+                            .content("{\"produtoId\":7,\"vigiar\":true,\"compra\":" + COMPRA + "}"))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(40));
+            verify(comprasDeProdutoService).registrar(argThat(n -> n.produtoId() == 7 && n.vigiar()
+                    && "Loja Teste".equals(n.compra().loja()) && n.compra().compradoEm().equals(LocalDate.of(2026, 12, 20))));
+
+            mvc.perform(put("/v1/precos/compras/40").contentType(JSON).content(COMPRA)).andExpect(status().isOk());
+            verify(comprasDeProdutoService).atualizar(eq(40L), argThat(c -> c.valorPago().compareTo(new BigDecimal("1234.5")) == 0));
+
+            mvc.perform(delete("/v1/precos/compras/40")).andExpect(status().isNoContent());
+            verify(comprasDeProdutoService).desfazer(40L);
+        }
+
+        @Test
+        void compraDesconhecidaDevolve404() throws Exception {
+            var naoAchada = new RecursoNaoEncontradoException("Compra 9 não encontrada");
+            doThrow(naoAchada).when(comprasDeProdutoService).desfazer(9L);
+            when(comprasDeProdutoService.atualizar(eq(9L), any())).thenThrow(naoAchada);
+            mvc.perform(delete("/v1/precos/compras/9")).andExpect(status().isNotFound());
+            mvc.perform(put("/v1/precos/compras/9").contentType(JSON).content(COMPRA)).andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.mensagem").value("Compra 9 não encontrada"));
+        }
+
+        @Test
+        void compraInvalidaDa400SemChamarOServico() throws Exception {
+            String valor = "O valor pago deve ficar entre 0,01 e 1.000.000, com até 2 casas";
+            for (var caso : Map.of(
+                    "{\"produtoId\":7}", "Informe a compra",
+                    "{\"compra\":" + COMPRA + "}", "Informe o produto",
+                    "{\"produtoId\":7,\"compra\":" + COMPRA.replace("1234.50", "0") + "}", valor).entrySet())
+                mvc.perform(post("/v1/precos/compras").contentType(JSON).content(caso.getKey()))
+                        .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value(caso.getValue()));
+            mvc.perform(put("/v1/precos/compras/40").contentType(JSON).content(COMPRA.replace("1234.50", "-1")))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value(valor));
+            verifyNoInteractions(comprasDeProdutoService);
         }
 
         @Test

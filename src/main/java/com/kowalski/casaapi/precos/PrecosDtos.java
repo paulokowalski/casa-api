@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -58,16 +59,24 @@ public final class PrecosDtos {
                                   @Schema(description = "Vezes seguidas em que o robô procurou e não achou",
                                           example = "0") int falhasSeguidas,
                                   @Schema(description = "Vazio = nenhum preço guardado") Resumo resumo,
-                                  @Schema(description = "Pontos do período pedido") List<Ponto> pontos) {
+                                  @Schema(description = "Pontos do período pedido") List<Ponto> pontos,
+                                  @Schema(description = "Comprado e ainda vigiado, só no painel. Vazio = sem vigia")
+                                  Vigia vigia) {
 
         static ProdutoResponse semHistorico(ProdutoMonitorado p) {
-            return de(p, 0, null, List.of());
+            return de(p, 0, null, List.of(), null);
         }
 
-        static ProdutoResponse de(ProdutoMonitorado p, int falhasSeguidas, Resumo resumo, List<Ponto> pontos) {
+        static ProdutoResponse de(ProdutoMonitorado p, int falhasSeguidas, Resumo resumo, List<Ponto> pontos, Vigia vigia) {
             return new ProdutoResponse(p.getId(), p.getNome(), p.isAtivo(), p.getTermoBusca(), p.getDeveConter(),
-                    p.getNaoConter(), p.getPrecoAlvo(), p.getPrecoMinimo(), p.getQuedaPct(), falhasSeguidas, resumo, pontos);
+                    p.getNaoConter(), p.getPrecoAlvo(), p.getPrecoMinimo(), p.getQuedaPct(), falhasSeguidas, resumo, pontos,
+                    vigia);
         }
+    }
+
+    @Schema(description = "Produto comprado que continua sendo buscado até o fim do prazo; depois a API pausa")
+    public record Vigia(@Schema(example = "1234.50") BigDecimal valorPago,
+                        @Schema(description = "Último dia da vigia", example = "2026-12-27") LocalDate ate) {
     }
 
     @Schema(description = "Último e menor preço, maior e total de buscas de todo o histórico; média dos últimos 30 dias. "

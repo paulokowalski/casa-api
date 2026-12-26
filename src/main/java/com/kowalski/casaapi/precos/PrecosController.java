@@ -28,6 +28,7 @@ import java.util.List;
 public class PrecosController implements PrecosControllerDoc {
 
     private final PrecosService service;
+    private final ComprasDeProdutoService compras;
 
     @Override
     @GetMapping
@@ -71,5 +72,31 @@ public class PrecosController implements PrecosControllerDoc {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remover(@PathVariable long id) {
         service.remover(id);
+    }
+
+    @Override
+    @GetMapping("/compras")
+    public List<CompraDeProduto> compras() {
+        return compras.listar();
+    }
+
+    @Override
+    @PostMapping(path = "/compras", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public CompraDeProduto registrarCompra(@RequestBody NovaCompraDeProdutoInput dados) {
+        return compras.registrar(dados);
+    }
+
+    @Override
+    @PutMapping(path = "/compras/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public CompraDeProduto atualizarCompra(@PathVariable long id, @RequestBody CompraDeProdutoInput dados) {
+        return compras.atualizar(id, dados);
+    }
+
+    @Override
+    @DeleteMapping("/compras/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void desfazerCompra(@PathVariable long id) {
+        compras.desfazer(id);
     }
 }

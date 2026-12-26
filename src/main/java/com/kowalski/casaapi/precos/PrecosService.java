@@ -14,6 +14,7 @@ import com.kowalski.casaapi.precos.PrecosDtos.PrecosApagados;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoResponse;
 import com.kowalski.casaapi.precos.PrecosDtos.Resumo;
+import com.kowalski.casaapi.precos.PrecosDtos.Vigia;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,7 @@ public class PrecosService {
 
     private final ProdutoMonitoradoRepository produtos;
     private final HistoricoDePrecosRepository historico;
+    private final CompraDeProdutoRepository compras;
     private final Clock relogio;
 
     public PainelPrecos painel(int diasPedidos) {
@@ -56,10 +58,12 @@ public class PrecosService {
             Map<Long, FaixaDePrecos> trintaDias = faixasDosUltimos(DIAS_DA_RESPOSTA);
             Map<Long, FaixaDePrecos> noventaDias = faixasDosUltimos(DIAS_DA_SUGESTAO_DE_ALVO);
             var pontos = historico.pontos(dias, porBusca);
+            Map<Long, Vigia> vigias = compras.vigias(LocalDate.now(relogio));
             List<ProdutoResponse> lista = produtos.findAllByOrderByAtivoDescNomeAsc().stream()
                     .map(p -> ProdutoResponse.de(p, falhas.getOrDefault(p.getId(), 0),
                             resumo(numeros.get(p.getId()), validoDesde, trintaDias.get(p.getId()),
-                                    noventaDias.get(p.getId())), pontos.getOrDefault(p.getId(), List.of())))
+                                    noventaDias.get(p.getId())), pontos.getOrDefault(p.getId(), List.of()),
+                            vigias.get(p.getId())))
                     .toList();
             return new PainelPrecos(robo.map(Robo::sincronizadoEm).orElse(null),
                     robo.map(Robo::intervaloHoras).orElse(null),
@@ -83,18 +87,22 @@ public class PrecosService {
         garantirNomeLivre(dados.nome(), id);
         if (!produto.buscaIgualA(dados)) historico.esquecerEstado(id);
         produto.atualizar(dados, Instant.now(relogio));
+        if (!produto.isAtivo()) compras.encerrarVigia(id);
         return ProdutoResponse.semHistorico(produto);
     }
 
     @Transactional
     public void remover(long id) {
-        produtos.delete(buscar(id));
+        var produto = buscar(id);
+        compras.encerrarVigia(id);
+        produtos.delete(produto);
     }
 
     @Transactional
     public ProdutoResponse definirAtivo(long id, boolean ativo) {
         var produto = buscar(id);
         produto.definirAtivo(ativo, Instant.now(relogio));
+        if (!ativo) compras.encerrarVigia(id);
         return ProdutoResponse.semHistorico(produto);
     }
 

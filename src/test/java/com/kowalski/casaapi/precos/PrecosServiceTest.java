@@ -10,6 +10,7 @@ import com.kowalski.casaapi.precos.PrecosDtos.FaixaDePrecos;
 import com.kowalski.casaapi.precos.PrecosDtos.Oferta;
 import com.kowalski.casaapi.precos.PrecosDtos.PalavraDoAnuncio;
 import com.kowalski.casaapi.precos.PrecosDtos.ProdutoInput;
+import com.kowalski.casaapi.precos.PrecosDtos.Vigia;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 
@@ -17,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -33,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,7 +45,8 @@ class PrecosServiceTest {
 
     private final ProdutoMonitoradoRepository produtos = mock(ProdutoMonitoradoRepository.class);
     private final HistoricoDePrecosRepository historico = mock(HistoricoDePrecosRepository.class);
-    private final PrecosService service = new PrecosService(produtos, historico, Clock.fixed(AGORA, ZoneOffset.UTC));
+    private final CompraDeProdutoRepository compras = mock(CompraDeProdutoRepository.class);
+    private final PrecosService service = new PrecosService(produtos, historico, compras, Clock.fixed(AGORA, ZoneOffset.UTC));
 
     private void historicoVazio() {
         when(historico.robo()).thenReturn(Optional.empty());
@@ -225,7 +229,7 @@ class PrecosServiceTest {
     void cadaProdutoTrazAFaixaDosUltimos30EDos90DiasContandoHojeQualquerQueSejaOPeriodoPedido() {
         historicoVazio();
         Instant dezDaNoiteDeTrintaDeNovembro = Instant.parse("2026-12-01T01:00:00Z");
-        var painelDeNoite = new PrecosService(produtos, historico, Clock.fixed(dezDaNoiteDeTrintaDeNovembro, FUSO_DA_CASA));
+        var painelDeNoite = new PrecosService(produtos, historico, compras, Clock.fixed(dezDaNoiteDeTrintaDeNovembro, FUSO_DA_CASA));
         when(produtos.findAllByOrderByAtivoDescNomeAsc()).thenReturn(List.of(
                 com(console(), "id", 1L), com(console(), "id", 2L), com(console(), "id", 3L)));
         when(historico.numeros()).thenReturn(Map.of(
@@ -275,6 +279,37 @@ class PrecosServiceTest {
         assertThat(produto.getAtualizadoEm()).isEqualTo(AGORA);
         assertThat(service.definirAtivo(3L, true).ativo()).isTrue();
         verify(historico, never()).esquecerEstado(anyLong());
+    }
+
+    @Test
+    void pausarOuExcluirEncerraAVigiaERetomarOuEditarOProdutoAtivoNao() {
+        consoleSalvo();
+        service.definirAtivo(3L, true);
+        service.atualizar(3L, dadosDoConsole("Console", "console x"));
+        verify(compras, never()).encerrarVigia(anyLong());
+
+        service.definirAtivo(3L, false);
+        verify(compras, times(1)).encerrarVigia(3L);
+
+        service.atualizar(3L, new ProdutoInput("Console", false, "console x", null, null, null, null, null));
+        verify(compras, times(2)).encerrarVigia(3L);
+
+        service.remover(3L);
+        verify(compras, times(3)).encerrarVigia(3L);
+    }
+
+    @Test
+    void painelTrazAVigiaSoDoProdutoCompradoPeloDiaDeBrasilia() {
+        historicoVazio();
+        var dezDaNoite = Instant.parse("2026-12-01T01:00:00Z");
+        var vigia = new Vigia(new BigDecimal("1234.50"), LocalDate.of(2026, 11, 30));
+        when(compras.vigias(LocalDate.of(2026, 11, 30))).thenReturn(Map.of(2L, vigia));
+        when(produtos.findAllByOrderByAtivoDescNomeAsc()).thenReturn(List.of(com(console(), "id", 1L), com(console(), "id", 2L)));
+
+        var painel = new PrecosService(produtos, historico, compras, Clock.fixed(dezDaNoite, FUSO_DA_CASA)).painel(30);
+
+        assertThat(painel.produtos().get(0).vigia()).isNull();
+        assertThat(painel.produtos().get(1).vigia()).isEqualTo(vigia);
     }
 
     private void anunciosGuardados() {
