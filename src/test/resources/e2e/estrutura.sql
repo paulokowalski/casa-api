@@ -359,6 +359,7 @@ CREATE TABLE public.pessoa (
     orcamento_cartao numeric(12,2),
     telegram_chat_id character varying(32),
     tarifa_energia numeric(6,4),
+    versao_sessao integer DEFAULT 0 NOT NULL,
     CONSTRAINT pessoa_tarifa_energia_positiva CHECK ((tarifa_energia > (0)::numeric)),
     CONSTRAINT pessoa_orcamento_cartao_positivo CHECK ((orcamento_cartao > (0)::numeric)),
     CONSTRAINT pessoa_renda_positiva CHECK ((renda > (0)::numeric)),

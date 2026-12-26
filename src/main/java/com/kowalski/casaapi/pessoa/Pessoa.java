@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 
 @Entity
 @Getter
@@ -17,6 +18,7 @@ public class Pessoa {
     private static final BigDecimal TARIFA_MAXIMA = new BigDecimal("100");
 
     public static final int TAMANHO_MINIMO_SENHA = 8;
+    private static final int MAXIMO_DE_BYTES_DA_SENHA = 72;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,6 +50,9 @@ public class Pessoa {
 
     @Column(name = "tarifa_energia", precision = 6, scale = 4)
     private BigDecimal tarifaEnergia;
+
+    @Column(name = "versao_sessao", nullable = false)
+    private int versaoSessao;
 
     public void definirPapel(Papel novo) {
         Regra.exigirInformado(novo, "O papel é obrigatório");
@@ -111,6 +116,9 @@ public class Pessoa {
     public void definirSenha(String novaSenha, PasswordEncoder encoder) {
         Regra.exigir(novaSenha != null && novaSenha.length() >= TAMANHO_MINIMO_SENHA,
                 "A senha precisa ter pelo menos " + TAMANHO_MINIMO_SENHA + " caracteres.");
+        Regra.exigir(novaSenha.getBytes(StandardCharsets.UTF_8).length <= MAXIMO_DE_BYTES_DA_SENHA,
+                "A senha pode ter até " + MAXIMO_DE_BYTES_DA_SENHA + " caracteres (acento conta por dois).");
         this.senhaHash = encoder.encode(novaSenha);
+        this.versaoSessao++;
     }
 }

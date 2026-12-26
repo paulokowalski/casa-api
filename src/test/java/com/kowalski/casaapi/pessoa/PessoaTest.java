@@ -5,8 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -95,5 +97,19 @@ class PessoaTest {
                 .isInstanceOf(RegraDeNegocioException.class)
                 .hasMessage("A tarifa é o valor de 1 kWh em reais (ex.: 0,95)");
         assertThat(pessoa.getTarifaEnergia()).isEqualByComparingTo("0.95");
+    }
+
+    @Test
+    void senhaAceitaAte72BytesEAcentoContaPorDois() {
+        PasswordEncoder encoder = new BCryptPasswordEncoder(4);
+        Pessoa pessoa = new Pessoa();
+
+        pessoa.definirSenha("a".repeat(72), encoder);
+        assertThat(pessoa.getVersaoSessao()).isEqualTo(1);
+        for (String longa : List.of("a".repeat(73), "\u00e1".repeat(37))) {
+            assertThatThrownBy(() -> pessoa.definirSenha(longa, encoder)).isInstanceOf(RegraDeNegocioException.class)
+                    .hasMessage("A senha pode ter até 72 caracteres (acento conta por dois).");
+        }
+        assertThat(pessoa.getVersaoSessao()).isEqualTo(1);
     }
 }

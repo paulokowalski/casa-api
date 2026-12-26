@@ -39,10 +39,12 @@ public class PessoaService {
 
     @Transactional
     public PessoaResponse atualizar(Long id, PessoaInput input) {
-        Pessoa pessoa = buscar(id);
+        Pessoa pessoa = buscarParaAlterar(id);
         if (ehVoceMesmo(pessoa)) {
             Regra.exigir(input.papel() == null || input.papel() == Papel.ADMIN,
                     "Você não pode remover o seu próprio acesso de admin.");
+            Regra.exigir(input.senha() == null || input.senha().isEmpty(),
+                    "Para mudar a sua senha, use Trocar minha senha, no menu das suas iniciais.");
             Regra.exigir(input.ativo() == null || input.ativo(), "Você não pode desativar a si mesmo.");
         }
         aplicar(pessoa, input);
@@ -51,7 +53,7 @@ public class PessoaService {
 
     @Transactional
     public void excluir(Long id) {
-        Pessoa pessoa = buscar(id);
+        Pessoa pessoa = buscarParaAlterar(id);
         Regra.exigir(!ehVoceMesmo(pessoa), "Você não pode excluir a si mesmo.");
         pessoaRepository.delete(pessoa);
     }
@@ -92,14 +94,14 @@ public class PessoaService {
 
     @Transactional
     public Pessoa definirTelegram(Long id, String telegramChatId) {
-        Pessoa p = referencia(id);
+        Pessoa p = buscarParaAlterar(id);
         p.definirTelegram(telegramChatId);
         return p;
     }
 
     @Transactional
     public Pessoa definirTarifaEnergia(Long id, BigDecimal reaisPorKwh) {
-        Pessoa p = referencia(id);
+        Pessoa p = buscarParaAlterar(id);
         p.definirTarifaEnergia(reaisPorKwh);
         return p;
     }
@@ -114,13 +116,18 @@ public class PessoaService {
         return pessoaRepository.findById(id);
     }
 
+    @Transactional
+    public Optional<Pessoa> paraAlterar(Long id) {
+        return pessoaRepository.buscarParaAlterar(id);
+    }
+
     @Transactional(readOnly = true)
     public List<Pessoa> porIds(Collection<Long> ids) {
         return pessoaRepository.findAllById(ids);
     }
 
-    private Pessoa buscar(Long id) {
-        return pessoaRepository.findById(id).orElseThrow(() -> new RecursoNaoEncontradoException("Pessoa não encontrada"));
+    private Pessoa buscarParaAlterar(Long id) {
+        return pessoaRepository.buscarParaAlterar(id).orElseThrow(() -> new RecursoNaoEncontradoException("Pessoa não encontrada"));
     }
 
     private boolean ehVoceMesmo(Pessoa pessoa) {

@@ -156,6 +156,7 @@ num comando que o usuário roda (a API não roda migrations ao subir; veja "Apli
 | `V38__gastos_dos_cuidados.sql` | Gastos dos cuidados e manual do carro: cria `monitoramento.veiculo_cuidado_feito` (uma linha por vez em que o cuidado foi feito, com a data e o valor opcional), apagada junto com o cuidado, e copia o `feito_em` de cada cuidado sem valor; a coluna `veiculo_cuidado.feito_em` fica sem uso. Acrescenta `veiculo.manual_url` (link do manual, só http ou https). Só acrescenta: **antes** do deploy da API |
 | `V39__sistema_solar.sql` | Retorno do sistema solar: cria `public.sistema_solar`, uma linha só (`id = 1`) com o custo do sistema (maior que zero) e a data da instalação, os dois opcionais. Só acrescenta: **antes** do deploy da API |
 | `V40__compromisso_data_pulada.sql` | Pular uma data do que se repete na Agenda: cria `public.compromisso_data_pulada` (o compromisso e a data pulada), apagada junto com o compromisso. Só acrescenta: **antes** do deploy da API |
+| `V41__versao_da_sessao.sql` | Trocar a senha encerra as sessões abertas: `pessoa.versao_sessao`, que sobe a cada senha nova e vai no token. Só acrescenta: **antes** do deploy da API |
 | `db/crescimento/V1__estrutura.sql` | Schema `crescimento` do módulo de crescimento das crianças (pasta própria, ver abaixo) |
 | `db/crescimento/V2__diario_e_album.sql` | Diário e álbum do módulo crescimento (`registro`, fotos ligadas a registros) |
 | `db/crescimento/V3__marcos_e_vacinas.sql` | Marcos atingidos e vacinas aplicadas do módulo crescimento |
@@ -491,7 +492,9 @@ do `backup-servidor.sh`; manter a antiga por alguns dias antes de apagar.
   15 minutos, e 20 senhas erradas vindas do mesmo endereço bloqueiam esse endereço por 15 minutos (resposta 429,
   com aviso no log). O endereço é o do cliente: a API só aceita o `X-Forwarded-For` vindo da rede interna do Docker
   (o nginx do front); quem chama a porta 8080 direto não consegue trocá-lo. E-mail e senha têm no máximo 254 e 128
-  caracteres.
+  caracteres. A senha nova que o admin define libera na hora o e-mail bloqueado.
+- **Senha nova:** cada pessoa troca a sua em `POST /v1/auth/senha`, e o admin define a dos outros no cadastro. As duas
+  formas encerram as sessões abertas daquela pessoa; quem troca a própria recebe um token novo e continua dentro.
 - **Papéis:**
   - `ADMIN` vê e altera dados de qualquer pessoa, é o único que cria, altera e exclui pessoas e o único
     que acessa o monitoramento do servidor (`/v1/servidor/**`).
@@ -525,6 +528,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 |---|---|---|
 | Autenticação | `POST /v1/auth/login` | Login (público); devolve token e usuário |
 | | `GET /v1/auth/me` | Usuário logado |
+| | `POST /v1/auth/senha` | Troca a própria senha (`{"senhaAtual", "novaSenha"}`, a nova de 8 a 72 caracteres), encerra as outras sessões da pessoa e devolve um token novo. Senha atual errada: 400, e conta no mesmo limite de tentativas do login |
 | Agenda | `GET /v1/agenda?de&ate` | Agenda do usuário logado no período (até 400 dias): compromissos marcados, vencimentos das contas, fatura do cartão e consultas, vacinas e mêsversários das crianças das famílias dele; para `ADMIN`, também os cuidados dos carros |
 | | `POST /v1/agenda/compromissos` · `GET/PUT/DELETE /v1/agenda/compromissos/{id}` | Compromissos (título, data, hora, local, observação e alerta: `NENHUM`, `NA_HORA`, `UMA_HORA_ANTES`, `NO_DIA` às 8h ou 1 h antes se o compromisso for antes das 9h, `NA_VESPERA` às 19h) |
 | | `DELETE /v1/agenda/compromissos/{id}/datas/{data}` | Pula uma data do compromisso que se repete (400 se a data não é da repetição); pular a última que resta exclui o compromisso |
@@ -683,6 +687,18 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.21.0 — 26/12/2026
+
+Cada pessoa pode trocar a própria senha, e toda senha nova encerra as sessões abertas nos outros aparelhos.
+
+- Endpoint `POST /v1/auth/senha` para trocar a própria senha: confere a senha atual, exige uma nova diferente e devolve um token novo para o aparelho que fez a troca; senha atual errada conta no mesmo limite de tentativas do login.
+- Encerramento de todas as sessões da pessoa quando a senha muda, pela própria pessoa ou pelo admin; os tokens emitidos antes desta versão continuam valendo até expirar ou até a primeira troca de senha.
+- Bloqueio por senhas erradas agora informa quantos minutos faltam, e uma senha nova definida pelo admin libera na hora o e-mail bloqueado (o bloqueio por endereço continua).
+- Limite máximo de 72 caracteres para senhas novas (acento conta por dois), além do mínimo de 8.
+- Alterada a edição de pessoas (`PUT /v1/pessoas/{id}`): o admin não muda mais a própria senha por ela, só por `POST /v1/auth/senha`.
+- Corrigido o risco de uma alteração simultânea no cadastro, como a do Telegram ou da tarifa de energia, desfazer a troca de senha.
+- Migração de banco `V41__versao_da_sessao.sql`, a aplicar no servidor: cria a coluna `versao_sessao` na tabela `pessoa`, com valor padrão 0.
 
 ### 12.20.1 — 26/12/2026
 

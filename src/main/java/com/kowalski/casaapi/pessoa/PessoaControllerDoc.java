@@ -15,13 +15,14 @@ interface PessoaControllerDoc {
 
     @Operation(summary = "Cadastrar pessoa (ADMIN)",
             description = "Nome e e-mail são obrigatórios e o e-mail não pode repetir. "
-                    + "Com `senha` (mínimo 8 caracteres), a pessoa passa a poder entrar.")
+                    + "Com `senha` (de 8 a 72 caracteres), a pessoa passa a poder entrar.")
     @ApiResponse(responseCode = "201", description = "Pessoa cadastrada")
     PessoaResponse criar(@Valid PessoaInput input);
 
     @Operation(summary = "Alterar pessoa (ADMIN)",
             description = "`senha` vazia mantém a atual; `papel` e `ativo` nulos não mudam. "
-                    + "O admin não pode tirar o próprio papel de admin nem se desativar.")
+                    + "Senha nova encerra as sessões da pessoa. O admin não pode tirar o próprio papel de admin, "
+                    + "se desativar nem mudar por aqui a própria senha (ver /v1/auth/senha).")
     @ApiResponse(responseCode = "200", description = "Pessoa alterada")
     @ApiResponse(responseCode = "404", description = "Pessoa não encontrada")
     PessoaResponse atualizar(@Parameter(description = "Id da pessoa", example = "1") Long id, @Valid PessoaInput input);
