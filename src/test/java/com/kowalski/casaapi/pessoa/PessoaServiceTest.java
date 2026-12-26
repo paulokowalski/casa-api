@@ -307,6 +307,20 @@ class PessoaServiceTest {
     }
 
     @Test
+    void estaAtivaSoQuemExisteENaoFoiBloqueado() {
+        Pessoa ativa = new Pessoa();
+        Pessoa bloqueada = new Pessoa();
+        bloqueada.desativar();
+        when(repository.findById(1L)).thenReturn(Optional.of(ativa));
+        when(repository.findById(2L)).thenReturn(Optional.of(bloqueada));
+        when(repository.findById(3L)).thenReturn(Optional.empty());
+
+        assertThat(service.estaAtiva(1L)).isTrue();
+        assertThat(service.estaAtiva(2L)).isFalse();
+        assertThat(service.estaAtiva(3L)).isFalse();
+    }
+
+    @Test
     void porEmailIgnoraEspacos() {
         Pessoa ana = Login.pessoa(Login.ANA_ID, "ANA");
         when(repository.findByEmailIgnoreCase("ana@x.com")).thenReturn(Optional.of(ana));

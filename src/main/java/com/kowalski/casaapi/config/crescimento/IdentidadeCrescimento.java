@@ -1,6 +1,5 @@
 package com.kowalski.casaapi.config.crescimento;
 
-import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
 import com.kowalski.casaapi.crescimento.identidade.DiretorioUsuarios;
@@ -33,7 +32,7 @@ public class IdentidadeCrescimento implements UsuarioAtual, DiretorioUsuarios {
 
     @Override
     public boolean existe(long id) {
-        return pessoas.porId(id).map(Pessoa::isAtivo).orElse(false);
+        return pessoas.estaAtiva(id);
     }
 
     static String nomeBonito(String nome) {

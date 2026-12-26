@@ -382,6 +382,8 @@ em `google_conta`. A cada 10 minutos (`SincronizacaoGoogle`), de 31 dias atrás 
   Os eventos vão sem lembrete do Google (o alerta é o do Telegram).
 
 Desconectar apaga a agenda "Casa" do Google, revoga o acesso e esquece os eventos trazidos.
+Pessoa com o acesso bloqueado não sincroniza: a ligação e o que já está nas duas agendas ficam como estavam, e a
+sincronização volta sozinha quando ela é desbloqueada.
 
 ## Crescimento das crianças
 
@@ -688,6 +690,15 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.22.1 — 26/12/2026
+
+A agenda do Google de quem está com o acesso bloqueado deixa de ser sincronizada e volta a sincronizar quando a pessoa é desbloqueada.
+
+- Corrigida a sincronização com o Google Agenda: pessoas bloqueadas são puladas, sem acessar a conta Google delas nem apagar os eventos já importados, e as demais seguem sincronizando normalmente
+- Retomada da sincronização após o desbloqueio, sem precisar conectar a conta Google de novo
+- Unificada em PessoaService a verificação de pessoa ativa, usada agora pela agenda e pelo Crescimento, sem mudança de comportamento no Crescimento
+- Testes novos para pessoa ativa, bloqueada e inexistente, para a sincronização com pessoa bloqueada e desbloqueada e para a identidade do Crescimento
 
 ### 12.22.0 — 26/12/2026
 
