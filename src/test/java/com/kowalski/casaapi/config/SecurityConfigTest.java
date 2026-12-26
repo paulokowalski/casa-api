@@ -118,10 +118,43 @@ class SecurityConfigTest {
     }
 
     @Test
+    void trocarASenhaEncerraOTokenAntigoEONovoFunciona() throws Exception {
+        String rota = "/v1/auth/senha";
+        Pessoa ana = pessoa(1L, "Ana", Papel.USUARIO, true);
+        com(ana, "email", "ana@exemplo.com");
+        com(ana, "senhaHash", passwordEncoder.encode("senha-certa"));
+        when(pessoaService.porId(1L)).thenReturn(Optional.of(ana));
+        when(pessoaService.paraAlterar(1L)).thenReturn(Optional.of(ana));
+        String certo = "{\"senhaAtual\":\"senha-certa\",\"novaSenha\":\"senha-nova-1\"}";
+
+        mvc.perform(post(rota).contentType(MediaType.APPLICATION_JSON).content(certo)).andExpect(status().isUnauthorized());
+        mvc.perform(post(rota).header("Authorization", bearer(1L)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"novaSenha\":\"senha-nova-1\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Informe a senha atual"));
+        mvc.perform(post(rota).header("Authorization", bearer(1L)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"senhaAtual\":\"senha-certa\",\"novaSenha\":\"\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("Informe a nova senha"));
+        mvc.perform(post(rota).header("Authorization", bearer(1L)).contentType(MediaType.APPLICATION_JSON)
+                .content(certo.replace("senha-certa", "e".repeat(128))))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensagem").value("A senha atual não confere."));
+        mvc.perform(post(rota).header("Authorization", bearer(1L)).contentType(MediaType.APPLICATION_JSON)
+                .content(certo.replace("senha-certa", "e".repeat(129))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensagem").value("A senha atual pode ter até 128 caracteres"));
+
+        String resposta = mvc.perform(post(rota).header("Authorization", bearer(1L)).contentType(MediaType.APPLICATION_JSON)
+                .content(certo)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        mvc.perform(get("/v1/auth/me").header("Authorization", bearer(1L))).andExpect(status().isUnauthorized());
+        String novo = resposta.replaceAll(".*\"token\":\"([^\"]+)\".*", "$1");
+        mvc.perform(get("/v1/auth/me").header("Authorization", "Bearer " + novo)).andExpect(status().isOk());
+    }
+
+    @Test
     void loginPelaApiDevolveTokenQueFunciona() throws Exception {
         Pessoa ana = pessoa(1L, "Ana", Papel.USUARIO, true);
         com(ana, "senhaHash", passwordEncoder.encode("senha-certa"));
-        when(pessoaService.porEmail("ana@exemplo.com")).thenReturn(Optional.of(ana));
+        when(pessoaService.porEmail("ANA@EXEMPLO.COM")).thenReturn(Optional.of(ana));
         when(pessoaService.porId(1L)).thenReturn(Optional.of(ana));
 
         mvc.perform(post("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)

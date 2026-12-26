@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class PessoaJwtConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
+    public static final String VERSAO_DA_SESSAO = "versao";
+
     private final PessoaService pessoaService;
 
     @Override
@@ -24,8 +26,13 @@ public class PessoaJwtConverter implements Converter<Jwt, AbstractAuthentication
             throw new BadCredentialsException("Token inválido");
         }
         return pessoaService.porId(id)
-                .filter(p -> p.isAtivo() && p.getSenhaHash() != null)
+                .filter(p -> p.isAtivo() && p.getSenhaHash() != null && p.getVersaoSessao() == versaoDaSessao(jwt))
                 .map(p -> new UsuarioAutenticado(p.getId(), p.getNome(), p.getPapel()))
                 .orElseThrow(() -> new BadCredentialsException("Acesso encerrado"));
+    }
+
+    private static int versaoDaSessao(Jwt jwt) {
+        Number versao = jwt.getClaim(VERSAO_DA_SESSAO);
+        return versao == null ? 0 : versao.intValue();
     }
 }

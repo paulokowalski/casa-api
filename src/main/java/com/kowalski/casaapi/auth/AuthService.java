@@ -1,5 +1,8 @@
 package com.kowalski.casaapi.auth;
 
+import com.kowalski.casaapi.comum.Regra;
+import com.kowalski.casaapi.comum.RegraDeNegocioException;
+import com.kowalski.casaapi.config.security.PessoaJwtConverter;
 import com.kowalski.casaapi.pessoa.Pessoa;
 import com.kowalski.casaapi.pessoa.PessoaService;
 import com.kowalski.casaapi.pessoa.UsuarioLogado;
@@ -19,10 +22,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 @Slf4j
 @Service
@@ -34,7 +40,6 @@ public class AuthService {
     static final int MAX_TAMANHO_EMAIL = 254;
     static final int MAX_TAMANHO_SENHA = 128;
     private static final String CREDENCIAIS_INVALIDAS = "E-mail ou senha incorretos.";
-    private static final String MUITAS_TENTATIVAS = "Muitas tentativas erradas. Tente de novo em 15 minutos.";
 
     private final PessoaService pessoaService;
     private final UsuarioLogado usuarioLogado;
@@ -44,7 +49,7 @@ public class AuthService {
     private final Clock clock;
     private final String hashSemPessoa;
 
-    private final Map<String, Tentativas> tentativas = new ConcurrentHashMap<>();
+    private final Map<Conta, Tentativas> tentativas = new ConcurrentHashMap<>();
     private final Map<String, Tentativas> tentativasPorOrigem = new ConcurrentHashMap<>();
 
     private record Tentativas(int erros, Instant ultimoErro, Instant bloqueadoAte) {
@@ -76,16 +81,13 @@ public class AuthService {
                 || email.length() > MAX_TAMANHO_EMAIL || senha.length() > MAX_TAMANHO_SENHA) {
             throw new BadCredentialsException(CREDENCIAIS_INVALIDAS);
         }
-        String chave = email.trim().toLowerCase(Locale.ROOT);
         Instant agora = clock.instant();
+        String emailNormalizado = normalizar(email);
+        Optional<Pessoa> cadastrada = pessoaService.porEmail(emailNormalizado);
+        Conta conta = new Conta(emailNormalizado, cadastrada.map(Pessoa::getVersaoSessao).orElse(0));
+        exigirDesbloqueado(conta, origem, agora);
 
-        Tentativas t = tentativas.get(chave);
-        Tentativas daOrigem = tentativasPorOrigem.get(origem);
-        if ((t != null && t.bloqueado(agora)) || (daOrigem != null && daOrigem.bloqueado(agora))) {
-            throw new LockedException(MUITAS_TENTATIVAS);
-        }
-
-        Pessoa pessoa = pessoaService.porEmail(email)
+        Pessoa pessoa = cadastrada
                 .filter(p -> p.isAtivo() && p.getSenhaHash() != null)
                 .orElse(null);
         String hash = pessoa == null ? hashSemPessoa : pessoa.getSenhaHash();
@@ -94,11 +96,14 @@ public class AuthService {
         }
 
         if (pessoa == null) {
-            registrarErro(chave, origem, agora);
+            registrarErro(conta, origem, agora);
             throw new BadCredentialsException(CREDENCIAIS_INVALIDAS);
         }
-        tentativas.remove(chave);
+        tentativas.remove(conta);
+        return novaSessao(pessoa, agora);
+    }
 
+    private LoginResponse novaSessao(Pessoa pessoa, Instant agora) {
         Instant expira = agora.plus(validade);
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("casa-api")
@@ -106,11 +111,49 @@ public class AuthService {
                 .issuedAt(agora)
                 .expiresAt(expira)
                 .claim("papel", pessoa.getPapel().name())
+                .claim(PessoaJwtConverter.VERSAO_DA_SESSAO, pessoa.getVersaoSessao())
                 .build();
         String token = jwtEncoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
 
         return new LoginResponse(token, expira, UsuarioResponse.de(pessoa));
+    }
+
+    @Transactional
+    public LoginResponse trocarSenha(String senhaAtual, String novaSenha, String origem) {
+        Pessoa pessoa = pessoaService.paraAlterar(usuarioLogado.atual().getPessoaId())
+                .orElseThrow(() -> new BadCredentialsException("Sessão inválida"));
+        Instant agora = clock.instant();
+        Conta conta = new Conta(normalizar(pessoa.getEmail()), pessoa.getVersaoSessao());
+        exigirDesbloqueado(conta, origem, agora);
+        if (!passwordEncoder.matches(senhaAtual, pessoa.getSenhaHash())) {
+            registrarErro(conta, origem, agora);
+            throw new RegraDeNegocioException("A senha atual não confere.");
+        }
+        Regra.exigir(!novaSenha.equals(senhaAtual), "A nova senha precisa ser diferente da atual.");
+        pessoa.definirSenha(novaSenha, passwordEncoder);
+        tentativas.remove(conta);
+        return novaSessao(pessoa, agora);
+    }
+
+    private record Conta(String email, int versaoSessao) {
+    }
+
+    private static String normalizar(String email) {
+        return email.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private void exigirDesbloqueado(Conta conta, String origem, Instant agora) {
+        Stream.of(Optional.ofNullable(tentativas.get(conta)), Optional.ofNullable(tentativasPorOrigem.get(origem)))
+                .flatMap(Optional::stream)
+                .filter(t -> t.bloqueado(agora))
+                .map(Tentativas::bloqueadoAte)
+                .max(Comparator.naturalOrder())
+                .ifPresent(ate -> {
+                    long minutos = Duration.between(agora, ate).plusSeconds(59).toMinutes();
+                    throw new LockedException("Muitas tentativas erradas. Tente de novo em "
+                            + (minutos <= 1 ? "1 minuto." : minutos + " minutos."));
+                });
     }
 
     @Transactional(readOnly = true)
@@ -120,10 +163,10 @@ public class AuthService {
                 .orElseThrow(() -> new BadCredentialsException("Sessão inválida"));
     }
 
-    private void registrarErro(String chave, String origem, Instant agora) {
+    private void registrarErro(Conta conta, String origem, Instant agora) {
         tentativas.values().removeIf(t -> t.vencida(agora));
         tentativasPorOrigem.values().removeIf(t -> t.vencida(agora));
-        contarErro(tentativas, chave, MAX_TENTATIVAS, agora);
+        contarErro(tentativas, conta, MAX_TENTATIVAS, agora);
         Tentativas daOrigem = contarErro(tentativasPorOrigem, origem, MAX_ERROS_POR_ORIGEM, agora);
         if (daOrigem.erros() == MAX_ERROS_POR_ORIGEM) {
             log.warn("Login bloqueado por {} minutos para a origem {} depois de {} senhas erradas",
@@ -131,7 +174,7 @@ public class AuthService {
         }
     }
 
-    private static Tentativas contarErro(Map<String, Tentativas> mapa, String chave, int limite, Instant agora) {
+    private static <C> Tentativas contarErro(Map<C, Tentativas> mapa, C chave, int limite, Instant agora) {
         return mapa.compute(chave, (k, atual) -> {
             int erros = (atual == null || atual.vencida(agora) || (atual.bloqueadoAte() != null && !atual.bloqueado(agora)))
                     ? 1 : atual.erros() + 1;

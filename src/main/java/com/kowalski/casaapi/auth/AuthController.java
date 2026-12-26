@@ -19,6 +19,12 @@ public class AuthController implements AuthControllerDoc {
     }
 
     @Override
+    @PostMapping("/senha")
+    public LoginResponse trocarSenha(@RequestBody TrocaDeSenhaInput input, HttpServletRequest requisicao) {
+        return authService.trocarSenha(input.senhaAtual(), input.novaSenha(), requisicao.getRemoteAddr());
+    }
+
+    @Override
     @GetMapping("/me")
     public UsuarioResponse me() {
         return authService.usuarioAtual();

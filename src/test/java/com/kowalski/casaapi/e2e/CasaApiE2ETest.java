@@ -6,6 +6,7 @@ import com.kowalski.casaapi.agenda.AlertasDaAgenda;
 import com.kowalski.casaapi.arcondicionado.Programacao;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoArRepository;
+import com.kowalski.casaapi.pessoa.PessoaService;
 import com.kowalski.casaapi.precos.ComprasDeProdutoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,6 +102,9 @@ class CasaApiE2ETest {
     ComprasDeProdutoService comprasDeProduto;
 
     @Autowired
+    PessoaService pessoas;
+
+    @Autowired
     AlertaEnviadoRepository alertasEnviados;
 
     @LocalServerPort
@@ -132,6 +136,85 @@ class CasaApiE2ETest {
         var r = http.post().uri("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("email", email(), "senha", "errada")).retrieve().toBodilessEntity();
         assertThat(r.getStatusCode().value()).isEqualTo(401);
+    }
+
+    @Test
+    void trocarAPropriaSenhaDerrubaOOutroAparelhoEASenhaDoAdminDerrubaTodos() {
+        String admin = token();
+        String email = "troca-" + System.nanoTime() + "@e2e.local";
+        Number id = (Number) http.post().uri("/v1/pessoas").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "TROCA E2E " + System.nanoTime(), "email", email, "senha", "senha-antiga"))
+                .retrieve().toEntity(MAPA).getBody().get("id");
+        String aparelho = entrarCom(email, "senha-antiga");
+        String outroAparelho = entrarCom(email, "senha-antiga");
+
+        var troca = http.post().uri("/v1/auth/senha").header("Authorization", aparelho).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("senhaAtual", "senha-antiga", "novaSenha", "senha-nova-1")).retrieve().toEntity(MAPA);
+        assertThat(troca.getStatusCode().value()).isEqualTo(200);
+        String renovado = "Bearer " + troca.getBody().get("token");
+
+        assertThat(statusDoMe(outroAparelho)).isEqualTo(401);
+        assertThat(statusDoMe(aparelho)).isEqualTo(401);
+        assertThat(statusDoMe(renovado)).isEqualTo(200);
+        assertThat(statusDoMe(entrarCom(email, "senha-nova-1"))).isEqualTo(200);
+
+        assertThat(http.put().uri("/v1/pessoas/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "TROCA E2E " + id, "email", email, "senha", "senha-do-admin"))
+                .retrieve().toBodilessEntity().getStatusCode().value()).isEqualTo(200);
+        assertThat(statusDoMe(renovado)).isEqualTo(401);
+        assertThat(http.delete().uri("/v1/pessoas/" + id).header("Authorization", admin).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
+    void salvarOTelegramAoMesmoTempoNaoDesfazATrocaDeSenha() throws Exception {
+        String admin = token();
+        String email = "corrida-" + System.nanoTime() + "@e2e.local";
+        long id = ((Number) http.post().uri("/v1/pessoas").header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("nome", "CORRIDA E2E " + System.nanoTime(), "email", email, "senha", "senha-antiga"))
+                .retrieve().toEntity(MAPA).getBody().get("id")).longValue();
+        String antiga = entrarCom(email, "senha-antiga");
+        CountDownLatch trocou = new CountDownLatch(1);
+
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<Integer> troca = transacao.execute(_ -> {
+                pessoas.definirTelegram(id, "123456");
+                Future<Integer> pedido = executor.submit(() -> {
+                    int status = http.post().uri("/v1/auth/senha").header("Authorization", antiga)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(Map.of("senhaAtual", "senha-antiga", "novaSenha", "senha-nova-1"))
+                            .retrieve().toBodilessEntity().getStatusCode().value();
+                    trocou.countDown();
+                    return status;
+                });
+                esperarAte2Segundos(trocou);
+                return pedido;
+            });
+            assertThat(troca.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+        }
+
+        assertThat(statusDoMe(antiga)).isEqualTo(401);
+        assertThat(statusDoMe(entrarCom(email, "senha-nova-1"))).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT telegram_chat_id FROM pessoa WHERE id = ?", String.class, id)).isEqualTo("123456");
+        assertThat(http.delete().uri("/v1/pessoas/" + id).header("Authorization", admin).retrieve()
+                .toBodilessEntity().getStatusCode().value()).isEqualTo(204);
+    }
+
+    private static void esperarAte2Segundos(CountDownLatch sinal) {
+        try {
+            sinal.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private String entrarCom(String email, String senha) {
+        return "Bearer " + http.post().uri("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("email", email, "senha", senha)).retrieve().toEntity(MAPA).getBody().get("token");
+    }
+
+    private int statusDoMe(String token) {
+        return http.get().uri("/v1/auth/me").header("Authorization", token).retrieve().toBodilessEntity().getStatusCode().value();
     }
 
     @Test

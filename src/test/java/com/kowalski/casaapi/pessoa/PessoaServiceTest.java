@@ -39,8 +39,22 @@ class PessoaServiceTest {
 
     private Pessoa cadastrada(long id, String nome) {
         Pessoa pessoa = Login.pessoa(id, nome);
-        when(repository.findById(id)).thenReturn(Optional.of(pessoa));
+        when(repository.buscarParaAlterar(id)).thenReturn(Optional.of(pessoa));
         return pessoa;
+    }
+
+    @Test
+    void telegramETarifaTravamAPessoaParaNaoDesfazerATrocaDeSenha() {
+        Pessoa ana = cadastrada(Login.ANA_ID, "Ana");
+
+        service.definirTelegram(Login.ANA_ID, "123456");
+        service.definirTarifaEnergia(Login.ANA_ID, new BigDecimal("0.95"));
+
+        assertThat(ana.getTelegramChatId()).isEqualTo("123456");
+        assertThat(ana.getTarifaEnergia()).isEqualByComparingTo("0.95");
+        assertThat(service.paraAlterar(Login.ANA_ID)).contains(ana);
+        assertThatThrownBy(() -> service.definirTelegram(99L, "1")).isInstanceOf(RecursoNaoEncontradoException.class);
+        assertThatThrownBy(() -> service.definirTarifaEnergia(99L, BigDecimal.ONE)).isInstanceOf(RecursoNaoEncontradoException.class);
     }
 
     @Test
@@ -65,6 +79,31 @@ class PessoaServiceTest {
         Login.comoAna();
         assertThat(service.listar()).extracting(PessoaResponse::renda)
                 .containsExactly(new BigDecimal("5000.00"), null);
+    }
+
+    @Test
+    void senhaDeOutraPessoaSobeAVersaoDaSessaoEEditarSemSenhaNao() {
+        Pessoa bruno = cadastrada(2, "Bruno");
+
+        service.atualizar(2L, new PessoaInput("Bruno", "bruno@x.com", null, null, null, null, null));
+        service.atualizar(2L, new PessoaInput("Bruno", "bruno@x.com", "", null, null, null, null));
+        assertThat(bruno.getVersaoSessao()).isZero();
+
+        service.atualizar(2L, new PessoaInput("Bruno", "bruno@x.com", "segredo123", null, null, null, null));
+        assertThat(bruno.getVersaoSessao()).isEqualTo(1);
+    }
+
+    @Test
+    void aPropriaSenhaNaoMudaPeloCadastro() {
+        long eu = new UsuarioLogado().atual().getPessoaId();
+        Pessoa admin = cadastrada(eu, "Admin");
+
+        assertThatThrownBy(() -> service.atualizar(eu, new PessoaInput("Admin", "admin@x.com", "segredo123", null, null, null, null)))
+                .isInstanceOf(RegraDeNegocioException.class)
+                .hasMessage("Para mudar a sua senha, use Trocar minha senha, no menu das suas iniciais.");
+        assertThat(admin.getVersaoSessao()).isZero();
+        service.atualizar(eu, new PessoaInput("Admin Novo", "admin@x.com", "", null, null, null, null));
+        assertThat(admin.getNome()).isEqualTo("Admin Novo");
     }
 
     @Test
@@ -258,7 +297,8 @@ class PessoaServiceTest {
 
     @Test
     void referenciaDevolveAPessoaOuDa404ComOId() {
-        Pessoa ana = cadastrada(Login.ANA_ID, "ANA");
+        Pessoa ana = Login.pessoa(Login.ANA_ID, "ANA");
+        when(repository.findById(Login.ANA_ID)).thenReturn(Optional.of(ana));
         when(repository.findById(99L)).thenReturn(Optional.empty());
 
         assertThat(service.referencia(Login.ANA_ID)).isSameAs(ana);
