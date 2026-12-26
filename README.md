@@ -600,7 +600,7 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/precos/produtos/{id}/palavras-proibidas` | Proíbe a palavra (`{"palavra": "vitrine"}`), apaga os preços e alertas dos anúncios que a têm (sem desfazer) e faz o robô buscar de novo |
 | | `DELETE /v1/precos/produtos/{id}` | Exclui o produto com o histórico de preços e alertas |
 | | `GET /v1/precos/compras` | Produtos comprados, da compra mais nova para a mais antiga, com a média dos 30 dias até o dia da compra (só a partir de 8 buscas) |
-| | `POST /v1/precos/compras` · `PUT /v1/precos/compras/{id}` | Registra a compra (dia de hoje ou de até 1 ano atrás) e pausa o produto; com `vigiar`, ele fica ativo até 7 dias depois da compra e a API pausa no fim do prazo (confere de hora em hora) · edita; mudar o dia refaz a média e o prazo da vigia. Pausar ou excluir o produto também encerra a vigia |
+| | `POST /v1/precos/compras` · `PUT /v1/precos/compras/{id}` | Registra a compra (dia de hoje ou de até 1 ano atrás) e pausa o produto; com `vigiar`, ele fica ativo até 7 dias depois da compra e a API pausa no fim do prazo (confere de hora em hora) · edita; o dia só é conferido se mudar, e aí refaz a média e o prazo da vigia. Pausar ou excluir o produto também encerra a vigia |
 | | `DELETE /v1/precos/compras/{id}` | Desfaz a compra e encerra a vigia, sem retomar nem pausar o produto |
 
 ## Erros
@@ -683,6 +683,15 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.20.1 — 26/12/2026
+
+Compras de produto registradas há mais de 1 ano voltam a poder ser corrigidas, desde que o dia da compra não mude.
+
+- Corrigida a edição de compras com mais de 1 ano em Preços: valor pago e loja podem ser alterados sem o erro "Confira o ano da compra" quando o dia continua o mesmo
+- Mantida a conferência da data (até hoje e no máximo 1 ano atrás) ao registrar uma compra e ao mudar o dia de uma compra existente
+- Descrição do campo compradoEm na documentação da API atualizada com a regra da edição
+- Novos testes para a correção de compra antiga no mesmo dia e para a recusa da troca por outro dia com mais de 1 ano
 
 ### 12.20.0 — 26/12/2026
 

@@ -55,9 +55,9 @@ public class ComprasDeProdutoService {
     public CompraDeProduto atualizar(long id, CompraDeProdutoInput dados) {
         CompraDeProduto antes = existente(id);
         LocalDate hoje = LocalDate.now(relogio);
-        dados.conferir(hoje);
-        BigDecimal media = dados.compradoEm().equals(antes.compradoEm()) ? antes.mediaDaEpoca()
-                : mediaDaEpoca(antes.produtoId(), dados.compradoEm());
+        boolean mesmoDia = dados.compradoEm().equals(antes.compradoEm());
+        if (!mesmoDia) dados.conferir(hoje);
+        BigDecimal media = mesmoDia ? antes.mediaDaEpoca() : mediaDaEpoca(antes.produtoId(), dados.compradoEm());
         compras.atualizar(id, dados, media, antes.vigiarAte() == null ? null : dados.fimDaVigia());
         compras.pausarVigiasVencidas(hoje, relogio.instant());
         return existente(id);
