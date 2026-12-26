@@ -27,6 +27,7 @@ public class ServidorService {
     static final int MAX_DIAS_CONSULTA = 366;
     private static final long MEIO_SEGUNDO = 500;
     private static final int MINUTOS_ENTRE_DISCOS = 5;
+    private static final int DIAS_DA_PREVISAO = 30;
 
     private final LeitorSistema leitor;
     private final LeitorHost leitorHost;
@@ -180,6 +181,12 @@ public class ServidorService {
         LocalDateTime inicio = de.atStartOfDay();
         LocalDateTime fim = ate.plusDays(1).atStartOfDay();
         return tabelas.consultar(() -> repository.porDia(inicio, fim, hostRepository.resumoHostPorDia(inicio, fim)));
+    }
+
+    public List<ServidorPrevisaoDiscoResponse> previsaoDosDiscos() {
+        LocalDate hoje = LocalDate.now(relogio);
+        return PrevisaoDosDiscos.calcular(tabelas.consultar(() ->
+                repository.usoDosDiscosPorDia(hoje.minusDays(DIAS_DA_PREVISAO - 1L).atStartOfDay())), hoje);
     }
 
     private static void exigirPeriodo(LocalDate de, LocalDate ate) {

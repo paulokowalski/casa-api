@@ -7,11 +7,16 @@ import com.kowalski.casaapi.arcondicionado.Programacao;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoAr;
 import com.kowalski.casaapi.arcondicionado.ProgramacaoDoArRepository;
 import com.kowalski.casaapi.pessoa.PessoaService;
+import com.kowalski.casaapi.config.monitor.MonitorConfig;
 import com.kowalski.casaapi.precos.ComprasDeProdutoService;
+import com.kowalski.casaapi.servidor.Amostra;
+import com.kowalski.casaapi.servidor.LeiturasDoSistema;
+import com.kowalski.casaapi.servidor.ServidorRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -35,6 +40,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +50,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import javax.sql.DataSource;
 
 import static com.kowalski.casaapi.comum.RelogioConfig.FUSO_DA_CASA;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +114,13 @@ class CasaApiE2ETest {
     @Autowired
     AlertaEnviadoRepository alertasEnviados;
 
+    @Autowired
+    ServidorRepository servidor;
+
+    @Autowired
+    @Qualifier(MonitorConfig.MONITOR)
+    DataSource bancoDoMonitor;
+
     @LocalServerPort
     int porta;
 
@@ -129,6 +143,72 @@ class CasaApiE2ETest {
         assertThat(r.getStatusCode().value()).isEqualTo(200);
         assertThat((String) r.getBody().get("token")).isNotBlank();
         assertThat(mapa(r.getBody(), "usuario")).containsEntry("papel", "ADMIN");
+    }
+
+    private void medirDisco(LocalDateTime quando, String nome, String tipo, double temperatura, long usado) {
+        servidor.inserirDiscos(quando, List.of(new LeiturasDoSistema.EspacoDisco(nome, "/mnt/e2e", 1000, usado, usado / 10.0,
+                "8:1", "MODELO E2E", tipo, temperatura, "ativo", null)));
+    }
+
+    @Test
+    void picoDosHdsNaoSeMisturaComODosNvmesEDiscoSemTipoContaComoHd() {
+        LocalDate dia = LocalDate.of(2020, 3, 10);
+        new JdbcTemplate(bancoDoMonitor).update("DELETE FROM amostra_disco WHERE DATE(coletado_em) BETWEEN ? AND ?", dia, dia.plusDays(2));
+        medirDisco(dia.atTime(10, 0), "NVMe", "nvme", 68, 100);
+        medirDisco(dia.atTime(10, 0), "SSD", "ssd", 61, 100);
+        medirDisco(dia.atTime(10, 0), "Mídia", "hdd", 45, 100);
+        medirDisco(dia.atTime(11, 0), "Mídia", "hdd", 47, 100);
+        medirDisco(dia.plusDays(1).atTime(10, 0), "Antigo", null, 52, 100);
+        medirDisco(dia.plusDays(2).atTime(10, 0), "NVMe", "nvme", 55, 100);
+
+        assertThat(picoDoDia(dia)).containsExactly(68.0, 47.0);
+        assertThat(picoDoDia(dia.plusDays(1))).containsExactly(52.0, 52.0);
+        assertThat(picoDoDia(dia.plusDays(2))).containsExactly(55.0, null);
+        assertThat(picoDoDia(dia.minusDays(1))).containsExactly(null, null);
+    }
+
+    private List<Object> picoDoDia(LocalDate dia) {
+        Map<String, Object> resumo = mapa(http.get().uri("/v1/servidor/dia?data=" + dia).header("Authorization", token())
+                .retrieve().toEntity(MAPA).getBody(), "resumo");
+        return Arrays.asList(resumo.get("discoTemperaturaMax"), resumo.get("hdTemperaturaMax"));
+    }
+
+    @Test
+    void estatisticasPorDiaTrazemOPicoDosHdsEODiaSemDiscoFicaVazio() {
+        LocalDate dia = LocalDate.of(2020, 4, 10);
+        JdbcTemplate monitor = new JdbcTemplate(bancoDoMonitor);
+        monitor.update("DELETE FROM amostra_disco WHERE DATE(coletado_em) BETWEEN ? AND ?", dia, dia.plusDays(1));
+        monitor.update("DELETE FROM amostra_servidor WHERE DATE(coletado_em) BETWEEN ? AND ?", dia, dia.plusDays(1));
+        for (LocalDate cada : List.of(dia, dia.plusDays(1))) {
+            servidor.inserir(new Amostra(cada.atTime(10, 0), 60, 1, 0, 1, 1, 1, 10, 100, 50, 50, 0, 0, 0, null, null, null, null,
+                    0, 0, 0, 0, null, null, null, null, null, null, null, 0L));
+        }
+        medirDisco(dia.atTime(10, 0), "NVMe", "nvme", 66, 100);
+        medirDisco(dia.atTime(10, 0), "Mídia", "hdd", 44, 100);
+
+        var dias = http.get().uri("/v1/servidor/dias?de=" + dia + "&ate=" + dia.plusDays(1)).header("Authorization", token())
+                .retrieve().toEntity(LISTA).getBody();
+
+        assertThat(dias).extracting(d -> mapa(d, "resumo").get("discoTemperaturaMax")).containsExactly(null, 66.0);
+        assertThat(dias).extracting(d -> mapa(d, "resumo").get("hdTemperaturaMax")).containsExactly(null, 44.0);
+    }
+
+    @Test
+    void previsaoDeDiscoCheioUsaAUltimaMedicaoDeCadaDia() {
+        String nome = "Previsao E2E";
+        new JdbcTemplate(bancoDoMonitor).update("DELETE FROM amostra_disco WHERE nome = ?", nome);
+        LocalDate hoje = LocalDate.now(FUSO_DA_CASA);
+        for (int atras = 0; atras < 10; atras++) {
+            medirDisco(hoje.minusDays(atras).atTime(0, 1), nome, "hdd", 40, 900);
+            medirDisco(hoje.minusDays(atras).atTime(0, 2), nome, "hdd", 40, 500 - atras * 10L);
+        }
+        medirDisco(hoje.minusDays(40).atTime(0, 1), nome, "hdd", 40, 1);
+
+        var previsao = http.get().uri("/v1/servidor/discos/previsao").header("Authorization", token())
+                .retrieve().toEntity(LISTA).getBody();
+
+        assertThat(previsao).filteredOn(p -> nome.equals(p.get("nome")))
+                .containsExactly(Map.of("nome", nome, "crescimentoPorDia", 10, "diasParaEncher", 50));
     }
 
     @Test

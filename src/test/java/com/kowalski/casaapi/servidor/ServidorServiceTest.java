@@ -132,6 +132,43 @@ class ServidorServiceTest {
     }
 
     @Test
+    void discosForaDoArEConferenciaChegamNaResposta() {
+        Contadores c = contadores(0, new CpuTempos(0, 0, 0), List.of(), Map.of(), 0, 0, Map.of(), 0);
+
+        ServidorAgoraResponse semConferir = MontagemDoAgora.montar(AGORA, ID, c, c, comDiscosForaDoAr(List.of(), false));
+        ServidorAgoraResponse comFalta = MontagemDoAgora.montar(AGORA, ID, c, c,
+                comDiscosForaDoAr(List.of(new LeiturasDoSistema.DiscoForaDoAr("Mídia", "/mnt/teste")), true));
+
+        assertThat(semConferir.discosConferidos()).isFalse();
+        assertThat(semConferir.discosForaDoAr()).isEmpty();
+        assertThat(comFalta.discosConferidos()).isTrue();
+        assertThat(comFalta.discosForaDoAr()).containsExactly(new ServidorAgoraResponse.DiscoForaDoAr("Mídia", "/mnt/teste"));
+    }
+
+    private static Instantaneo comDiscosForaDoAr(List<LeiturasDoSistema.DiscoForaDoAr> fora, boolean conferidos) {
+        return new Instantaneo(1000, 500, 0, 0, 1, 1, 1, 10, 60, List.of(), List.of(), List.of(),
+                new LeiturasDoSistema.Pressao(null, null, null, null, null), null, List.of(), fora, conferidos);
+    }
+
+    @Test
+    void previsaoDosDiscosOlhaOsUltimos30DiasContandoHoje() {
+        LocalDate hoje = LocalDate.of(2026, 12, 7);
+        when(repositorio.usoDosDiscosPorDia(LocalDate.of(2026, 11, 8).atStartOfDay())).thenReturn(
+                java.util.stream.IntStream.range(0, 7).mapToObj(i ->
+                        new PrevisaoDosDiscos.Medicao("Mídia", hoje.minusDays(6L - i), 1000, 400 + i * 10L, 40 + i)).toList());
+
+        assertThat(service.previsaoDosDiscos()).containsExactly(new ServidorPrevisaoDiscoResponse("Mídia", 10, 54));
+    }
+
+    @Test
+    void previsaoComOBancoForaDoArDaServicoIndisponivel() {
+        when(repositorio.usoDosDiscosPorDia(any())).thenThrow(new org.springframework.dao.QueryTimeoutException("fora"));
+
+        assertThatThrownBy(service::previsaoDosDiscos)
+                .isInstanceOf(com.kowalski.casaapi.comum.ServicoIndisponivelException.class);
+    }
+
+    @Test
     void periodoDeConsultaAte366Dias() {
         LocalDate de = LocalDate.of(2026, 1, 1);
         when(repositorio.porDia(any(), any(), any())).thenReturn(List.of());

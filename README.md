@@ -248,7 +248,7 @@ A cada minuto a API lê as métricas direto do kernel e grava uma amostra no **M
 | Temperaturas | `/sys/class/thermal/thermal_zone*` |
 | Rede | `/sys/class/net/*/statistics`, só interfaces físicas (sem `lo`, bridges, `veth` e VPN) |
 | Leitura/escrita de disco | `/proc/diskstats`, só discos inteiros (sem partições, `zram` e `loop`) |
-| Espaço em disco | montagens do host no `smart.json` (pontos de `MONITOR_DISCOS`); um disco desmontado não aparece |
+| Espaço em disco | montagens do host no `smart.json` (pontos de `MONITOR_DISCOS`); um disco que não está montado sai em `discosForaDoAr`. Sem as montagens (arquivo com mais de 5 minutos), `discosConferidos` vem falso e nenhum disco é dado como fora |
 | Temperatura dos discos | SMART, lido no host pelo timer `casa-monitor-smart` (veja abaixo) |
 | Pressão (PSI) | `/proc/pressure/{cpu,memory,io}`, média de 10 s |
 | GPU | `/sys/class/devfreq/*gpu*/load` |
@@ -568,7 +568,8 @@ Resumo; detalhes, parâmetros e exemplos no Swagger. Mês/competência é sempre
 | | `POST /v1/veiculos/{id}/quilometragens` · `DELETE /v1/veiculos/{id}/quilometragens/{registroId}` | Registra a quilometragem de hoje (não pode ser menor que a última) · apaga o último registro (só `ADMIN`) |
 | | `GET /v1/veiculos/fipe/marcas[/{marca}/modelos[/{modelo}/anos[/{ano}]]]` · `GET /v1/veiculos/fipe/codigos/{codigo}/anos[/{ano}]` | Pesquisa na tabela FIPE (parallelum; `FIPE_URL`, `FIPE_TOKEN` opcional) (só `ADMIN`) |
 | Servidor (só `ADMIN`) | `GET /v1/servidor/agora` | Leitura ao vivo: CPU por núcleo, carga, memória, temperaturas, discos e rede |
-| | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos (padrão: hoje) |
+| | `GET /v1/servidor/discos/previsao` | Discos que estão enchendo: crescimento por dia (mediana dos últimos 30 dias) e dias até encher |
+| | `GET /v1/servidor/dia?data` | Mín/média/máx do dia, série a cada 5 min, espaço e temperatura dos discos (padrão: hoje); `hdTemperaturaMax` é o pico só dos HDs |
 | | `GET /v1/servidor/dias?de&ate` | Estatísticas por dia (padrão: últimos 30 dias; até 366 por consulta) |
 | | `GET /v1/servidor/ventilacao` | Ventoinhas agora: tomada, temperaturas e limites que o HA usa, desde quando e tempo ligadas hoje |
 | | `GET /v1/servidor/ventilacao/dia?data` · `GET /v1/servidor/ventilacao/dias?de&ate` | Um ponto por minuto e períodos ligadas · tempo ligadas por dia |
@@ -687,6 +688,17 @@ recebem por `E2E_EMAIL`/`E2E_SENHA`. Nenhuma senha nem hash fica no git.
 ## Histórico de versões
 
 Cada commit gera uma versão (major.minor.patch). A mais recente fica no topo.
+
+### 12.22.0 — 26/12/2026
+
+O monitoramento do servidor passa a prever quando cada disco enche, avisar quais discos estão fora do ar e separar a temperatura máxima dos HDs.
+
+- Endpoint GET /v1/servidor/discos/previsao (só para administradores): mostra quanto cada disco cresce por dia e em quantos dias enche nesse ritmo
+- Previsão calculada pela mediana de crescimento dos últimos 30 dias: só aparecem discos que estão crescendo, com 7 dias medidos ou mais e medição de hoje ou de ontem; após a troca de um disco, só contam as medições do tamanho novo
+- Novo campo discosForaDoAr em GET /v1/servidor/agora: lista os discos de MONITOR_DISCOS que não estão montados no host ou não deixam medir o espaço
+- Novo campo discosConferidos em GET /v1/servidor/agora: fica falso quando as montagens do host não puderam ser lidas, caso em que nenhum disco é dado como fora do ar
+- Novo campo hdTemperaturaMax no resumo de GET /v1/servidor/dia e GET /v1/servidor/dias: maior temperatura só entre os HDs, sem NVMe e SSD; disco de tipo desconhecido conta como HD
+- Testes unitários, de contrato, de segurança e e2e para a previsão, os discos fora do ar e o pico de temperatura dos HDs
 
 ### 12.21.0 — 26/12/2026
 

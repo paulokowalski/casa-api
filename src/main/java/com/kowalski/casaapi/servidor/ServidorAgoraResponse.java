@@ -26,7 +26,13 @@ public record ServidorAgoraResponse(
         @Schema(description = "Menor limite de frequência entre os grupos (% do máximo); abaixo de 100 a CPU está sendo segurada (calor)", example = "100.0") Double cpuLimitePct,
         @Schema(description = "Ocupação e latência de cada disco no intervalo") List<DiscoAtividade> discosAtividade,
         @Schema(description = "Latência média por operação somando os discos (ms); nula sem operações", example = "1.8") Double discoLatenciaMs,
-        @Schema(description = "Erros e descartes na rede no intervalo", example = "0") long redeErros) {
+        @Schema(description = "Erros e descartes na rede no intervalo", example = "0") long redeErros,
+        @Schema(description = "Discos de MONITOR_DISCOS que não estão montados no host ou não deixam medir o espaço") List<DiscoForaDoAr> discosForaDoAr,
+        @Schema(description = "Falso quando as montagens do host não puderam ser lidas (arquivo com mais de 5 minutos ou ausente): não dá para dizer se algum disco caiu", example = "true") boolean discosConferidos) {
+
+    public record DiscoForaDoAr(
+            @Schema(description = "Nome configurado em monitor.discos", example = "Mídia") String nome,
+            @Schema(description = "Ponto de montagem no host", example = "/mnt/media") String caminho) { }
 
     @Schema(description = "% do tempo em que tarefas esperaram pelo recurso nos últimos 10 s (some: alguma; full: todas)")
     public record Pressao(

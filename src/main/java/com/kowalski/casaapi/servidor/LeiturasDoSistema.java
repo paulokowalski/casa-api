@@ -103,16 +103,24 @@ public final class LeiturasDoSistema {
         }
     }
 
+    public record DiscoForaDoAr(String nome, String caminho) {
+    }
+
+    public record EstadoDosDiscos(List<EspacoDisco> medidos, List<DiscoForaDoAr> foraDoAr, boolean conferidos) {
+    }
+
     public record Instantaneo(long memTotal, long memDisponivel, long swapTotal, long swapLivre,
                               double load1, double load5, double load15, int processos, long uptimeSegundos,
                               List<Temperatura> temperaturas, List<EspacoDisco> discos, List<Long> frequenciasMhz,
-                              Pressao pressao, Double gpuPct, List<Cluster> clusters) {
+                              Pressao pressao, Double gpuPct, List<Cluster> clusters,
+                              List<DiscoForaDoAr> discosForaDoAr, boolean discosConferidos) {
 
         public Instantaneo(long memTotal, long memDisponivel, long swapTotal, long swapLivre,
                            double load1, double load5, double load15, int processos, long uptimeSegundos,
                            List<Temperatura> temperaturas, List<EspacoDisco> discos, List<Long> frequenciasMhz) {
             this(memTotal, memDisponivel, swapTotal, swapLivre, load1, load5, load15, processos, uptimeSegundos,
-                    temperaturas, discos, frequenciasMhz, new Pressao(null, null, null, null, null), null, List.of());
+                    temperaturas, discos, frequenciasMhz, new Pressao(null, null, null, null, null), null, List.of(),
+                    List.of(), true);
         }
 
         public Double cpuLimitePct() {
